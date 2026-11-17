@@ -1,0 +1,102 @@
+import 'dart:math' as math;
+
+import 'package:fin_chart/app.dart';
+import 'package:fin_chart/data/market_repository.dart';
+import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/candle.dart';
+import 'package:fin_chart/state/app_state.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+class FakeRepository implements MarketRepository {
+  FakeRepository({this.candleCount = 300});
+
+  final int candleCount;
+
+  @override
+  Future<List<Candle>> fetchCandles(
+    String symbol,
+    String interval, {
+    int limit = 1000,
+  }) async {
+    final start = DateTime.utc(2024);
+    return [
+      for (var i = 0; i < candleCount; i++)
+        Candle(
+          time: start.add(Duration(days: i)),
+          open: 100 + math.sin(i / 10) * 10,
+          high: 115 + math.sin(i / 10) * 10,
+          low: 90 + math.sin(i / 10) * 10,
+          close: 102 + math.sin(i / 10) * 10,
+          volume: 1,
+        ),
+    ];
+  }
+
+  @override
+  Future<Map<String, double>> fetchPrices() async {
+    return {'BTCUSDT': 50000, 'ETHUSDT': 2500, 'SOLUSDT': 150};
+  }
+}
+
+void main() {
+  late AppState state;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    state = AppState(SettingsStore());
+    await state.load();
+  });
+
+  Future<void> pumpApp(WidgetTester tester) async {
+    await tester.pumpWidget(
+      FinChartApp(state: state, repository: FakeRepository()),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('首頁顯示預設自選商品與報價', (tester) async {
+    await pumpApp(tester);
+    expect(find.text('BTCUSDT'), findsOneWidget);
+    expect(find.text('ETHUSDT'), findsOneWidget);
+    expect(find.text('50000.00'), findsOneWidget);
+  });
+
+  testWidgets('可搜尋並加入商品，也可移除', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.byKey(const Key('add-symbol')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('symbol-search-field')), 'sol');
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(ListTile, 'SOLUSDT'));
+    await tester.pumpAndSettle();
+
+    expect(state.watchlist, contains('SOLUSDT'));
+    expect(find.text('SOLUSDT'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('remove-SOLUSDT')));
+    await tester.pumpAndSettle();
+    expect(state.watchlist, isNot(contains('SOLUSDT')));
+    expect(find.text('SOLUSDT'), findsNothing);
+  });
+
+  testWidgets('圖表顯示 MA100、MA200，並可新增自訂均線', (tester) async {
+    await pumpApp(tester);
+
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('MA100'), findsOneWidget);
+    expect(find.textContaining('MA200'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('indicators-button')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('period-field')), '50');
+    await tester.ensureVisible(find.byKey(const Key('add-indicator')));
+    await tester.tap(find.byKey(const Key('add-indicator')));
+    await tester.pumpAndSettle();
+
+    expect(state.indicators.map((i) => i.label), contains('MA50'));
+  });
+}

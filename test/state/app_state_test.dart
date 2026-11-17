@@ -1,0 +1,81 @@
+import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/indicator_config.dart';
+import 'package:fin_chart/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  Future<AppState> loadState() async {
+    final state = AppState(SettingsStore());
+    await state.load();
+    return state;
+  }
+
+  test('首次啟動使用預設自選與 MA100、MA200', () async {
+    final state = await loadState();
+    expect(state.watchlist, AppState.defaultWatchlist);
+    expect(state.indicators.map((i) => i.label), ['MA100', 'MA200']);
+  });
+
+  test('加入商品：轉大寫、去重複、可持久化', () async {
+    final state = await loadState();
+    expect(await state.addSymbol(' solusdt '), isTrue);
+    expect(await state.addSymbol('SOLUSDT'), isFalse);
+    expect(await state.addSymbol('  '), isFalse);
+    expect(state.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+
+    final reloaded = await loadState();
+    expect(reloaded.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+  });
+
+  test('移除商品後持久化', () async {
+    final state = await loadState();
+    await state.removeSymbol('BTCUSDT');
+    expect(state.watchlist, ['ETHUSDT']);
+    expect((await loadState()).watchlist, ['ETHUSDT']);
+  });
+
+  test('新增均線：依週期排序、拒絕重複與不合法週期', () async {
+    final state = await loadState();
+    const ma50 =
+        IndicatorConfig(type: MaType.sma, period: 50, colorValue: 0xFFE91E63);
+    const ema200 =
+        IndicatorConfig(type: MaType.ema, period: 200, colorValue: 0xFF4CAF50);
+    const invalid =
+        IndicatorConfig(type: MaType.sma, period: 1, colorValue: 0xFFFFFFFF);
+
+    expect(await state.addIndicator(ma50), isTrue);
+    expect(await state.addIndicator(ma50), isFalse);
+    expect(await state.addIndicator(ema200), isTrue);
+    expect(await state.addIndicator(invalid), isFalse);
+    expect(
+      state.indicators.map((i) => i.label),
+      ['MA50', 'MA100', 'MA200', 'EMA200'],
+    );
+
+    final reloaded = await loadState();
+    expect(reloaded.indicators, state.indicators);
+  });
+
+  test('移除均線後持久化', () async {
+    final state = await loadState();
+    await state.removeIndicator('sma-100');
+    expect(state.indicators.map((i) => i.label), ['MA200']);
+    expect((await loadState()).indicators.map((i) => i.label), ['MA200']);
+  });
+
+  test('變更時通知監聽者', () async {
+    final state = await loadState();
+    var notified = 0;
+    state.addListener(() => notified++);
+    await state.addSymbol('BNBUSDT');
+    await state.removeSymbol('BNBUSDT');
+    expect(notified, 2);
+  });
+}

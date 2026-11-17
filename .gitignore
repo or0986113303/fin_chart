@@ -1,0 +1,26 @@
+# Flutter / Dart
+.dart_tool/
+.packages
+.pub-cache/
+.pub/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+*.iml
+.idea/
+
+# Android
+android/.gradle/
+android/local.properties
+android/key.properties
+*.jks
+*.keystore
+
+# 開發流程產生的記錄（測試／解析器輸出、互動紀錄）
+.dev/
+
+# Claude Code 個人設定
+.claude/settings.local.json
+
+# 安裝標記
+.kit-installed

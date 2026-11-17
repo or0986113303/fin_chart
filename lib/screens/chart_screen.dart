@@ -1,0 +1,172 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../data/market_repository.dart';
+import '../indicators/moving_average.dart';
+import '../models/candle.dart';
+import '../state/app_state.dart';
+import '../widgets/candle_chart.dart';
+import '../widgets/indicator_sheet.dart';
+
+/// 單一商品的 K 線圖畫面。
+class ChartScreen extends StatefulWidget {
+  const ChartScreen({
+    super.key,
+    required this.symbol,
+    required this.state,
+    required this.repository,
+  });
+
+  static const List<String> intervals = ['15m', '1h', '4h', '1d', '1w'];
+
+  final String symbol;
+  final AppState state;
+  final MarketRepository repository;
+
+  @override
+  State<ChartScreen> createState() => _ChartScreenState();
+}
+
+class _ChartScreenState extends State<ChartScreen> {
+  String _interval = '1d';
+  List<Candle>? _candles;
+  String? _error;
+  bool _loading = false;
+  int _requestId = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    final id = ++_requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final candles =
+          await widget.repository.fetchCandles(widget.symbol, _interval);
+      if (!mounted || id != _requestId) {
+        return;
+      }
+      setState(() {
+        _candles = candles;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || id != _requestId) {
+        return;
+      }
+      setState(() {
+        _error = e.toString();
+        _loading = false;
+      });
+    }
+  }
+
+  void _setInterval(String interval) {
+    if (interval == _interval) {
+      return;
+    }
+    _interval = interval;
+    _load();
+  }
+
+  void _openIndicators() {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (_) => IndicatorSheet(state: widget.state),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(widget.symbol),
+        actions: [
+          IconButton(
+            key: const Key('indicators-button'),
+            tooltip: '指標',
+            icon: const Icon(Icons.show_chart),
+            onPressed: _openIndicators,
+          ),
+          IconButton(
+            tooltip: '重新整理',
+            icon: const Icon(Icons.refresh),
+            onPressed: _load,
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                for (final interval in ChartScreen.intervals)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(interval),
+                      selected: interval == _interval,
+                      onSelected: (_) => _setInterval(interval),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (_loading) const LinearProgressIndicator(),
+          Expanded(child: _buildChart()),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildChart() {
+    final error = _error;
+    if (error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(error, textAlign: TextAlign.center),
+              const SizedBox(height: 12),
+              FilledButton(onPressed: _load, child: const Text('重試')),
+            ],
+          ),
+        ),
+      );
+    }
+    final candles = _candles;
+    if (candles == null) {
+      return const SizedBox.shrink();
+    }
+    final closes = [for (final c in candles) c.close];
+    final withTime = _interval != '1d' && _interval != '1w';
+    return ListenableBuilder(
+      listenable: widget.state,
+      builder: (context, _) {
+        return CandleChart(
+          candles: candles,
+          showTime: withTime,
+          overlays: [
+            for (final indicator in widget.state.indicators)
+              ChartOverlay(
+                label: indicator.label,
+                color: Color(indicator.colorValue),
+                values: movingAverage(closes, indicator),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}

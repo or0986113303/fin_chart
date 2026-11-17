@@ -1,0 +1,22 @@
+{
+  "task.allowAutomaticTasks": "on",
+  "editor.formatOnSave": true,
+  "editor.codeActionsOnSave": {
+    "source.fixAll": "explicit",
+    "source.organizeImports": "explicit"
+  },
+  "[dart]": {
+    "editor.defaultFormatter": "Dart-Code.dart-code",
+    "editor.rulers": [80]
+  },
+  "dart.runPubGetOnPubspecChanges": "always",
+  "dart.testInvocationMode": "line",
+  "files.eol": "\n",
+  "files.exclude": {
+    "**/.dart_tool": true
+  },
+  "search.exclude": {
+    "**/build": true,
+    ".dev/logs": true
+  }
+}

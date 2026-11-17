@@ -1,0 +1,19 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "fin_chart：Web（開啟 http://localhost:8080）",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "web-server",
+      "args": ["--web-hostname", "0.0.0.0", "--web-port", "8080"]
+    },
+    {
+      "name": "fin_chart：Android（已連線的裝置）",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart"
+    }
+  ]
+}

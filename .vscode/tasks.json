@@ -1,0 +1,59 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Check：解析器 + 測試",
+      "type": "shell",
+      "command": "bash scripts/check.sh",
+      "group": { "kind": "test", "isDefault": true },
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Test：單元測試（輸出存到 .dev/logs）",
+      "type": "shell",
+      "command": "bash scripts/test.sh",
+      "group": "test",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Analyze：程式碼解析器（輸出存到 .dev/logs）",
+      "type": "shell",
+      "command": "bash scripts/analyze.sh",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Analyze：自動修正後再分析（dart fix + format）",
+      "type": "shell",
+      "command": "bash scripts/analyze.sh --fix",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Session：顯示上次工作紀錄",
+      "type": "shell",
+      "command": "bash scripts/session_show.sh",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "runOptions": { "runOn": "folderOpen" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Run：Web（http://localhost:8080）",
+      "type": "shell",
+      "command": "source scripts/_env.sh && flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8080",
+      "isBackground": true,
+      "presentation": { "reveal": "always", "panel": "dedicated" },
+      "problemMatcher": []
+    },
+    {
+      "label": "Build：Android APK（debug）",
+      "type": "shell",
+      "command": "source scripts/_env.sh && flutter build apk --debug",
+      "group": "build",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    }
+  ]
+}

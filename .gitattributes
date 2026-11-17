@@ -1,0 +1,12 @@
+# 文字檔一律以 LF 存入與取出，避免 Windows 端 checkout 成 CRLF（bash 腳本會出現 $'\r' 錯誤）
+* text=auto eol=lf
+
+*.sh   text eol=lf
+*.bat  text eol=crlf
+*.cmd  text eol=crlf
+*.ps1  text eol=crlf
+
+*.png  binary
+*.jpg  binary
+*.ico  binary
+*.jar  binary
