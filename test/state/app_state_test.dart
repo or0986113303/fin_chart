@@ -1,5 +1,6 @@
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/models/indicator_config.dart';
+import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -68,6 +69,53 @@ void main() {
     await state.removeIndicator('sma-100');
     expect(state.indicators.map((i) => i.label), ['MA200']);
     expect((await loadState()).indicators.map((i) => i.label), ['MA200']);
+  });
+
+  group('MACD settings', () {
+    test('defaults to hidden 12 / 26 / 9', () async {
+      final state = await loadState();
+      expect(state.macd, MacdConfig.defaults);
+      expect(state.macd.enabled, isFalse);
+      expect(state.macd.label, 'MACD(12, 26, 9)');
+    });
+
+    test('enabling and changing parameters is persisted', () async {
+      final state = await loadState();
+      const custom = MacdConfig(enabled: true, fast: 8, slow: 21, signal: 5);
+      expect(await state.setMacd(custom), isTrue);
+      expect(state.macd, custom);
+      expect((await loadState()).macd, custom);
+    });
+
+    test('rejects invalid parameters and keeps previous settings', () async {
+      final state = await loadState();
+      const fastNotShorter = MacdConfig(enabled: true, fast: 26, slow: 26);
+      const zeroSignal = MacdConfig(enabled: true, signal: 0);
+      const tooLong = MacdConfig(enabled: true, slow: 1000);
+      expect(await state.setMacd(fastNotShorter), isFalse);
+      expect(await state.setMacd(zeroSignal), isFalse);
+      expect(await state.setMacd(tooLong), isFalse);
+      expect(state.macd, MacdConfig.defaults);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({'macd': 'not json'});
+      expect((await loadState()).macd, MacdConfig.defaults);
+
+      SharedPreferences.setMockInitialValues({
+        'macd': '{"enabled":true,"fast":30,"slow":10,"signal":9}',
+      });
+      expect((await loadState()).macd, MacdConfig.defaults);
+    });
+
+    test('notifies only when settings actually change', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      await state.setMacd(MacdConfig.defaults);
+      await state.setMacd(MacdConfig.defaults.copyWith(enabled: true));
+      expect(notified, 1);
+    });
   });
 
   test('變更時通知監聽者', () async {

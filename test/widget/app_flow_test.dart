@@ -99,4 +99,43 @@ void main() {
 
     expect(state.indicators.map((i) => i.label), contains('MA50'));
   });
+
+  testWidgets('MACD sub-chart can be toggled and reconfigured', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+
+    // Hidden by default.
+    expect(find.byKey(const Key('macd-legend-histogram')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('indicators-button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('macd-switch')));
+    await tester.tap(find.byKey(const Key('macd-switch')));
+    await tester.pumpAndSettle();
+
+    expect(state.macd.enabled, isTrue);
+    expect(find.text('MACD(12, 26, 9)'), findsOneWidget);
+    expect(find.byKey(const Key('macd-legend-histogram')), findsOneWidget);
+
+    // Invalid: fast must be shorter than slow.
+    await tester.enterText(find.byKey(const Key('macd-fast')), '30');
+    await tester.ensureVisible(find.byKey(const Key('macd-apply')));
+    await tester.tap(find.byKey(const Key('macd-apply')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('快線小於慢線'), findsOneWidget);
+    expect(state.macd.fast, 12);
+
+    await tester.enterText(find.byKey(const Key('macd-fast')), '8');
+    await tester.tap(find.byKey(const Key('macd-apply')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('快線小於慢線'), findsNothing);
+    expect(find.text('MACD(8, 26, 9)'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('macd-switch')));
+    await tester.tap(find.byKey(const Key('macd-switch')));
+    await tester.pumpAndSettle();
+    expect(state.macd.enabled, isFalse);
+    expect(find.byKey(const Key('macd-legend-histogram')), findsNothing);
+  });
 }

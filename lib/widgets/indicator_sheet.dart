@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../models/indicator_config.dart';
+import '../models/macd_config.dart';
 import '../state/app_state.dart';
 
 /// 指標管理面板：列出目前均線，可刪除或新增任意週期的 MA / EMA。
@@ -20,10 +21,55 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
   int _color = IndicatorConfig.palette.first;
   String? _error;
 
+  late final TextEditingController _macdFast =
+      TextEditingController(text: '${widget.state.macd.fast}');
+  late final TextEditingController _macdSlow =
+      TextEditingController(text: '${widget.state.macd.slow}');
+  late final TextEditingController _macdSignal =
+      TextEditingController(text: '${widget.state.macd.signal}');
+  String? _macdError;
+
   @override
   void dispose() {
     _period.dispose();
+    _macdFast.dispose();
+    _macdSlow.dispose();
+    _macdSignal.dispose();
     super.dispose();
+  }
+
+  Future<void> _applyMacd() async {
+    final fast = int.tryParse(_macdFast.text.trim());
+    final slow = int.tryParse(_macdSlow.text.trim());
+    final signal = int.tryParse(_macdSignal.text.trim());
+    final ok = fast != null &&
+        slow != null &&
+        signal != null &&
+        await widget.state.setMacd(
+          widget.state.macd.copyWith(fast: fast, slow: slow, signal: signal),
+        );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _macdError = ok
+          ? null
+          : '週期需為 ${MacdConfig.minPeriod}–${MacdConfig.maxPeriod}，'
+              '且快線小於慢線';
+    });
+  }
+
+  Widget _macdField(String label, TextEditingController controller, Key key) {
+    return Expanded(
+      child: TextField(
+        key: key,
+        controller: controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: InputDecoration(labelText: label),
+        onSubmitted: (_) => _applyMacd(),
+      ),
+    );
   }
 
   Future<void> _add() async {
@@ -143,6 +189,52 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     onPressed: _add,
                     icon: const Icon(Icons.add),
                     label: const Text('新增均線'),
+                  ),
+                ),
+                const Divider(height: 32),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'MACD（副圖）',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Switch(
+                      key: const Key('macd-switch'),
+                      value: widget.state.macd.enabled,
+                      onChanged: (value) => widget.state.setMacd(
+                        widget.state.macd.copyWith(enabled: value),
+                      ),
+                    ),
+                  ],
+                ),
+                Row(
+                  children: [
+                    _macdField('快線', _macdFast, const Key('macd-fast')),
+                    const SizedBox(width: 12),
+                    _macdField('慢線', _macdSlow, const Key('macd-slow')),
+                    const SizedBox(width: 12),
+                    _macdField('訊號', _macdSignal, const Key('macd-signal')),
+                  ],
+                ),
+                if (_macdError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _macdError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: OutlinedButton(
+                    key: const Key('macd-apply'),
+                    onPressed: _applyMacd,
+                    child: const Text('套用 MACD 參數'),
                   ),
                 ),
               ],

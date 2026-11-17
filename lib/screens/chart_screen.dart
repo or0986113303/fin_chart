@@ -1,8 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
+import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
 import '../models/candle.dart';
+import '../models/macd_config.dart';
 import '../state/app_state.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/indicator_sheet.dart';
@@ -154,9 +156,23 @@ class _ChartScreenState extends State<ChartScreen> {
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
+        final macdConfig = widget.state.macd;
         return CandleChart(
           candles: candles,
           showTime: withTime,
+          macd: macdConfig.enabled
+              ? MacdPane(
+                  label: macdConfig.label,
+                  result: macd(
+                    closes,
+                    fast: macdConfig.fast,
+                    slow: macdConfig.slow,
+                    signal: macdConfig.signal,
+                  ),
+                  macdColor: const Color(MacdConfig.macdColor),
+                  signalColor: const Color(MacdConfig.signalColor),
+                )
+              : null,
           overlays: [
             for (final indicator in widget.state.indicators)
               ChartOverlay(

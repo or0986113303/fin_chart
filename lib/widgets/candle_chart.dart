@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../indicators/macd.dart';
 import '../models/candle.dart';
 import '../util/format.dart';
 
@@ -21,6 +22,23 @@ class ChartOverlay {
   final List<double?> values;
 }
 
+/// MACD drawn in a sub-pane below the price chart.
+class MacdPane {
+  const MacdPane({
+    required this.label,
+    required this.result,
+    required this.macdColor,
+    required this.signalColor,
+  });
+
+  final String label;
+
+  /// Same length as the candles.
+  final MacdResult result;
+  final Color macdColor;
+  final Color signalColor;
+}
+
 /// 可拖曳、縮放的 K 線圖。
 ///
 /// - 單指拖曳：左右捲動
@@ -31,11 +49,15 @@ class CandleChart extends StatefulWidget {
     super.key,
     required this.candles,
     this.overlays = const [],
+    this.macd,
     this.showTime = true,
   });
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
+
+  /// Optional MACD sub-pane; null hides it.
+  final MacdPane? macd;
 
   /// 時間軸是否顯示時分（日線以上只顯示日期）。
   final bool showTime;
@@ -121,6 +143,14 @@ class _CandleChartState extends State<CandleChart> {
         final lastVisible =
             ((_count - offset).ceil() - 1).clamp(0, _count - 1).toInt();
         final legendIndex = _selected ?? lastVisible;
+        final macd = widget.macd;
+        final macdTop = CandleChartPainter.mainPaneHeight(
+          math.max(
+            1.0,
+            constraints.maxHeight - CandleChartPainter.timeAxisHeight,
+          ),
+          hasMacd: true,
+        );
         return Listener(
           onPointerSignal: _onPointerSignal,
           child: GestureDetector(
@@ -139,6 +169,7 @@ class _CandleChartState extends State<CandleChart> {
                     painter: CandleChartPainter(
                       candles: widget.candles,
                       overlays: widget.overlays,
+                      macd: macd,
                       visible: visible,
                       offset: offset,
                       selected: _selected,
@@ -161,6 +192,15 @@ class _CandleChartState extends State<CandleChart> {
                     ),
                   ),
                 ),
+                if (macd != null)
+                  Positioned(
+                    left: 8,
+                    top: macdTop + 2,
+                    right: CandleChartPainter.priceAxisWidth + 8,
+                    child: IgnorePointer(
+                      child: _MacdLegend(pane: macd, index: legendIndex),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -216,10 +256,51 @@ class _Legend extends StatelessWidget {
   }
 }
 
+class _MacdLegend extends StatelessWidget {
+  const _MacdLegend({required this.pane, required this.index});
+
+  final MacdPane pane;
+  final int index;
+
+  @override
+  Widget build(BuildContext context) {
+    final base = Theme.of(context).textTheme.labelSmall;
+    final hist = _at(pane.result.histogram);
+    final histColor =
+        (hist ?? 0) >= 0 ? CandleChartPainter.bull : CandleChartPainter.bear;
+    return Wrap(
+      spacing: 10,
+      runSpacing: 2,
+      children: [
+        Text(pane.label, style: base),
+        Text(
+          _text(hist),
+          key: const Key('macd-legend-histogram'),
+          style: base?.copyWith(color: histColor),
+        ),
+        Text(
+          _text(_at(pane.result.macd)),
+          style: base?.copyWith(color: pane.macdColor),
+        ),
+        Text(
+          _text(_at(pane.result.signal)),
+          style: base?.copyWith(color: pane.signalColor),
+        ),
+      ],
+    );
+  }
+
+  double? _at(List<double?> values) =>
+      index < values.length ? values[index] : null;
+
+  String _text(double? value) => value == null ? '—' : formatPrice(value);
+}
+
 class CandleChartPainter extends CustomPainter {
   CandleChartPainter({
     required this.candles,
     required this.overlays,
+    this.macd,
     required this.visible,
     required this.offset,
     required this.selected,
@@ -233,8 +314,16 @@ class CandleChartPainter extends CustomPainter {
   static const Color bull = Color(0xFF26A69A);
   static const Color bear = Color(0xFFEF5350);
 
+  /// Share of the plot height given to the MACD sub-pane.
+  static const double subPaneFraction = 0.3;
+
+  /// Height of the price pane, given the plot height (excluding time axis).
+  static double mainPaneHeight(double plotHeight, {required bool hasMacd}) =>
+      hasMacd ? plotHeight * (1 - subPaneFraction) : plotHeight;
+
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
+  final MacdPane? macd;
 
   /// 畫面上顯示的 K 線根數。
   final double visible;
@@ -253,7 +342,8 @@ class CandleChartPainter extends CustomPainter {
       return;
     }
     final chartW = math.max(1.0, size.width - priceAxisWidth);
-    final chartH = math.max(1.0, size.height - timeAxisHeight);
+    final plotH = math.max(1.0, size.height - timeAxisHeight);
+    final chartH = mainPaneHeight(plotH, hasMacd: macd != null);
     final candleW = chartW / visible;
     final end = count - offset;
     final first = math.max(0, (end - visible).floor());
@@ -308,8 +398,11 @@ class CandleChartPainter extends CustomPainter {
         textColor,
       );
     }
-    canvas.drawLine(Offset(chartW, 0), Offset(chartW, chartH), gridPaint);
+    canvas.drawLine(Offset(chartW, 0), Offset(chartW, plotH), gridPaint);
     canvas.drawLine(Offset(0, chartH), Offset(size.width, chartH), gridPaint);
+    if (plotH > chartH) {
+      canvas.drawLine(Offset(0, plotH), Offset(size.width, plotH), gridPaint);
+    }
 
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, chartW, chartH));
@@ -381,6 +474,21 @@ class CandleChartPainter extends CustomPainter {
     }
     canvas.restore();
 
+    final pane = macd;
+    if (pane != null) {
+      _paintMacd(
+        canvas,
+        pane: pane,
+        top: chartH,
+        bottom: plotH,
+        chartW: chartW,
+        first: first,
+        last: last,
+        barW: bodyW,
+        xOf: xOf,
+      );
+    }
+
     // 最新價標籤。
     final lastCandle = candles[count - 1];
     final lastY = yOf(lastCandle.close);
@@ -411,11 +519,140 @@ class CandleChartPainter extends CustomPainter {
       _drawText(
         canvas,
         formatTime(candles[i].time, withTime: showTime),
-        Offset(x, chartH + 5),
+        Offset(x, plotH + 5),
         textColor,
         center: true,
       );
     }
+  }
+
+  /// Paints histogram, MACD and signal lines between [top] and [bottom].
+  void _paintMacd(
+    Canvas canvas, {
+    required MacdPane pane,
+    required double top,
+    required double bottom,
+    required double chartW,
+    required int first,
+    required int last,
+    required double barW,
+    required double Function(int index) xOf,
+  }) {
+    final r = pane.result;
+    // Leave room for the legend text at the top of the pane.
+    const legendSpace = 16.0;
+    final innerTop = math.min(bottom - 1, top + legendSpace);
+
+    var lo = 0.0;
+    var hi = 0.0;
+    for (var i = first; i <= last; i++) {
+      for (final series in [r.macd, r.signal, r.histogram]) {
+        if (i < series.length) {
+          final v = series[i];
+          if (v != null) {
+            lo = math.min(lo, v);
+            hi = math.max(hi, v);
+          }
+        }
+      }
+    }
+    if (hi - lo < 1e-12) {
+      lo -= 1;
+      hi += 1;
+    }
+    final pad = (hi - lo) * 0.08;
+    lo -= pad;
+    hi += pad;
+
+    double yOf(double v) =>
+        innerTop + (bottom - innerTop) * (hi - v) / (hi - lo);
+
+    final gridPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.5;
+    final zeroY = yOf(0);
+    canvas.drawLine(Offset(0, zeroY), Offset(chartW, zeroY), gridPaint);
+    for (final v in [hi - pad, 0.0, lo + pad]) {
+      final y = yOf(v);
+      _drawText(
+        canvas,
+        formatPrice(v),
+        Offset(
+          chartW + 4,
+          (y - 6).clamp(top, math.max(top, bottom - 12)).toDouble(),
+        ),
+        textColor,
+      );
+    }
+
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(0, top, chartW, bottom));
+
+    // Histogram: full colour while momentum grows, faded while it shrinks.
+    for (var i = first; i <= last && i < r.histogram.length; i++) {
+      final h = r.histogram[i];
+      if (h == null) {
+        continue;
+      }
+      final prev = i > 0 ? r.histogram[i - 1] : null;
+      final growing = prev == null || h.abs() >= prev.abs();
+      final base = h >= 0 ? bull : bear;
+      final x = xOf(i);
+      final y = yOf(h);
+      canvas.drawRect(
+        Rect.fromLTRB(
+          x - barW / 2,
+          math.min(y, zeroY),
+          x + barW / 2,
+          math.max(math.max(y, zeroY), math.min(y, zeroY) + 1),
+        ),
+        Paint()..color = growing ? base : base.withValues(alpha: 0.45),
+      );
+    }
+
+    final from = math.max(0, first - 1);
+    final to = math.min(candles.length - 1, last + 1);
+    for (final (series, color) in [
+      (r.macd, pane.macdColor),
+      (r.signal, pane.signalColor),
+    ]) {
+      final path = Path();
+      var started = false;
+      for (var i = from; i <= to && i < series.length; i++) {
+        final v = series[i];
+        if (v == null) {
+          started = false;
+          continue;
+        }
+        if (started) {
+          path.lineTo(xOf(i), yOf(v));
+        } else {
+          path.moveTo(xOf(i), yOf(v));
+          started = true;
+        }
+      }
+      canvas.drawPath(
+        path,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.2,
+      );
+    }
+
+    // Continue the crosshair's vertical line through the sub-pane.
+    final sel = selected;
+    if (sel != null && sel >= first && sel <= last) {
+      final x = xOf(sel);
+      canvas.drawLine(
+        Offset(x, top),
+        Offset(x, bottom),
+        Paint()
+          ..color = textColor
+          ..strokeWidth = 0.5,
+      );
+    }
+    canvas.restore();
   }
 
   void _drawText(
@@ -439,6 +676,7 @@ class CandleChartPainter extends CustomPainter {
   bool shouldRepaint(CandleChartPainter oldDelegate) {
     return oldDelegate.candles != candles ||
         oldDelegate.overlays != overlays ||
+        oldDelegate.macd != macd ||
         oldDelegate.visible != visible ||
         oldDelegate.offset != offset ||
         oldDelegate.selected != selected ||
