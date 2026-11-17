@@ -2,7 +2,13 @@
 
 Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清單 → 圖表 → 指標）。
 目標平台：Android 與 Web。開發環境：WSL + VS Code（Remote - WSL）。
-與使用者溝通一律使用繁體中文。
+
+## Response Language
+
+- Always reply to the user in Traditional Chinese (繁體中文), including explanations, summaries, and questions.
+- Keep code, identifiers, commands, file paths, and error messages as-is (do not translate).
+- Write code comments in English.
+- Git commit messages and PR descriptions stay in English unless the user asks otherwise.
 
 ## 常用指令
 
