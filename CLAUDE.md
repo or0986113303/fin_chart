@@ -41,6 +41,13 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 每次用 Edit / Write 修改 `.dart` 檔後，hook 會自動排版並對該檔執行 `dart analyze`；
 有 error 或 warning 時會直接回報，請立即修正後再繼續。
 
+## Git 分支
+
+- `develop`：日常開發的預設分支，所有 commit 都先進這裡。
+- `main`：只放穩定版本；由 `develop` 在 `scripts/check.sh` 全數通過時合併過來，不直接在 `main` 上 commit。
+- 較大的功能可從 `develop` 開 `feature/<名稱>` 分支，完成並通過檢查後合併回 `develop`。
+- Commit 前需確認 `scripts/check.sh` 通過；commit 訊息使用英文（見 Response Language）。
+
 ## 工作階段紀錄（每次開啟專案都要接續上次進度）
 
 - **開始時**：SessionStart hook 會顯示 `docs/SESSION_LOG.md` 最後一段、
