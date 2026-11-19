@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
 
-/// Indicator panel: moving averages on the price chart, plus the volume,
-/// RSI and MACD sub-charts.
+/// Indicator panel: moving averages and Bollinger Bands on the price chart,
+/// plus the volume, RSI and MACD sub-charts.
 class IndicatorSheet extends StatefulWidget {
   const IndicatorSheet({super.key, required this.state});
 
@@ -40,9 +41,18 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       TextEditingController(text: '${widget.state.rsi.period}');
   String? _rsiError;
 
+  late final TextEditingController _bbPeriod =
+      TextEditingController(text: '${widget.state.bollinger.period}');
+  late final TextEditingController _bbMultiplier = TextEditingController(
+    text: BollingerConfig.formatMultiplier(widget.state.bollinger.multiplier),
+  );
+  String? _bbError;
+
   @override
   void dispose() {
     _period.dispose();
+    _bbPeriod.dispose();
+    _bbMultiplier.dispose();
     _volumeMa.dispose();
     _rsiPeriod.dispose();
     _macdFast.dispose();
@@ -85,6 +95,29 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       _volumeError = ok
           ? null
           : '週期需為 ${VolumeConfig.minPeriod}–${VolumeConfig.maxPeriod}';
+    });
+  }
+
+  Future<void> _applyBollinger() async {
+    final period = int.tryParse(_bbPeriod.text.trim());
+    final multiplier = double.tryParse(_bbMultiplier.text.trim());
+    final ok = period != null &&
+        multiplier != null &&
+        await widget.state.setBollinger(
+          widget.state.bollinger.copyWith(
+            period: period,
+            multiplier: multiplier,
+          ),
+        );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _bbError = ok
+          ? null
+          : '週期需為 ${BollingerConfig.minPeriod}–${BollingerConfig.maxPeriod}，'
+              '倍數需為 ${BollingerConfig.formatMultiplier(BollingerConfig.minMultiplier)}–'
+              '${BollingerConfig.formatMultiplier(BollingerConfig.maxMultiplier)}';
     });
   }
 
@@ -285,6 +318,70 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     label: const Text('新增均線'),
                   ),
                 ),
+                const Divider(height: 32),
+                _subChartHeader(
+                  '布林通道（主圖）',
+                  const Key('bollinger-switch'),
+                  widget.state.bollinger.enabled,
+                  (value) => widget.state.setBollinger(
+                    widget.state.bollinger.copyWith(enabled: value),
+                  ),
+                ),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        key: const Key('bollinger-period-field'),
+                        controller: _bbPeriod,
+                        keyboardType: TextInputType.number,
+                        inputFormatters: [
+                          FilteringTextInputFormatter.digitsOnly,
+                        ],
+                        decoration: const InputDecoration(labelText: '週期'),
+                        onSubmitted: (_) => _applyBollinger(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        key: const Key('bollinger-multiplier-field'),
+                        controller: _bbMultiplier,
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d{0,2}'),
+                          ),
+                        ],
+                        decoration: const InputDecoration(
+                          labelText: '標準差倍數',
+                        ),
+                        onSubmitted: (_) => _applyBollinger(),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8),
+                      child: OutlinedButton(
+                        key: const Key('bollinger-apply'),
+                        onPressed: _applyBollinger,
+                        child: const Text('套用'),
+                      ),
+                    ),
+                  ],
+                ),
+                if (_bbError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Text(
+                      _bbError!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ),
                 const Divider(height: 32),
                 _subChartHeader(
                   '成交量（副圖）',

@@ -1,13 +1,14 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/settings_store.dart';
+import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
-/// App state: watchlist, moving-average indicators and sub-chart settings
-/// (volume, RSI, MACD).
+/// App state: watchlist, price-chart indicators (moving averages, Bollinger
+/// Bands) and sub-chart settings (volume, RSI, MACD).
 /// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
@@ -31,6 +32,9 @@ class AppState extends ChangeNotifier {
   VolumeConfig _volume = VolumeConfig.defaults;
   VolumeConfig get volume => _volume;
 
+  BollingerConfig _bollinger = BollingerConfig.defaults;
+  BollingerConfig get bollinger => _bollinger;
+
   Future<void> load() async {
     _watchlist = await _store.loadWatchlist() ?? List.of(defaultWatchlist);
     _indicators =
@@ -38,7 +42,23 @@ class AppState extends ChangeNotifier {
     _macd = await _store.loadMacd() ?? MacdConfig.defaults;
     _rsi = await _store.loadRsi() ?? RsiConfig.defaults;
     _volume = await _store.loadVolume() ?? VolumeConfig.defaults;
+    _bollinger = await _store.loadBollinger() ?? BollingerConfig.defaults;
     notifyListeners();
+  }
+
+  /// Replaces the Bollinger Bands settings. Returns false (and keeps the old
+  /// settings) when [config] is invalid.
+  Future<bool> setBollinger(BollingerConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _bollinger) {
+      return true;
+    }
+    _bollinger = config;
+    notifyListeners();
+    await _store.saveBollinger(_bollinger);
+    return true;
   }
 
   /// Adds a symbol to the watchlist, upper-cased. Returns false when the

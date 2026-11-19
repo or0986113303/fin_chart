@@ -1,4 +1,5 @@
 import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/rsi_config.dart';
@@ -190,6 +191,63 @@ void main() {
       await state.setVolume(const VolumeConfig(enabled: true));
       await state.setRsi(const RsiConfig(enabled: true));
       expect(notified, 2);
+    });
+  });
+
+  group('Bollinger settings', () {
+    test('defaults to hidden BB(20, 2)', () async {
+      final state = await loadState();
+      expect(state.bollinger, BollingerConfig.defaults);
+      expect(state.bollinger.enabled, isFalse);
+      expect(state.bollinger.label, 'BB(20, 2)');
+    });
+
+    test('label keeps fractional multipliers', () {
+      expect(const BollingerConfig(period: 10, multiplier: 2.5).label,
+          'BB(10, 2.5)');
+    });
+
+    test('enabling and changing parameters is persisted', () async {
+      final state = await loadState();
+      const custom =
+          BollingerConfig(enabled: true, period: 30, multiplier: 1.5);
+      expect(await state.setBollinger(custom), isTrue);
+      expect(state.bollinger, custom);
+      expect((await loadState()).bollinger, custom);
+    });
+
+    test('rejects invalid parameters and keeps previous settings', () async {
+      final state = await loadState();
+      expect(
+          await state.setBollinger(const BollingerConfig(period: 1)), isFalse);
+      expect(
+        await state.setBollinger(const BollingerConfig(multiplier: 0)),
+        isFalse,
+      );
+      expect(
+        await state.setBollinger(const BollingerConfig(multiplier: 10.5)),
+        isFalse,
+      );
+      expect(state.bollinger, BollingerConfig.defaults);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({'bollinger': 'oops'});
+      expect((await loadState()).bollinger, BollingerConfig.defaults);
+
+      SharedPreferences.setMockInitialValues({
+        'bollinger': '{"enabled":true,"period":20,"multiplier":-1}',
+      });
+      expect((await loadState()).bollinger, BollingerConfig.defaults);
+    });
+
+    test('integer multiplier in saved JSON is accepted', () async {
+      SharedPreferences.setMockInitialValues({
+        'bollinger': '{"enabled":true,"period":20,"multiplier":3}',
+      });
+      final loaded = (await loadState()).bollinger;
+      expect(loaded.multiplier, 3.0);
+      expect(loaded.enabled, isTrue);
     });
   });
 

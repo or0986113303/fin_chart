@@ -109,3 +109,24 @@
 3. 設定 remote 後推送 `main`、`develop`。
 4. 下一個功能候選：WebSocket 即時更新或布林通道。
 5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`）。
+
+## 2026-11-19　布林通道
+
+**完成**
+- `feature/bollinger-bands`（本分支，`b8eccd4`）：
+  - `lib/indicators/bollinger.dart`：`bollinger()` → `BollingerResult`（中軌 SMA、上／下軌 ± k·母體標準差），純函式並有單元測試。
+  - `lib/models/bollinger_config.dart`：enabled、週期 2–999（預設 20）、倍數 0.1–10（預設 2）；`SettingsStore` 新增 `bollinger` key，`AppState.setBollinger()` 照既有模式驗證、通知、保存。
+  - 圖表：新增 `ChartBand`（上／中／下軌 + 填色，畫在 K 線後方），價格範圍納入上下軌；圖例顯示 `BB(20, 2) 上 … 中 … 下 …`。
+  - 指標面板新增「布林通道（主圖）」區塊：開關、週期、倍數（最多兩位小數），不合法時顯示錯誤且不改設定。
+  - 測試：指標數值、AppState 行為與持久化、Widget 開關與重新設定流程。`CLAUDE.md` 同步架構與指標清單。
+
+**現況**
+- 本分支準備合併至 `develop`；`develop` 與 `main` 都在 `2d45d0d`。
+- `scripts/check.sh` 通過：解析器零問題、72 個測試全數通過。
+- 布林通道與三種副圖尚未在瀏覽器或 Android 實機上實際操作過。
+
+**下一步**
+1. 按 F5（Web）實際操作布林通道與副圖。
+2. 視需要將 `develop` 合併到 `main`，並刪除 `feature/bollinger-bands`。
+3. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）。
+4. 設定 remote 後推送 `main`、`develop`；考慮把開發目錄移到 `~/projects/fin_chart`。

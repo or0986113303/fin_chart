@@ -94,21 +94,23 @@ lib/
   models/macd_config.dart        MACD 設定（enabled、fast/slow/signal、isValid）
   models/rsi_config.dart         RSI 設定（enabled、period 2–999，預設 14；超買 70／超賣 30）
   models/volume_config.dart      成交量設定（enabled、均線週期 2–999，預設 20）
+  models/bollinger_config.dart   布林通道設定（enabled、週期 2–999 預設 20、倍數 0.1–10 預設 2）
   indicators/moving_average.dart sma() / ema() / movingAverage()，純函式
   indicators/macd.dart           macd() → MacdResult（macd / signal / histogram），純函式
   indicators/rsi.dart            rsi()：Wilder 平滑，第 period 根開始有值，無漲跌時為 50，純函式
+  indicators/bollinger.dart      bollinger() → BollingerResult（middle / upper / lower），母體標準差，純函式
   data/market_repository.dart    行情來源介面 + MarketDataException
   data/binance_repository.dart   Binance 實作；parseKlines() / parsePrices() 為可單測的頂層函式
-  data/settings_store.dart       SharedPreferences：watchlist / indicators / macd / rsi / volume（JSON）
-  state/app_state.dart           ChangeNotifier：自選清單、均線清單、成交量／RSI／MACD 設定，變更即保存
+  data/settings_store.dart       SharedPreferences：watchlist / indicators / macd / rsi / volume / bollinger（JSON）
+  state/app_state.dart           ChangeNotifier：自選清單、均線清單、布林通道、成交量／RSI／MACD 設定，變更即保存
   util/format.dart               formatPrice()（依價位決定小數位）、formatVolume()（K/M/B）、formatTime()
   screens/watchlist_screen.dart  首頁：自選清單與報價（下拉重新整理）
   screens/symbol_search_screen.dart  從 fetchPrices() 的商品代碼中搜尋（最多顯示 100 筆）
   screens/chart_screen.dart      週期切換（15m/1h/4h/1d/1w）、載入 K 線、計算指標後交給 CandleChart
-  widgets/candle_chart.dart      CandleChart（手勢狀態）+ CandleChartPainter（主圖 + 多個副圖）
-  widgets/indicator_sheet.dart   指標管理底部面板（新增／刪除均線；成交量、RSI、MACD 開關與參數）
+  widgets/candle_chart.dart      CandleChart（手勢狀態）+ CandleChartPainter（主圖 + 通道 + 多個副圖）
+  widgets/indicator_sheet.dart   指標管理底部面板（新增／刪除均線；布林通道、成交量、RSI、MACD 開關與參數）
 test/
-  indicators/                    sma / ema / macd / rsi 數值測試
+  indicators/                    sma / ema / macd / rsi / bollinger 數值測試
   util/                          格式化函式
   data/                          Binance 回應解析（用 http MockClient）
   state/                         AppState 行為與持久化
@@ -132,7 +134,8 @@ test/
   均線以 `id`（`'<type>-<period>'`）去重複並依週期排序。新增設定類型時照同樣模式，並在 `SettingsStore` 加 key；
   讀取失敗或資料損毀一律回傳 `null`，由 `AppState` 退回預設值。
 - **指標接到圖表的流程**：`ChartScreen._buildChart()` 用收盤價算出指標，
-  主圖疊加線包成 `ChartOverlay`，副圖包成 `SubPane`（sealed：`VolumePane`、`RsiPane`、`MacdPane`），
+  主圖疊加線包成 `ChartOverlay`，主圖通道（上／中／下軌 + 填色，例如布林通道）包成 `ChartBand`，
+  副圖包成 `SubPane`（sealed：`VolumePane`、`RsiPane`、`MacdPane`），
   由上到下依序為成交量 → RSI → MACD；`CandleChart` 本身不做指標計算。
   新增副圖指標時：新增一個 `SubPane` 子類別，並在 `CandleChartPainter` 的 `_range()`、`_drawAxisLabels()`、
   繪製用的 `switch` 與 `_SubPaneLegend` 補上對應分支（sealed class 會讓解析器提醒漏掉的地方）。
@@ -162,7 +165,7 @@ test/
 ## 後續功能（參考 TradingView，依優先順序）
 
 1. 即時更新：以 WebSocket 更新最後一根 K 線與自選報價。
-2. 更多指標：布林通道（成交量、RSI、MACD 副圖已完成）。
+2. 更多指標：其他技術指標（布林通道、成交量、RSI、MACD 已完成）。
 3. 每個商品／週期各自記住指標設定與顯示範圍。
 4. 自選清單排序、分組、漲跌幅顯示。
 5. 畫線工具（趨勢線、水平線）、價格提醒。

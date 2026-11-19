@@ -22,6 +22,26 @@ class ChartOverlay {
   final List<double?> values;
 }
 
+/// A price-chart band (e.g. Bollinger Bands): upper and lower lines with a
+/// translucent fill between them, plus a middle line.
+class ChartBand {
+  const ChartBand({
+    required this.label,
+    required this.color,
+    required this.upper,
+    required this.middle,
+    required this.lower,
+  });
+
+  final String label;
+  final Color color;
+
+  /// Each list has the same length as the candles; gaps are null.
+  final List<double?> upper;
+  final List<double?> middle;
+  final List<double?> lower;
+}
+
 /// A sub-pane stacked below the price chart. Every sub-pane shares the
 /// price chart's horizontal scroll, zoom and crosshair.
 sealed class SubPane {
@@ -89,12 +109,16 @@ class CandleChart extends StatefulWidget {
     super.key,
     required this.candles,
     this.overlays = const [],
+    this.bands = const [],
     this.subPanes = const [],
     this.showTime = true,
   });
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
+
+  /// Bands drawn on the price chart behind the candles.
+  final List<ChartBand> bands;
 
   /// Sub-panes drawn top to bottom below the price chart.
   final List<SubPane> subPanes;
@@ -208,6 +232,7 @@ class _CandleChartState extends State<CandleChart> {
                     painter: CandleChartPainter(
                       candles: widget.candles,
                       overlays: widget.overlays,
+                      bands: widget.bands,
                       subPanes: panes,
                       visible: visible,
                       offset: offset,
@@ -227,6 +252,7 @@ class _CandleChartState extends State<CandleChart> {
                       candle: widget.candles[legendIndex],
                       index: legendIndex,
                       overlays: widget.overlays,
+                      bands: widget.bands,
                       showTime: widget.showTime,
                     ),
                   ),
@@ -258,12 +284,14 @@ class _Legend extends StatelessWidget {
     required this.candle,
     required this.index,
     required this.overlays,
+    required this.bands,
     required this.showTime,
   });
 
   final Candle candle;
   final int index;
   final List<ChartOverlay> overlays;
+  final List<ChartBand> bands;
   final bool showTime;
 
   @override
@@ -283,18 +311,25 @@ class _Legend extends StatelessWidget {
         ),
         for (final overlay in overlays)
           Text(
-            '${overlay.label} ${_valueText(overlay)}',
+            '${overlay.label} ${_valueText(overlay.values)}',
             style: base?.copyWith(color: overlay.color),
+          ),
+        for (final band in bands)
+          Text(
+            '${band.label} 上 ${_valueText(band.upper)}  '
+            '中 ${_valueText(band.middle)}  下 ${_valueText(band.lower)}',
+            key: ValueKey('band-legend-${band.label}'),
+            style: base?.copyWith(color: band.color),
           ),
       ],
     );
   }
 
-  String _valueText(ChartOverlay overlay) {
-    if (index >= overlay.values.length) {
+  String _valueText(List<double?> values) {
+    if (index >= values.length) {
       return '—';
     }
-    final value = overlay.values[index];
+    final value = values[index];
     return value == null ? '—' : formatPrice(value);
   }
 }
@@ -379,6 +414,7 @@ class CandleChartPainter extends CustomPainter {
   CandleChartPainter({
     required this.candles,
     required this.overlays,
+    this.bands = const [],
     this.subPanes = const [],
     required this.visible,
     required this.offset,
@@ -413,6 +449,7 @@ class CandleChartPainter extends CustomPainter {
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
+  final List<ChartBand> bands;
   final List<SubPane> subPanes;
 
   /// 畫面上顯示的 K 線根數。
@@ -442,19 +479,21 @@ class CandleChartPainter extends CustomPainter {
       return;
     }
 
-    // 價格範圍：涵蓋可見 K 線與均線。
+    // Price range: visible candles, overlay lines and band edges.
+    final lines = [
+      for (final overlay in overlays) overlay.values,
+      for (final band in bands) ...[band.upper, band.lower],
+    ];
     var lo = double.infinity;
     var hi = double.negativeInfinity;
     for (var i = first; i <= last; i++) {
       lo = math.min(lo, candles[i].low);
       hi = math.max(hi, candles[i].high);
-      for (final overlay in overlays) {
-        if (i < overlay.values.length) {
-          final v = overlay.values[i];
-          if (v != null) {
-            lo = math.min(lo, v);
-            hi = math.max(hi, v);
-          }
+      for (final values in lines) {
+        final v = i < values.length ? values[i] : null;
+        if (v != null) {
+          lo = math.min(lo, v);
+          hi = math.max(hi, v);
         }
       }
     }
@@ -496,6 +535,13 @@ class CandleChartPainter extends CustomPainter {
 
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, 0, chartW, chartH));
+
+    // Bands go first so candles stay on top of the fill.
+    final bandFrom = math.max(0, first - 1);
+    final bandTo = math.min(count - 1, last + 1);
+    for (final band in bands) {
+      _paintBand(canvas, band, bandFrom, bandTo, xOf, yOf);
+    }
 
     // K 線。
     final bodyW = math.max(1.0, candleW * 0.7);
@@ -642,6 +688,74 @@ class CandleChartPainter extends CustomPainter {
         center: true,
       );
     }
+  }
+
+  /// Fills between the upper and lower lines of [band] for every contiguous
+  /// run of values in [from]..[to], then strokes all three lines.
+  void _paintBand(
+    Canvas canvas,
+    ChartBand band,
+    int from,
+    int to,
+    double Function(int index) xOf,
+    double Function(double price) yOf,
+  ) {
+    final fill = Paint()..color = band.color.withValues(alpha: 0.08);
+    final edge = Paint()
+      ..color = band.color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+    final mid = Paint()
+      ..color = band.color.withValues(alpha: 0.6)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1;
+
+    final upperPath = Path();
+    final middlePath = Path();
+    final lowerPath = Path();
+    var runStart = -1;
+
+    void closeRun(int end) {
+      if (runStart < 0 || end < runStart) {
+        return;
+      }
+      final area = Path()..moveTo(xOf(runStart), yOf(band.upper[runStart]!));
+      for (var i = runStart + 1; i <= end; i++) {
+        area.lineTo(xOf(i), yOf(band.upper[i]!));
+      }
+      for (var i = end; i >= runStart; i--) {
+        area.lineTo(xOf(i), yOf(band.lower[i]!));
+      }
+      area.close();
+      canvas.drawPath(area, fill);
+      runStart = -1;
+    }
+
+    for (var i = from; i <= to; i++) {
+      final u = i < band.upper.length ? band.upper[i] : null;
+      final m = i < band.middle.length ? band.middle[i] : null;
+      final l = i < band.lower.length ? band.lower[i] : null;
+      if (u == null || m == null || l == null) {
+        closeRun(i - 1);
+        continue;
+      }
+      if (runStart < 0) {
+        runStart = i;
+        upperPath.moveTo(xOf(i), yOf(u));
+        middlePath.moveTo(xOf(i), yOf(m));
+        lowerPath.moveTo(xOf(i), yOf(l));
+      } else {
+        upperPath.lineTo(xOf(i), yOf(u));
+        middlePath.lineTo(xOf(i), yOf(m));
+        lowerPath.lineTo(xOf(i), yOf(l));
+      }
+    }
+    closeRun(to);
+
+    canvas
+      ..drawPath(upperPath, edge)
+      ..drawPath(lowerPath, edge)
+      ..drawPath(middlePath, mid);
   }
 
   /// Value range of [pane] over the visible candles, as (lo, hi).
@@ -846,6 +960,7 @@ class CandleChartPainter extends CustomPainter {
   bool shouldRepaint(CandleChartPainter oldDelegate) {
     return oldDelegate.candles != candles ||
         oldDelegate.overlays != overlays ||
+        oldDelegate.bands != bands ||
         oldDelegate.subPanes != subPanes ||
         oldDelegate.visible != visible ||
         oldDelegate.offset != offset ||

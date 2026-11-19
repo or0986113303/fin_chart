@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
 import '../models/rsi_config.dart';
@@ -14,6 +15,7 @@ class SettingsStore {
   static const String _macdKey = 'macd';
   static const String _rsiKey = 'rsi';
   static const String _volumeKey = 'volume';
+  static const String _bollingerKey = 'bollinger';
 
   Future<List<String>?> loadWatchlist() async {
     final prefs = await SharedPreferences.getInstance();
@@ -70,6 +72,13 @@ class SettingsStore {
 
   Future<void> saveVolume(VolumeConfig config) =>
       _saveJson(_volumeKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<BollingerConfig?> loadBollinger() =>
+      _loadConfig(_bollingerKey, BollingerConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveBollinger(BollingerConfig config) =>
+      _saveJson(_bollingerKey, config.toJson());
 
   /// Decodes a JSON object stored under [key]. Missing, malformed or invalid
   /// data all yield null so callers fall back to defaults.
