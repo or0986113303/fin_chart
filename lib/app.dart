@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/market_repository.dart';
+import 'routing/app_routes.dart';
+import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
 import 'state/app_state.dart';
 
@@ -9,6 +11,34 @@ class FinChartApp extends StatelessWidget {
 
   final AppState state;
   final MarketRepository repository;
+
+  /// Builds the page for [route]. The route's location becomes the route
+  /// name, which the navigator reports to the browser as the URL.
+  Route<void> _buildRoute(AppRoute route) {
+    final settings = RouteSettings(name: route.location);
+    return MaterialPageRoute<void>(
+      settings: settings,
+      builder: (_) => switch (route) {
+        HomeRoute() => WatchlistScreen(state: state, repository: repository),
+        ChartRoute(:final symbol, :final interval) => ChartScreen(
+            symbol: symbol,
+            initialInterval: interval,
+            state: state,
+            repository: repository,
+          ),
+      },
+    );
+  }
+
+  /// The start-up stack: a chart URL (e.g. after a browser reload) opens the
+  /// chart on top of the watchlist, so going back still reaches the list.
+  List<Route<dynamic>> _initialRoutes(String initialRoute) {
+    final route = AppRoute.parse(initialRoute);
+    return [
+      _buildRoute(const HomeRoute()),
+      if (route is ChartRoute) _buildRoute(route),
+    ];
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -22,7 +52,8 @@ class FinChartApp extends StatelessWidget {
           brightness: Brightness.dark,
         ),
       ),
-      home: WatchlistScreen(state: state, repository: repository),
+      onGenerateInitialRoutes: _initialRoutes,
+      onGenerateRoute: (settings) => _buildRoute(AppRoute.parse(settings.name)),
     );
   }
 }

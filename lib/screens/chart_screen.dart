@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
@@ -13,6 +14,7 @@ import '../models/macd_config.dart';
 import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
+import '../routing/app_routes.dart';
 import '../state/app_state.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/indicator_sheet.dart';
@@ -22,13 +24,17 @@ class ChartScreen extends StatefulWidget {
   const ChartScreen({
     super.key,
     required this.symbol,
+    this.initialInterval = ChartRoute.defaultInterval,
     required this.state,
     required this.repository,
   });
 
-  static const List<String> intervals = ['15m', '1h', '4h', '1d', '1w'];
+  static const List<String> intervals = ChartRoute.intervals;
 
   final String symbol;
+
+  /// Interval shown first, e.g. restored from the URL after a page reload.
+  final String initialInterval;
   final AppState state;
   final MarketRepository repository;
 
@@ -37,7 +43,9 @@ class ChartScreen extends StatefulWidget {
 }
 
 class _ChartScreenState extends State<ChartScreen> {
-  String _interval = '1d';
+  late String _interval = ChartScreen.intervals.contains(widget.initialInterval)
+      ? widget.initialInterval
+      : ChartRoute.defaultInterval;
   List<Candle>? _candles;
   String? _error;
   bool _loading = false;
@@ -82,6 +90,12 @@ class _ChartScreenState extends State<ChartScreen> {
     }
     _interval = interval;
     _load();
+    // Keep the browser URL in step so a reload reopens this interval.
+    // Replace the history entry: switching intervals is not navigation.
+    SystemNavigator.routeInformationUpdated(
+      uri: Uri.parse(ChartRoute(widget.symbol, interval).location),
+      replace: true,
+    );
   }
 
   void _openIndicators() {
