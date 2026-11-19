@@ -68,3 +68,22 @@
 3. 刪除已合併的功能分支；設定 remote 後推送 `main`、`develop`。
 4. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）或布林通道。
 5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`），避免 `/mnt/e` 的檔案監看問題。
+
+## 2026-11-19　清理分支、develop 合併至 main、main 改用 --no-ff
+
+**完成**
+- 刪除已合併的功能分支：`feature/new-analyze-feature`、`feature/dev-setup`、`feature/rsi-volume`、`feature/session-log-rule`。
+- `develop` 以 `--no-ff` 合併至 `main`（`cdffaae`），合併前 `scripts/check.sh` 通過；`main` 現含 MACD／RSI／成交量副圖與所有開發流程設定。
+- `feature/main-no-ff`（本分支，`f827a41`）：`install_dev_config.sh` 對 `develop` 與 `main` 都設定 `mergeOptions=--no-ff`，使 `develop` → `main` 的合併也一定產生合併提交並執行 hook；已在暫存 repo 驗證不加參數的 `git merge` 會產生合併提交。`CLAUDE.md` 同步說明。
+
+**現況**
+- 本分支 `feature/main-no-ff` 準備合併至 `develop`；`main` 在 `cdffaae`。
+- `scripts/check.sh` 通過：解析器零問題、59 個測試全數通過。
+- 三種副圖仍未在瀏覽器或 Android 實機上實際操作過（已先合併至 `main`）。
+
+**下一步**
+1. 按 F5（Web）實際操作三種副圖；有問題時開 `feature/` 分支修正，再依流程合併回 `develop`、`main`。
+2. 合併本分支後，視需要再將 `develop` 合併至 `main`，並刪除 `feature/main-no-ff`。
+3. 設定 remote 後推送 `main`、`develop`。
+4. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）或布林通道。
+5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`）。
