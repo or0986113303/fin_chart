@@ -2,7 +2,16 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "fin_chart：Web（開啟 http://localhost:8080）",
+      "name": "fin_chart：Web（不偵錯，可重新整理）http://localhost:8080",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "web-server",
+      "noDebug": true,
+      "args": ["--web-hostname", "0.0.0.0", "--web-port", "8080"]
+    },
+    {
+      "name": "fin_chart：Web 偵錯（中斷點；勿用瀏覽器重新整理，改用 Ctrl+Shift+F5）",
       "request": "launch",
       "type": "dart",
       "program": "lib/main.dart",
