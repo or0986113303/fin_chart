@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import '../data/market_repository.dart';
 import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
+import '../indicators/rsi.dart';
 import '../models/candle.dart';
 import '../models/macd_config.dart';
+import '../models/rsi_config.dart';
+import '../models/volume_config.dart';
 import '../state/app_state.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/indicator_sheet.dart';
@@ -156,23 +159,43 @@ class _ChartScreenState extends State<ChartScreen> {
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
+        final volumeConfig = widget.state.volume;
+        final rsiConfig = widget.state.rsi;
         final macdConfig = widget.state.macd;
         return CandleChart(
           candles: candles,
           showTime: withTime,
-          macd: macdConfig.enabled
-              ? MacdPane(
-                  label: macdConfig.label,
-                  result: macd(
-                    closes,
-                    fast: macdConfig.fast,
-                    slow: macdConfig.slow,
-                    signal: macdConfig.signal,
-                  ),
-                  macdColor: const Color(MacdConfig.macdColor),
-                  signalColor: const Color(MacdConfig.signalColor),
-                )
-              : null,
+          subPanes: [
+            if (volumeConfig.enabled)
+              VolumePane(
+                maLabel: volumeConfig.maLabel,
+                ma: sma(
+                  [for (final c in candles) c.volume],
+                  volumeConfig.maPeriod,
+                ),
+                maColor: const Color(VolumeConfig.maColor),
+              ),
+            if (rsiConfig.enabled)
+              RsiPane(
+                label: rsiConfig.label,
+                values: rsi(closes, period: rsiConfig.period),
+                color: const Color(RsiConfig.lineColor),
+                overbought: RsiConfig.overbought,
+                oversold: RsiConfig.oversold,
+              ),
+            if (macdConfig.enabled)
+              MacdPane(
+                label: macdConfig.label,
+                result: macd(
+                  closes,
+                  fast: macdConfig.fast,
+                  slow: macdConfig.slow,
+                  signal: macdConfig.signal,
+                ),
+                macdColor: const Color(MacdConfig.macdColor),
+                signalColor: const Color(MacdConfig.signalColor),
+              ),
+          ],
           overlays: [
             for (final indicator in widget.state.indicators)
               ChartOverlay(
