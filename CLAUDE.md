@@ -35,6 +35,12 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
    同一個問題連續三輪仍未解決時，停下來向使用者說明嘗試過的做法與卡住的原因。
 5. **不可為了通過而削弱檢查**：不刪除或跳過失敗的測試、不放寬斷言、
    不加 `// ignore:`、不修改 `analysis_options.yaml` 來隱藏問題；確有必要時先徵得使用者同意。
+6. **`.dart` 檔一律用 Edit / Write 工具修改**，不用 Bash（`sed`、heredoc、Python 等腳本）改寫或產生。
+   原因：專案位於 `/mnt/e`（9p 掛載），VS Code 的 Dart 分析服務收不到 Bash 寫入造成的檔案變更，
+   會沿用舊內容並在 Problems 面板顯示不存在的錯誤，按 F5 時被誤判為建置錯誤；
+   而且下方的 PostToolUse hook 只在 Edit / Write 時觸發，Bash 修改的檔案會略過即時解析。
+   大範圍改動就分成多次 Edit，或用 Write 重寫整個檔案。
+   若 Problems 面板與 `scripts/analyze.sh` 結果不一致，請使用者執行「Dart: Restart Analysis Server」。
 
 （以下 hooks 需先執行過 `scripts/install_dev_config.sh` 才會啟用；未啟用時請自行在每次修改後執行 `scripts/check.sh`，並在開始時執行 `scripts/session_show.sh`。）
 
