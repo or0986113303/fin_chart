@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
+import '../indicators/volume_delta.dart';
 import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
 
 /// Indicator panel: moving averages and Bollinger Bands on the price chart,
-/// plus the volume, RSI and MACD sub-charts.
+/// plus the volume, delta, CVD, RSI and MACD sub-charts.
 class IndicatorSheet extends StatefulWidget {
   const IndicatorSheet({super.key, required this.state});
 
@@ -145,6 +147,96 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       children: [
         Expanded(
           child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Switch(key: switchKey, value: enabled, onChanged: onChanged),
+      ],
+    );
+  }
+
+  /// Secondary explanatory text.
+  Widget _hint(String text) {
+    final theme = Theme.of(context);
+    return Text(
+      text,
+      style: theme.textTheme.bodySmall?.copyWith(
+        color: theme.colorScheme.onSurfaceVariant,
+      ),
+    );
+  }
+
+  /// Whether [pane] is currently drawn on the chart.
+  bool _paneShown(ChartPane pane) {
+    final state = widget.state;
+    return switch (pane) {
+      ChartPane.price => true,
+      ChartPane.volume => state.volume.enabled,
+      ChartPane.delta => state.delta.enabled || state.cvd.enabled,
+      ChartPane.rsi => state.rsi.enabled,
+      ChartPane.macd => state.macd.enabled,
+    };
+  }
+
+  /// One row per pane in the current order, with move up / down buttons.
+  List<Widget> _paneOrderRows() {
+    final order = widget.state.paneOrder;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
+    return [
+      for (var i = 0; i < order.length; i++)
+        Row(
+          key: ValueKey('pane-row-${order[i].name}'),
+          children: [
+            Expanded(
+              child: Text(
+                _paneShown(order[i])
+                    ? order[i].label
+                    : '${order[i].label}（未開啟）',
+                style: _paneShown(order[i]) ? null : TextStyle(color: muted),
+              ),
+            ),
+            IconButton(
+              key: ValueKey('pane-up-${order[i].name}'),
+              tooltip: '上移',
+              icon: const Icon(Icons.arrow_upward),
+              onPressed:
+                  i == 0 ? null : () => widget.state.movePaneBy(order[i], -1),
+            ),
+            IconButton(
+              key: ValueKey('pane-down-${order[i].name}'),
+              tooltip: '下移',
+              icon: const Icon(Icons.arrow_downward),
+              onPressed: i == order.length - 1
+                  ? null
+                  : () => widget.state.movePaneBy(order[i], 1),
+            ),
+          ],
+        ),
+    ];
+  }
+
+  /// A labelled switch with one line of explanation, inside a section.
+  Widget _switchRow(
+    String title,
+    String hint,
+    Key switchKey,
+    bool enabled,
+    ValueChanged<bool> onChanged,
+  ) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(title),
+              Text(
+                hint,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
         ),
         Switch(key: switchKey, value: enabled, onChanged: onChanged),
       ],
@@ -400,6 +492,51 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   onApply: _applyVolume,
                 ),
                 const Divider(height: 32),
+                Text(
+                  '成交量差 Delta／CVD（同一副圖）',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                _switchRow(
+                  'Delta 柱狀圖',
+                  '每根 K 線的主動買量減主動賣量',
+                  const Key('delta-switch'),
+                  widget.state.delta.enabled,
+                  (value) => widget.state.setDelta(
+                    widget.state.delta.copyWith(enabled: value),
+                  ),
+                ),
+                _switchRow(
+                  'CVD 累積線',
+                  'Delta 的累計，從載入的第一根 K 線或每個時段（UTC）開始',
+                  const Key('cvd-switch'),
+                  widget.state.cvd.enabled,
+                  (value) => widget.state.setCvd(
+                    widget.state.cvd.copyWith(enabled: value),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                SegmentedButton<CvdReset>(
+                  key: const Key('cvd-reset'),
+                  segments: const [
+                    ButtonSegment(
+                      value: CvdReset.none,
+                      label: Text('不重置', key: Key('cvd-reset-none')),
+                    ),
+                    ButtonSegment(
+                      value: CvdReset.daily,
+                      label: Text('每日', key: Key('cvd-reset-daily')),
+                    ),
+                    ButtonSegment(
+                      value: CvdReset.weekly,
+                      label: Text('每週', key: Key('cvd-reset-weekly')),
+                    ),
+                  ],
+                  selected: {widget.state.cvd.reset},
+                  onSelectionChanged: (selection) => widget.state.setCvd(
+                    widget.state.cvd.copyWith(reset: selection.single),
+                  ),
+                ),
+                const Divider(height: 32),
                 _subChartHeader(
                   'RSI（副圖）',
                   const Key('rsi-switch'),
@@ -453,6 +590,11 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     child: const Text('套用 MACD 參數'),
                   ),
                 ),
+                const Divider(height: 32),
+                Text('圖表順序', style: Theme.of(context).textTheme.titleMedium),
+                _hint('由上到下排列；未開啟的副圖不會顯示，但會保留位置'),
+                const SizedBox(height: 4),
+                ..._paneOrderRows(),
               ],
             );
           },

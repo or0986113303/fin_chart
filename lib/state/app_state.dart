@@ -2,13 +2,16 @@ import 'package:flutter/foundation.dart';
 
 import '../data/settings_store.dart';
 import '../models/bollinger_config.dart';
+import '../models/cvd_config.dart';
+import '../models/delta_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
 /// App state: watchlist, price-chart indicators (moving averages, Bollinger
-/// Bands) and sub-chart settings (volume, RSI, MACD).
+/// Bands) and sub-chart settings (volume, delta, CVD, RSI, MACD).
 /// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
@@ -35,6 +38,42 @@ class AppState extends ChangeNotifier {
   BollingerConfig _bollinger = BollingerConfig.defaults;
   BollingerConfig get bollinger => _bollinger;
 
+  DeltaConfig _delta = DeltaConfig.defaults;
+  DeltaConfig get delta => _delta;
+
+  CvdConfig _cvd = CvdConfig.defaults;
+  CvdConfig get cvd => _cvd;
+
+  List<ChartPane> _paneOrder = ChartPane.defaultOrder;
+
+  /// Top-to-bottom order of the price chart and the sub-charts.
+  List<ChartPane> get paneOrder => List.unmodifiable(_paneOrder);
+
+  /// Moves [pane] up (negative [step]) or down. Returns false when it is
+  /// already at that end.
+  Future<bool> movePaneBy(ChartPane pane, int step) async {
+    final next = movePane(_paneOrder, pane, step);
+    if (next == null) {
+      return false;
+    }
+    return setPaneOrder(next);
+  }
+
+  /// Replaces the whole pane order. Returns false unless [order] lists every
+  /// pane exactly once.
+  Future<bool> setPaneOrder(List<ChartPane> order) async {
+    if (!isValidPaneOrder(order)) {
+      return false;
+    }
+    if (listEquals(order, _paneOrder)) {
+      return true;
+    }
+    _paneOrder = List.unmodifiable(order);
+    notifyListeners();
+    await _store.savePaneOrder(_paneOrder);
+    return true;
+  }
+
   Future<void> load() async {
     _watchlist = await _store.loadWatchlist() ?? List.of(defaultWatchlist);
     _indicators =
@@ -43,7 +82,38 @@ class AppState extends ChangeNotifier {
     _rsi = await _store.loadRsi() ?? RsiConfig.defaults;
     _volume = await _store.loadVolume() ?? VolumeConfig.defaults;
     _bollinger = await _store.loadBollinger() ?? BollingerConfig.defaults;
+    _delta = await _store.loadDelta() ?? DeltaConfig.defaults;
+    _cvd = await _store.loadCvd() ?? CvdConfig.defaults;
+    _paneOrder = await _store.loadPaneOrder() ?? ChartPane.defaultOrder;
     notifyListeners();
+  }
+
+  /// Replaces the volume delta settings.
+  Future<bool> setDelta(DeltaConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _delta) {
+      return true;
+    }
+    _delta = config;
+    notifyListeners();
+    await _store.saveDelta(_delta);
+    return true;
+  }
+
+  /// Replaces the cumulative volume delta settings.
+  Future<bool> setCvd(CvdConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _cvd) {
+      return true;
+    }
+    _cvd = config;
+    notifyListeners();
+    await _store.saveCvd(_cvd);
+    return true;
   }
 
   /// Replaces the Bollinger Bands settings. Returns false (and keeps the old
