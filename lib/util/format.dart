@@ -26,6 +26,10 @@ String formatVolume(double value) {
   return text.replaceFirst(RegExp(r'\.?0+$'), '');
 }
 
+/// [formatVolume] with an explicit `+` for positive values, for deltas.
+String formatSignedVolume(double value) =>
+    value > 0 ? '+${formatVolume(value)}' : formatVolume(value);
+
 String _two(int v) => v.toString().padLeft(2, '0');
 
 /// 時間軸標籤。[withTime] 為 false 時只顯示日期。

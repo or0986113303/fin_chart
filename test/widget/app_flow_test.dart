@@ -3,8 +3,11 @@ import 'dart:math' as math;
 import 'package:fin_chart/app.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/indicators/volume_delta.dart';
 import 'package:fin_chart/models/candle.dart';
+import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/state/app_state.dart';
+import 'package:fin_chart/widgets/candle_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +33,8 @@ class FakeRepository implements MarketRepository {
           low: 90 + math.sin(i / 10) * 10,
           close: 102 + math.sin(i / 10) * 10,
           volume: 1,
+          // Alternating delta: +0.5 on even candles, -0.5 on odd ones.
+          takerBuyVolume: i.isEven ? 0.75 : 0.25,
         ),
     ];
   }
@@ -223,10 +228,148 @@ void main() {
     // Legends are stacked top to bottom: volume, RSI, MACD.
     final volumeY =
         tester.getTopLeft(find.byKey(const Key('volume-legend-value'))).dy;
-    final rsiY = tester.getTopLeft(find.byKey(const Key('rsi-legend-value'))).dy;
+    final rsiY =
+        tester.getTopLeft(find.byKey(const Key('rsi-legend-value'))).dy;
     final macdY =
         tester.getTopLeft(find.byKey(const Key('macd-legend-histogram'))).dy;
     expect(volumeY, lessThan(rsiY));
     expect(rsiY, lessThan(macdY));
+  });
+
+  testWidgets('Delta and CVD sub-charts can be toggled and CVD reset changed',
+      (tester) async {
+    await openChartAndSheet(tester);
+    expect(find.byKey(const Key('delta-legend-value')), findsNothing);
+    expect(find.byKey(const Key('cvd-legend-value')), findsNothing);
+
+    String legend(String key) =>
+        tester.widget<Text>(find.byKey(Key(key))).data!;
+
+    // The latest of 300 fake candles is odd-indexed: delta -0.5.
+    await tapVisible(tester, const Key('delta-switch'));
+    expect(state.delta.enabled, isTrue);
+    expect(legend('delta-legend-value'), '-0.5');
+
+    // Without reset the alternating deltas sum to zero.
+    await tapVisible(tester, const Key('cvd-switch'));
+    expect(state.cvd.enabled, isTrue);
+    expect(find.text('CVD'), findsOneWidget);
+    expect(legend('cvd-legend-value'), '0');
+
+    // Daily candles with a daily reset: CVD equals that candle's delta.
+    await tapVisible(tester, const Key('cvd-reset-daily'));
+    expect(state.cvd.reset, CvdReset.daily);
+    expect(find.text('CVD（每日）'), findsOneWidget);
+    expect(legend('cvd-legend-value'), '-0.5');
+
+    // Delta and CVD share one pane, right below volume and above RSI.
+    await tapVisible(tester, const Key('volume-switch'));
+    await tapVisible(tester, const Key('rsi-switch'));
+    double top(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+    expect(top('delta-legend-value'), top('cvd-legend-value'));
+    expect(top('volume-legend-value'), lessThan(top('delta-legend-value')));
+    expect(top('cvd-legend-value'), lessThan(top('rsi-legend-value')));
+    final chart = tester.widget<CandleChart>(find.byType(CandleChart));
+    expect(chart.subPanes, hasLength(3));
+
+    // Either series can be hidden; the pane stays while one is shown.
+    await tapVisible(tester, const Key('delta-switch'));
+    expect(find.byKey(const Key('delta-legend-value')), findsNothing);
+    expect(find.byKey(const Key('cvd-legend-value')), findsOneWidget);
+
+    await tapVisible(tester, const Key('cvd-switch'));
+    expect(find.byKey(const Key('cvd-legend-value')), findsNothing);
+    expect(
+      tester.widget<CandleChart>(find.byType(CandleChart)).subPanes,
+      hasLength(2),
+    );
+  });
+
+  testWidgets('Chart panes can be reordered, including the price chart',
+      (tester) async {
+    await openChartAndSheet(tester);
+    await tapVisible(tester, const Key('volume-switch'));
+    await tapVisible(tester, const Key('rsi-switch'));
+
+    double top(Key key) => tester.getTopLeft(find.byKey(key)).dy;
+    double priceTop() => top(const Key('price-legend'));
+    const volume = Key('volume-legend-value');
+    const rsi = Key('rsi-legend-value');
+    expect(priceTop(), lessThan(top(volume)));
+    expect(top(volume), lessThan(top(rsi)));
+
+    // Disabled panes are listed but marked as such.
+    expect(find.text('MACD（未開啟）'), findsOneWidget);
+    final topUp = tester.widget<IconButton>(
+      find.byKey(const ValueKey('pane-up-price')),
+    );
+    expect(topUp.onPressed, isNull);
+
+    // Move RSI above volume, then the price chart below both.
+    await tapVisible(tester, const ValueKey('pane-up-rsi'));
+    await tapVisible(tester, const ValueKey('pane-up-rsi'));
+    await tapVisible(tester, const ValueKey('pane-down-price'));
+    await tapVisible(tester, const ValueKey('pane-down-price'));
+    expect(state.paneOrder, [
+      ChartPane.rsi,
+      ChartPane.volume,
+      ChartPane.price,
+      ChartPane.delta,
+      ChartPane.macd,
+    ]);
+    expect(top(rsi), lessThan(top(volume)));
+    expect(top(volume), lessThan(priceTop()));
+    expect(
+      tester.widget<CandleChart>(find.byType(CandleChart)).pricePaneIndex,
+      2,
+    );
+  });
+
+  testWidgets('Bollinger Bands can be toggled and reconfigured',
+      (tester) async {
+    await openChartAndSheet(tester);
+    const legend = ValueKey('band-legend-BB(20, 2)');
+    expect(find.byKey(legend), findsNothing);
+
+    await tapVisible(tester, const Key('bollinger-switch'));
+    expect(state.bollinger.enabled, isTrue);
+    expect(find.byKey(legend), findsOneWidget);
+    final text = tester.widget<Text>(find.byKey(legend)).data!;
+    expect(text, startsWith('BB(20, 2) 上 '));
+    expect(text, contains('中 '));
+    expect(text, contains('下 '));
+
+    // Out of range multiplier is rejected and the settings stay unchanged.
+    await tester.enterText(
+      find.byKey(const Key('bollinger-multiplier-field')),
+      '11',
+    );
+    await tapVisible(tester, const Key('bollinger-apply'));
+    expect(find.textContaining('倍數需為 0.1–10'), findsOneWidget);
+    expect(state.bollinger.multiplier, 2);
+
+    await tester.enterText(
+      find.byKey(const Key('bollinger-period-field')),
+      '10',
+    );
+    await tester.enterText(
+      find.byKey(const Key('bollinger-multiplier-field')),
+      '2.5',
+    );
+    await tapVisible(tester, const Key('bollinger-apply'));
+    expect(find.textContaining('倍數需為'), findsNothing);
+    expect(state.bollinger.period, 10);
+    expect(state.bollinger.multiplier, 2.5);
+    expect(
+      find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
+      findsOneWidget,
+    );
+
+    await tapVisible(tester, const Key('bollinger-switch'));
+    expect(state.bollinger.enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
+      findsNothing,
+    );
   });
 }

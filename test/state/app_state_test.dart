@@ -1,6 +1,11 @@
 import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/models/bollinger_config.dart';
+import 'package:fin_chart/models/cvd_config.dart';
+import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -190,6 +195,155 @@ void main() {
       await state.setVolume(const VolumeConfig(enabled: true));
       await state.setRsi(const RsiConfig(enabled: true));
       expect(notified, 2);
+    });
+  });
+
+  group('Bollinger settings', () {
+    test('defaults to hidden BB(20, 2)', () async {
+      final state = await loadState();
+      expect(state.bollinger, BollingerConfig.defaults);
+      expect(state.bollinger.enabled, isFalse);
+      expect(state.bollinger.label, 'BB(20, 2)');
+    });
+
+    test('label keeps fractional multipliers', () {
+      expect(const BollingerConfig(period: 10, multiplier: 2.5).label,
+          'BB(10, 2.5)');
+    });
+
+    test('enabling and changing parameters is persisted', () async {
+      final state = await loadState();
+      const custom =
+          BollingerConfig(enabled: true, period: 30, multiplier: 1.5);
+      expect(await state.setBollinger(custom), isTrue);
+      expect(state.bollinger, custom);
+      expect((await loadState()).bollinger, custom);
+    });
+
+    test('rejects invalid parameters and keeps previous settings', () async {
+      final state = await loadState();
+      expect(
+          await state.setBollinger(const BollingerConfig(period: 1)), isFalse);
+      expect(
+        await state.setBollinger(const BollingerConfig(multiplier: 0)),
+        isFalse,
+      );
+      expect(
+        await state.setBollinger(const BollingerConfig(multiplier: 10.5)),
+        isFalse,
+      );
+      expect(state.bollinger, BollingerConfig.defaults);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({'bollinger': 'oops'});
+      expect((await loadState()).bollinger, BollingerConfig.defaults);
+
+      SharedPreferences.setMockInitialValues({
+        'bollinger': '{"enabled":true,"period":20,"multiplier":-1}',
+      });
+      expect((await loadState()).bollinger, BollingerConfig.defaults);
+    });
+
+    test('integer multiplier in saved JSON is accepted', () async {
+      SharedPreferences.setMockInitialValues({
+        'bollinger': '{"enabled":true,"period":20,"multiplier":3}',
+      });
+      final loaded = (await loadState()).bollinger;
+      expect(loaded.multiplier, 3.0);
+      expect(loaded.enabled, isTrue);
+    });
+  });
+
+  group('Delta and CVD settings', () {
+    test('both are hidden by default; CVD does not reset', () async {
+      final state = await loadState();
+      expect(state.delta, DeltaConfig.defaults);
+      expect(state.delta.enabled, isFalse);
+      expect(state.cvd, CvdConfig.defaults);
+      expect(state.cvd.enabled, isFalse);
+      expect(state.cvd.reset, CvdReset.none);
+      expect(state.cvd.label, 'CVD');
+    });
+
+    test('enabling and changing the CVD reset is persisted', () async {
+      final state = await loadState();
+      expect(await state.setDelta(const DeltaConfig(enabled: true)), isTrue);
+      const custom = CvdConfig(enabled: true, reset: CvdReset.weekly);
+      expect(await state.setCvd(custom), isTrue);
+      expect(state.cvd.label, 'CVD（每週）');
+
+      final reloaded = await loadState();
+      expect(reloaded.delta.enabled, isTrue);
+      expect(reloaded.cvd, custom);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({
+        'delta': '{"enabled":"yes"}',
+        'cvd': '{"enabled":true,"reset":"hourly"}',
+      });
+      final state = await loadState();
+      expect(state.delta, DeltaConfig.defaults);
+      expect(state.cvd, CvdConfig.defaults);
+    });
+
+    test('notifies only when settings actually change', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      await state.setDelta(DeltaConfig.defaults);
+      await state.setCvd(CvdConfig.defaults);
+      await state.setDelta(const DeltaConfig(enabled: true));
+      await state.setCvd(const CvdConfig(reset: CvdReset.daily));
+      expect(notified, 2);
+    });
+  });
+
+  group('Pane order', () {
+    test('defaults to price on top, then volume, delta, RSI, MACD', () async {
+      final state = await loadState();
+      expect(state.paneOrder, ChartPane.defaultOrder);
+    });
+
+    test('moving a pane is persisted', () async {
+      final state = await loadState();
+      expect(await state.movePaneBy(ChartPane.price, 1), isTrue);
+      expect(await state.movePaneBy(ChartPane.macd, -4), isTrue);
+      const expected = [
+        ChartPane.macd,
+        ChartPane.volume,
+        ChartPane.price,
+        ChartPane.delta,
+        ChartPane.rsi,
+      ];
+      expect(state.paneOrder, expected);
+      expect((await loadState()).paneOrder, expected);
+    });
+
+    test('moves past either end are rejected without notifying', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.movePaneBy(ChartPane.price, -1), isFalse);
+      expect(await state.movePaneBy(ChartPane.macd, 1), isFalse);
+      expect(
+        await state.setPaneOrder(const [ChartPane.price, ChartPane.rsi]),
+        isFalse,
+      );
+      expect(await state.setPaneOrder(ChartPane.defaultOrder), isTrue);
+      expect(notified, 0);
+      expect(state.paneOrder, ChartPane.defaultOrder);
+    });
+
+    test('corrupted saved order falls back to the default', () async {
+      SharedPreferences.setMockInitialValues({
+        'paneOrder': ['price', 'oops'],
+      });
+      expect((await loadState()).paneOrder, ChartPane.defaultOrder);
+
+      SharedPreferences.setMockInitialValues({'paneOrder': 'price'});
+      expect((await loadState()).paneOrder, ChartPane.defaultOrder);
     });
   });
 

@@ -6,7 +6,7 @@ import 'package:http/testing.dart';
 
 const _klinesBody = '''
 [
-  [1700000000000,"100.0","110.0","90.0","105.0","12.5",1700003599999,"0",1,"0","0","0"],
+  [1700000000000,"100.0","110.0","90.0","105.0","12.5",1700003599999,"0",1,"7.5","0","0"],
   [1700003600000,"105.0","108.0","99.5","101.25","8.0",1700007199999,"0",1,"0","0","0"]
 ]
 ''';
@@ -30,6 +30,20 @@ void main() {
     expect(candles[0].volume, 12.5);
     expect(candles[0].isBull, isTrue);
     expect(candles[1].isBull, isFalse);
+  });
+
+  test('parseKlines 解析主動買入量（第 10 欄）', () {
+    final candles = parseKlines(_klinesBody);
+    expect(candles[0].takerBuyVolume, 7.5);
+    expect(candles[1].takerBuyVolume, 0);
+  });
+
+  test('欄位不足時主動買入量為 null', () {
+    final candles = parseKlines(
+      '[[1700000000000,"1","2","0.5","1.5","3",1700003599999]]',
+    );
+    expect(candles.single.volume, 3);
+    expect(candles.single.takerBuyVolume, isNull);
   });
 
   test('parsePrices 解析商品代碼與價格', () {

@@ -2,8 +2,12 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/bollinger_config.dart';
+import '../models/cvd_config.dart';
+import '../models/delta_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
@@ -14,6 +18,27 @@ class SettingsStore {
   static const String _macdKey = 'macd';
   static const String _rsiKey = 'rsi';
   static const String _volumeKey = 'volume';
+  static const String _bollingerKey = 'bollinger';
+  static const String _deltaKey = 'delta';
+  static const String _cvdKey = 'cvd';
+  static const String _paneOrderKey = 'paneOrder';
+
+  /// Returns null when nothing is saved or the saved order is unreadable.
+  Future<List<ChartPane>?> loadPaneOrder() async {
+    final prefs = await SharedPreferences.getInstance();
+    try {
+      final names = prefs.getStringList(_paneOrderKey);
+      return names == null ? null : parsePaneOrder(names);
+    } catch (_) {
+      // Stored under the key with another type.
+      return null;
+    }
+  }
+
+  Future<void> savePaneOrder(List<ChartPane> order) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_paneOrderKey, [for (final p in order) p.name]);
+  }
 
   Future<List<String>?> loadWatchlist() async {
     final prefs = await SharedPreferences.getInstance();
@@ -70,6 +95,26 @@ class SettingsStore {
 
   Future<void> saveVolume(VolumeConfig config) =>
       _saveJson(_volumeKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<BollingerConfig?> loadBollinger() =>
+      _loadConfig(_bollingerKey, BollingerConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveBollinger(BollingerConfig config) =>
+      _saveJson(_bollingerKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<DeltaConfig?> loadDelta() =>
+      _loadConfig(_deltaKey, DeltaConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveDelta(DeltaConfig config) =>
+      _saveJson(_deltaKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<CvdConfig?> loadCvd() =>
+      _loadConfig(_cvdKey, CvdConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveCvd(CvdConfig config) => _saveJson(_cvdKey, config.toJson());
 
   /// Decodes a JSON object stored under [key]. Missing, malformed or invalid
   /// data all yield null so callers fall back to defaults.

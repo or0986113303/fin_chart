@@ -25,8 +25,32 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 所有測試與解析器輸出都會存到 `.dev/logs/`：
 `test-latest.log`、`analyze-latest.log`，以及對應的 `*-latest.status`（含 exit code）。
 
+## 設計先行（實作前必做）
+
+新功能、跨多個檔案的修改、改變資料流或類別結構時，**先設計、留下文件，再寫測試與程式**。
+只改單一函式內部邏輯、文字、樣式或單純修 bug 時可省略，但若改到下列圖中畫出的結構，仍要同步更新圖。
+
+1. **思考與推理**：在 `docs/design/<主題>.md`（從 `docs/design/_template.md` 複製）寫下
+   背景與目標、需求與限制、**至少兩個方案的比較與選擇理由**、對既有程式的影響、測試計畫、未決事項。
+   需求不明確時先向使用者確認，不要自行假設後直接實作。
+2. **畫 UML 圖**（Mermaid，寫在同一份 Markdown 的 ```` ```mermaid ```` 區塊）：
+   - **元件架構圖**：`flowchart`，以 `subgraph` 分層（screens／widgets／state／data／indicators／models），
+     箭頭表示「使用／呼叫」；新增或修改的元件以 `:::new`／`:::changed` 標示。
+   - **流程圖**：主要操作或資料流程，用 `flowchart TD`（含判斷分支）或 `sequenceDiagram`（跨元件的呼叫順序）。
+   - **類別圖**：`classDiagram`，同時表示繼承與相依：
+     `<|--` 繼承／實作、`*--` 組合（擁有）、`-->` 關聯（持有欄位）、`..>` 相依（參數、呼叫、建立）；
+     `sealed`、`abstract`、`enum` 用 `<<sealed>>`、`<<abstract>>`、`<<enumeration>>` 標示。只畫與本設計相關的類別與成員。
+3. **先向使用者摘要設計**（選擇的方案與理由、圖中的主要變化），再開始實作。
+4. **實作與設計不一致時，先更新設計文件**再改程式；文件最後的「決策紀錄」寫下改變的原因。
+5. **整體架構圖** `docs/design/architecture.md` 描述目前 `develop` 的全貌；功能改到其中的元件、流程或類別時，
+   在同一個分支一併更新。設計文件與程式一起 commit，並在 `docs/design/README.md` 的索引加一行。
+
+圖的語法要能被 Mermaid 解析：標籤含中文、括號或符號時用雙引號包住（例如 `A["ChartScreen（畫面）"]`），
+`classDiagram` 的泛型寫成 `List~double~`。VS Code 需安裝「Markdown Preview Mermaid Support」才能在預覽中看到圖。
+
 ## 開發流程（每次修改都要走完）
 
+0. **依「設計先行」完成設計文件**（適用時）。
 1. **先寫或更新測試**：新增邏輯（指標計算、資料解析、狀態變更）時，同時在 `test/` 補上單元測試。
 2. **執行 `scripts/check.sh`**，不要只憑閱讀判斷程式正確。
 3. **失敗時讀記錄檔**：讀 `.dev/logs/analyze-latest.log` 與 `.dev/logs/test-latest.log` 的完整內容，
@@ -89,26 +113,33 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 lib/
   main.dart                      進入點：AppState.load() 後以 BinanceRepository 啟動 App
   app.dart                       FinChartApp：MaterialApp、深色 M3 主題（seed 0xFF2962FF）
-  models/candle.dart             K 線（OHLCV）、Candle.fromBinance()
+  models/candle.dart             K 線（OHLCV + takerBuyVolume 主動買量，可為 null）、Candle.fromBinance()
   models/indicator_config.dart   均線設定（MaType sma/ema、週期 2–999、ARGB 顏色、palette）
   models/macd_config.dart        MACD 設定（enabled、fast/slow/signal、isValid）
   models/rsi_config.dart         RSI 設定（enabled、period 2–999，預設 14；超買 70／超賣 30）
   models/volume_config.dart      成交量設定（enabled、均線週期 2–999，預設 20）
+  models/bollinger_config.dart   布林通道設定（enabled、週期 2–999 預設 20、倍數 0.1–10 預設 2）
+  models/delta_config.dart       成交量差 Delta 設定（enabled）
+  models/cvd_config.dart         累積成交量差 CVD 設定（enabled、reset：CvdReset none/daily/weekly，UTC）
+  models/pane_order.dart         ChartPane（price / volume / delta / rsi / macd）圖表上下順序；parsePaneOrder()、movePane()
   indicators/moving_average.dart sma() / ema() / movingAverage()，純函式
   indicators/macd.dart           macd() → MacdResult（macd / signal / histogram），純函式
   indicators/rsi.dart            rsi()：Wilder 平滑，第 period 根開始有值，無漲跌時為 50，純函式
+  indicators/bollinger.dart      bollinger() → BollingerResult（middle / upper / lower），母體標準差，純函式
+  indicators/volume_delta.dart   volumeDelta()（2·主動買量 − 成交量）、cumulativeDelta()（累計值，畫成連接線），
+                                 依 CvdReset 在 UTC 日／週重置；以 K 線層級的主動買量估算，不是逐筆 footprint
   data/market_repository.dart    行情來源介面 + MarketDataException
   data/binance_repository.dart   Binance 實作；parseKlines() / parsePrices() 為可單測的頂層函式
-  data/settings_store.dart       SharedPreferences：watchlist / indicators / macd / rsi / volume（JSON）
-  state/app_state.dart           ChangeNotifier：自選清單、均線清單、成交量／RSI／MACD 設定，變更即保存
-  util/format.dart               formatPrice()（依價位決定小數位）、formatVolume()（K/M/B）、formatTime()
+  data/settings_store.dart       SharedPreferences：watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd（JSON）、paneOrder（字串清單）
+  state/app_state.dart           ChangeNotifier：自選清單、均線清單、布林通道、成交量／Delta／CVD／RSI／MACD 設定、圖表順序，變更即保存
+  util/format.dart               formatPrice()（依價位決定小數位）、formatVolume()（K/M/B）、formatSignedVolume()（正值加 +）、formatTime()
   screens/watchlist_screen.dart  首頁：自選清單與報價（下拉重新整理）
   screens/symbol_search_screen.dart  從 fetchPrices() 的商品代碼中搜尋（最多顯示 100 筆）
   screens/chart_screen.dart      週期切換（15m/1h/4h/1d/1w）、載入 K 線、計算指標後交給 CandleChart
-  widgets/candle_chart.dart      CandleChart（手勢狀態）+ CandleChartPainter（主圖 + 多個副圖）
-  widgets/indicator_sheet.dart   指標管理底部面板（新增／刪除均線；成交量、RSI、MACD 開關與參數）
+  widgets/candle_chart.dart      CandleChart（手勢狀態）+ CandleChartPainter（主圖 + 通道 + 多個副圖）
+  widgets/indicator_sheet.dart   指標管理底部面板（新增／刪除均線；布林通道、成交量、Delta、CVD、RSI、MACD 開關與參數；圖表順序）
 test/
-  indicators/                    sma / ema / macd / rsi 數值測試
+  indicators/                    sma / ema / macd / rsi / bollinger / volume_delta 數值測試
   util/                          格式化函式
   data/                          Binance 回應解析（用 http MockClient）
   state/                         AppState 行為與持久化
@@ -132,8 +163,14 @@ test/
   均線以 `id`（`'<type>-<period>'`）去重複並依週期排序。新增設定類型時照同樣模式，並在 `SettingsStore` 加 key；
   讀取失敗或資料損毀一律回傳 `null`，由 `AppState` 退回預設值。
 - **指標接到圖表的流程**：`ChartScreen._buildChart()` 用收盤價算出指標，
-  主圖疊加線包成 `ChartOverlay`，副圖包成 `SubPane`（sealed：`VolumePane`、`RsiPane`、`MacdPane`），
-  由上到下依序為成交量 → RSI → MACD；`CandleChart` 本身不做指標計算。
+  主圖疊加線包成 `ChartOverlay`，主圖通道（上／中／下軌 + 填色，例如布林通道）包成 `ChartBand`，
+  副圖包成 `SubPane`（sealed：`VolumePane`、`DeltaPane`、`RsiPane`、`MacdPane`），
+  `CandleChart` 本身不做指標計算。上下順序（含主圖）由 `AppState.paneOrder` 決定，預設主圖 → 成交量 → Delta／CVD → RSI → MACD；
+  `ChartScreen._subPane()` 依序產生已開啟的副圖，主圖位置以 `CandleChart.pricePaneIndex`（排在主圖上方的副圖數）傳入，
+  各圖的上緣由 `PaneLayout` 計算。新增副圖類型時，也要在 `ChartPane` 加一個值（舊的已保存順序會自動補在最後）。
+  `DeltaPane` 同時放 Delta 柱狀圖與 CVD 連接線（`DeltaConfig`、`CvdConfig` 任一開啟就顯示，另一個傳 `null`），
+  兩者各自縮放；顯示 CVD 時右側刻度標示 CVD（線的顏色），否則標示 Delta。
+  Delta／CVD 由成交量與 `takerBuyVolume` 計算，沒有主動買量的資料來源會顯示「—」。
   新增副圖指標時：新增一個 `SubPane` 子類別，並在 `CandleChartPainter` 的 `_range()`、`_drawAxisLabels()`、
   繪製用的 `switch` 與 `_SubPaneLegend` 補上對應分支（sealed class 會讓解析器提醒漏掉的地方）。
 - **圖表座標**：`visible` = 畫面可見根數（最少 10），`offset` = 最新一根右側被捲出畫面的根數（0 表示貼齊最新）。
@@ -162,7 +199,7 @@ test/
 ## 後續功能（參考 TradingView，依優先順序）
 
 1. 即時更新：以 WebSocket 更新最後一根 K 線與自選報價。
-2. 更多指標：布林通道（成交量、RSI、MACD 副圖已完成）。
+2. 更多指標：其他技術指標（布林通道、成交量、Delta、CVD、RSI、MACD 已完成）。
 3. 每個商品／週期各自記住指標設定與顯示範圍。
 4. 自選清單排序、分組、漲跌幅顯示。
 5. 畫線工具（趨勢線、水平線）、價格提醒。
