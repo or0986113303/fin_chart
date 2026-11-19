@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Git post-commit hook: a merge into main finished with `git commit` (after
+# resolving conflicts) does not run post-merge, so sync develop here too.
+exec bash "$(git rev-parse --show-toplevel)/dev_config/git/hooks/sync_develop.sh"

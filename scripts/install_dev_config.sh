@@ -12,6 +12,8 @@
 #                                       into develop (core.hooksPath points here; files
 #                                       are not copied). Merges into develop and main are
 #                                       set to --no-ff because fast-forward merges skip hooks.
+#                                       After a merge into main, develop is fast-forwarded
+#                                       to main (post-merge / post-commit).
 #
 # Usage: scripts/install_dev_config.sh [-y]
 set -euo pipefail
@@ -41,7 +43,7 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   for branch in develop main; do
     git config "branch.$branch.mergeOptions" --no-ff
   done
-  echo "已啟用 git hooks：dev_config/git/hooks（pre-commit、pre-merge-commit）"
+  echo "已啟用 git hooks：dev_config/git/hooks（pre-commit、pre-merge-commit、post-merge、post-commit）"
   echo "已設定合併到 develop、main 時使用 --no-ff"
 else
   echo "[注意] 尚未初始化 git，略過 git hooks；git init 後請重新執行本腳本。"
