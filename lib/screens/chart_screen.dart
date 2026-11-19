@@ -5,9 +5,12 @@ import '../indicators/bollinger.dart';
 import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
 import '../indicators/rsi.dart';
+import '../indicators/volume_delta.dart';
 import '../models/bollinger_config.dart';
 import '../models/candle.dart';
+import '../models/cvd_config.dart';
 import '../models/macd_config.dart';
+import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
@@ -135,6 +138,79 @@ class _ChartScreenState extends State<ChartScreen> {
     );
   }
 
+  /// The sub-pane for [pane] with its indicators computed, or null when it
+  /// is turned off.
+  SubPane? _subPane(
+    ChartPane pane,
+    List<Candle> candles,
+    List<double> closes,
+    List<double?> deltas,
+  ) {
+    final state = widget.state;
+    switch (pane) {
+      case ChartPane.price:
+        return null;
+      case ChartPane.volume:
+        final config = state.volume;
+        if (!config.enabled) {
+          return null;
+        }
+        return VolumePane(
+          maLabel: config.maLabel,
+          ma: sma([for (final c in candles) c.volume], config.maPeriod),
+          maColor: const Color(VolumeConfig.maColor),
+        );
+      case ChartPane.delta:
+        // Delta histogram and CVD line share one sub-pane.
+        final delta = state.delta;
+        final cvd = state.cvd;
+        if (!delta.enabled && !cvd.enabled) {
+          return null;
+        }
+        return DeltaPane(
+          deltaLabel: delta.label,
+          deltas: delta.enabled ? deltas : null,
+          cvdLabel: cvd.label,
+          cvd: cvd.enabled
+              ? cumulativeDelta(
+                  deltas,
+                  times: [for (final c in candles) c.time],
+                  reset: cvd.reset,
+                )
+              : null,
+          cvdColor: const Color(CvdConfig.lineColor),
+        );
+      case ChartPane.rsi:
+        final config = state.rsi;
+        if (!config.enabled) {
+          return null;
+        }
+        return RsiPane(
+          label: config.label,
+          values: rsi(closes, period: config.period),
+          color: const Color(RsiConfig.lineColor),
+          overbought: RsiConfig.overbought,
+          oversold: RsiConfig.oversold,
+        );
+      case ChartPane.macd:
+        final config = state.macd;
+        if (!config.enabled) {
+          return null;
+        }
+        return MacdPane(
+          label: config.label,
+          result: macd(
+            closes,
+            fast: config.fast,
+            slow: config.slow,
+            signal: config.signal,
+          ),
+          macdColor: const Color(MacdConfig.macdColor),
+          signalColor: const Color(MacdConfig.signalColor),
+        );
+    }
+  }
+
   Widget _buildChart() {
     final error = _error;
     if (error != null) {
@@ -157,13 +233,26 @@ class _ChartScreenState extends State<ChartScreen> {
       return const SizedBox.shrink();
     }
     final closes = [for (final c in candles) c.close];
+    final deltas = volumeDelta(
+      [for (final c in candles) c.volume],
+      [for (final c in candles) c.takerBuyVolume],
+    );
     final withTime = _interval != '1d' && _interval != '1w';
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
-        final volumeConfig = widget.state.volume;
-        final rsiConfig = widget.state.rsi;
-        final macdConfig = widget.state.macd;
+        // Enabled sub-panes in the user's order; the price pane goes after
+        // the sub-panes listed before it.
+        final subPanes = <SubPane>[];
+        var pricePaneIndex = 0;
+        for (final pane in widget.state.paneOrder) {
+          if (pane == ChartPane.price) {
+            pricePaneIndex = subPanes.length;
+          } else if (_subPane(pane, candles, closes, deltas)
+              case final subPane?) {
+            subPanes.add(subPane);
+          }
+        }
         final bbConfig = widget.state.bollinger;
         final bb = bbConfig.enabled
             ? bollinger(
@@ -185,37 +274,8 @@ class _ChartScreenState extends State<ChartScreen> {
                 lower: bb.lower,
               ),
           ],
-          subPanes: [
-            if (volumeConfig.enabled)
-              VolumePane(
-                maLabel: volumeConfig.maLabel,
-                ma: sma(
-                  [for (final c in candles) c.volume],
-                  volumeConfig.maPeriod,
-                ),
-                maColor: const Color(VolumeConfig.maColor),
-              ),
-            if (rsiConfig.enabled)
-              RsiPane(
-                label: rsiConfig.label,
-                values: rsi(closes, period: rsiConfig.period),
-                color: const Color(RsiConfig.lineColor),
-                overbought: RsiConfig.overbought,
-                oversold: RsiConfig.oversold,
-              ),
-            if (macdConfig.enabled)
-              MacdPane(
-                label: macdConfig.label,
-                result: macd(
-                  closes,
-                  fast: macdConfig.fast,
-                  slow: macdConfig.slow,
-                  signal: macdConfig.signal,
-                ),
-                macdColor: const Color(MacdConfig.macdColor),
-                signalColor: const Color(MacdConfig.signalColor),
-              ),
-          ],
+          subPanes: subPanes,
+          pricePaneIndex: pricePaneIndex,
           overlays: [
             for (final indicator in widget.state.indicators)
               ChartOverlay(

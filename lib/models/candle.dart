@@ -7,10 +7,12 @@ class Candle {
     required this.low,
     required this.close,
     required this.volume,
+    this.takerBuyVolume,
   });
 
   /// 由 Binance `/api/v3/klines` 的單列資料建立。
-  /// 格式：[openTime, open, high, low, close, volume, closeTime, ...]
+  /// 格式：[openTime, open, high, low, close, volume, closeTime,
+  /// quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume, ignore]
   factory Candle.fromBinance(List<dynamic> row) {
     double parse(dynamic v) {
       if (v is num) {
@@ -29,6 +31,7 @@ class Candle {
       low: parse(row[3]),
       close: parse(row[4]),
       volume: parse(row[5]),
+      takerBuyVolume: row.length > 9 ? parse(row[9]) : null,
     );
   }
 
@@ -38,6 +41,10 @@ class Candle {
   final double low;
   final double close;
   final double volume;
+
+  /// Base-asset volume bought by takers (market buys); null when the data
+  /// source does not provide it.
+  final double? takerBuyVolume;
 
   bool get isBull => close >= open;
 }

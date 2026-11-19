@@ -1,0 +1,76 @@
+import 'package:fin_chart/models/pane_order.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  group('parsePaneOrder', () {
+    test('round-trips enum names', () {
+      const order = [
+        ChartPane.rsi,
+        ChartPane.price,
+        ChartPane.macd,
+        ChartPane.volume,
+        ChartPane.delta,
+      ];
+      expect(parsePaneOrder([for (final p in order) p.name]), order);
+    });
+
+    test('appends panes missing from the saved list', () {
+      expect(parsePaneOrder(['macd', 'price']), [
+        ChartPane.macd,
+        ChartPane.price,
+        ChartPane.volume,
+        ChartPane.delta,
+        ChartPane.rsi,
+      ]);
+    });
+
+    test('unknown or repeated names give null', () {
+      expect(parsePaneOrder(['price', 'kdj']), isNull);
+      expect(parsePaneOrder(['price', 'price']), isNull);
+    });
+  });
+
+  group('movePane', () {
+    test('moves up and down by one position', () {
+      const order = ChartPane.defaultOrder;
+      expect(movePane(order, ChartPane.rsi, -1), [
+        ChartPane.price,
+        ChartPane.volume,
+        ChartPane.rsi,
+        ChartPane.delta,
+        ChartPane.macd,
+      ]);
+      expect(movePane(order, ChartPane.price, 1), [
+        ChartPane.volume,
+        ChartPane.price,
+        ChartPane.delta,
+        ChartPane.rsi,
+        ChartPane.macd,
+      ]);
+      // The input is not modified.
+      expect(order, ChartPane.defaultOrder);
+    });
+
+    test('moving past either end gives null', () {
+      const order = ChartPane.defaultOrder;
+      expect(movePane(order, ChartPane.price, -1), isNull);
+      expect(movePane(order, ChartPane.macd, 1), isNull);
+      expect(movePane(order, ChartPane.rsi, 0), isNull);
+    });
+  });
+
+  test('isValidPaneOrder requires every pane exactly once', () {
+    expect(isValidPaneOrder(ChartPane.defaultOrder), isTrue);
+    expect(isValidPaneOrder(const [ChartPane.price]), isFalse);
+    expect(
+      isValidPaneOrder(const [
+        ChartPane.price,
+        ChartPane.price,
+        ChartPane.delta,
+        ChartPane.rsi,
+        ChartPane.macd,
+      ]),
+      isFalse,
+    );
+  });
+}

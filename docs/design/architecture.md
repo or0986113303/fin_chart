@@ -1,6 +1,6 @@
 # 整體架構
 
-- 對應：`develop`（布林通道合併後，`94d0407`）
+- 對應：`develop`（Delta／CVD 與圖表順序合併後）
 - 狀態：已實作（補寫）
 
 ## 背景與目標
@@ -17,7 +17,8 @@ Flutter 看盤 App（Android、Web），操作方式參考 TradingView 行動版
 | 行情來源可替換 | 畫面只認得 `MarketRepository` 介面 | 測試用 `FakeRepository`；新增市場只加實作 |
 | 不用狀態管理套件 | `AppState`（`ChangeNotifier`）由建構子往下傳，畫面以 `ListenableBuilder` 監聽 | 相依精簡、資料流一目了然 |
 | 設定變更即保存 | `AppState` 驗證 → 更新 → `notifyListeners()` → `SettingsStore` | 重新開啟 App 時還原；讀到壞資料退回預設值 |
-| 副圖型別封閉 | `SubPane` 是 sealed class | 新增副圖時，解析器會指出所有漏掉的 `switch` |
+| 副圖型別封閉 | `SubPane` 是 sealed class；可排序的圖列在 `ChartPane` enum | 新增副圖時，解析器會指出所有漏掉的 `switch` |
+| 版面與繪製分離 | `PaneLayout` 只算各圖位置，`CandleChart`（圖例）與 `CandleChartPainter` 共用 | 圖例與圖不會錯位；可單獨測試 |
 
 ## 元件架構圖
 
@@ -33,13 +34,14 @@ flowchart TB
   subgraph screenLayer["screens"]
     watch["WatchlistScreen<br/>自選清單與報價"]
     search["SymbolSearchScreen<br/>搜尋商品"]
-    chart["ChartScreen<br/>週期切換、計算指標"]
+    chart["ChartScreen<br/>週期切換、計算指標、依順序產生副圖"]
   end
 
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>手勢、圖例"]
+    layout["PaneLayout<br/>各圖位置"]
     painter["CandleChartPainter<br/>主圖 + 通道 + 副圖"]
-    sheet["IndicatorSheet<br/>指標設定面板"]
+    sheet["IndicatorSheet<br/>指標設定、圖表順序"]
   end
 
   subgraph stateLayer["state"]
@@ -57,11 +59,13 @@ flowchart TB
     bb["bollinger"]
     rsiF["rsi"]
     macdF["macd"]
+    vd["volumeDelta / cumulativeDelta"]
   end
 
   subgraph modelLayer["models"]
     candle["Candle"]
-    configs["IndicatorConfig / BollingerConfig<br/>VolumeConfig / RsiConfig / MacdConfig"]
+    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig"]
+    order["ChartPane（圖表順序）"]
   end
 
   util["util/format"]
@@ -77,6 +81,8 @@ flowchart TB
   chart --> sheet
   chart --> cc
   cc --> painter
+  cc --> layout
+  painter --> layout
 
   watch --> appState
   chart --> appState
@@ -90,12 +96,17 @@ flowchart TB
   appState --> store
   store --> prefs
   appState --> configs
+  appState --> order
+  store --> order
 
   chart --> ma
   chart --> bb
   chart --> rsiF
   chart --> macdF
+  chart --> vd
+  chart --> order
   ma --> configs
+  configs --> vd
   painter --> util
   cc --> util
 ```
@@ -115,7 +126,7 @@ sequenceDiagram
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
-  AS->>SS: loadWatchlist / loadIndicators / loadMacd / loadRsi / loadVolume / loadBollinger
+  AS->>SS: loadWatchlist / loadIndicators / loadBollinger / loadVolume / loadDelta / loadCvd / loadRsi / loadMacd / loadPaneOrder
   SS->>P: getString / getStringList
   P-->>SS: JSON 或 null
   SS-->>AS: 設定，或 null（缺少、損毀、不合法）
@@ -143,8 +154,9 @@ flowchart TD
   F -- 是 --> H["setState：_candles = 結果"]
   G -- 是 --> I["setState：_error = 訊息，顯示重試按鈕"]
   H --> J["_buildChart()"]
-  J --> K["收盤價 → 均線、布林通道<br/>成交量／RSI／MACD 副圖"]
-  K --> L["CandleChart(overlays, bands, subPanes)"]
+  J --> K["收盤價 → 均線、布林通道<br/>成交量與主動買量 → Delta"]
+  K --> K2["依 paneOrder 走訪：已開啟的副圖依序加入<br/>遇到主圖時記下 pricePaneIndex"]
+  K2 --> L["CandleChart(overlays, bands, subPanes, pricePaneIndex)"]
   M["切換週期 ChoiceChip"] --> C
 ```
 
@@ -181,13 +193,14 @@ sequenceDiagram
 ```mermaid
 flowchart TD
   A["CandleChartPainter.paint()"] --> B["由 visible、offset 算出可見範圍 first..last"]
-  B --> C["價格範圍：K 線高低 + 均線 + 通道上下軌，加 6% 邊距"]
-  C --> D["格線、價格刻度"]
+  B --> B2["PaneLayout：主圖 priceTop..priceBottom、各副圖上緣、分隔線"]
+  B2 --> C["價格範圍：K 線高低 + 均線 + 通道上下軌，加 6% 邊距"]
+  C --> D["格線、價格刻度、各圖分隔線"]
   D --> E["主圖（裁切）：通道填色 → K 線 → 均線 → 十字線"]
   E --> F{"還有副圖?"}
-  F -- 是 --> G["_PaneFrame：位置與高度"]
+  F -- 是 --> G["_PaneFrame：位置來自 PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane)：_paintVolume / _paintRsi / _paintMacd"]
+  H --> I["switch(pane)：_paintVolume / _paintDelta / _paintRsi / _paintMacd"]
   I --> J["十字線延伸到副圖"]
   J --> F
   F -- 否 --> K["最新價標籤、時間刻度"]
@@ -218,6 +231,20 @@ classDiagram
     sma
     ema
   }
+  class CvdReset {
+    <<enumeration>>
+    none
+    daily
+    weekly
+  }
+  class ChartPane {
+    <<enumeration>>
+    price
+    volume
+    delta
+    rsi
+    macd
+  }
 
   ChangeNotifier <|-- AppState
   MarketRepository <|.. BinanceRepository
@@ -230,6 +257,7 @@ classDiagram
   StatefulWidget <|-- IndicatorSheet
   CustomPainter <|-- CandleChartPainter
   SubPane <|-- VolumePane
+  SubPane <|-- DeltaPane
   SubPane <|-- RsiPane
   SubPane <|-- MacdPane
 ```
@@ -244,8 +272,11 @@ classDiagram
     +List~IndicatorConfig~ indicators
     +BollingerConfig bollinger
     +VolumeConfig volume
+    +DeltaConfig delta
+    +CvdConfig cvd
     +RsiConfig rsi
     +MacdConfig macd
+    +List~ChartPane~ paneOrder
     +load() Future
     +addSymbol(symbol) Future~bool~
     +removeSymbol(symbol) Future
@@ -253,8 +284,12 @@ classDiagram
     +removeIndicator(id) Future
     +setBollinger(config) Future~bool~
     +setVolume(config) Future~bool~
+    +setDelta(config) Future~bool~
+    +setCvd(config) Future~bool~
     +setRsi(config) Future~bool~
     +setMacd(config) Future~bool~
+    +movePaneBy(pane, step) Future~bool~
+    +setPaneOrder(order) Future~bool~
   }
   class SettingsStore {
     +loadX() Future
@@ -273,6 +308,7 @@ classDiagram
     +double low
     +double close
     +double volume
+    +double takerBuyVolume
     +isBull bool
     +fromBinance(row)$ Candle
   }
@@ -293,6 +329,13 @@ classDiagram
     +bool enabled
     +int maPeriod
   }
+  class DeltaConfig {
+    +bool enabled
+  }
+  class CvdConfig {
+    +bool enabled
+    +CvdReset reset
+  }
   class RsiConfig {
     +bool enabled
     +int period
@@ -308,14 +351,21 @@ classDiagram
   AppState *-- IndicatorConfig
   AppState *-- BollingerConfig
   AppState *-- VolumeConfig
+  AppState *-- DeltaConfig
+  AppState *-- CvdConfig
   AppState *-- RsiConfig
   AppState *-- MacdConfig
+  AppState --> ChartPane : paneOrder
   IndicatorConfig --> MaType
+  CvdConfig --> CvdReset
   SettingsStore ..> IndicatorConfig : toJson / fromJson
   SettingsStore ..> BollingerConfig : toJson / fromJson
   SettingsStore ..> VolumeConfig : toJson / fromJson
+  SettingsStore ..> DeltaConfig : toJson / fromJson
+  SettingsStore ..> CvdConfig : toJson / fromJson
   SettingsStore ..> RsiConfig : toJson / fromJson
   SettingsStore ..> MacdConfig : toJson / fromJson
+  SettingsStore ..> ChartPane : parsePaneOrder()
   BinanceRepository ..> Candle : parseKlines()
   BinanceRepository ..> MarketDataException : throws
 ```
@@ -334,15 +384,29 @@ classDiagram
     +List~ChartOverlay~ overlays
     +List~ChartBand~ bands
     +List~SubPane~ subPanes
+    +int pricePaneIndex
     +bool showTime
   }
   class CandleChartPainter {
     +double visible
     +double offset
     +int selected
+    +int pricePaneIndex
     -_range(frame, pane)
     -_drawAxisLabels(canvas, frame, pane)
     -_paintBand(...)
+    -_paintDelta(...)
+  }
+  class PaneLayout {
+    +priceTop double
+    +priceBottom double
+    +subPaneTop(k) double
+    +separators List~double~
+  }
+  class DeltaPane {
+    +List~double~ deltas
+    +List~double~ cvd
+    +Color cvdColor
   }
   class ChartOverlay {
     +String label
@@ -387,15 +451,20 @@ classDiagram
   ChartScreen ..> CandleChart : 建立
   ChartScreen ..> BollingerResult : bollinger()
   ChartScreen ..> MacdResult : macd()
+  ChartScreen ..> DeltaPane : volumeDelta() / cumulativeDelta()
   IndicatorSheet --> AppState
   CandleChart *-- ChartOverlay
   CandleChart *-- ChartBand
   CandleChart *-- SubPane
   CandleChart ..> CandleChartPainter : 建立
+  CandleChart ..> PaneLayout : 圖例位置
+  CandleChartPainter ..> PaneLayout : 繪製位置
   MacdPane --> MacdResult
 ```
 
-圖中 `List~double~` 實際型別是 `List<double?>`（資料不足處為 `null`）；`CandleChartPainter.selected` 為 `int?`。
+圖中 `List~double~` 實際型別是 `List<double?>`（資料不足處為 `null`）；`DeltaPane.deltas`／`cvd` 為 `List<double?>?`（`null` 表示該系列關閉）；
+`CandleChartPainter.selected` 為 `int?`；`Candle.takerBuyVolume` 為 `double?`。
+Delta／CVD 與圖表順序的細節見 [volume-delta-cvd.md](volume-delta-cvd.md)、[pane-order.md](pane-order.md)。
 
 ## 保存資料
 
@@ -403,8 +472,10 @@ classDiagram
 | --- | --- | --- |
 | `watchlist` | `List<String>` | 自選商品代碼 |
 | `indicators` | JSON 陣列 | 均線清單（`IndicatorConfig`） |
-| `bollinger` / `volume` / `rsi` / `macd` | JSON 物件 | 各指標設定；缺少、損毀或不合法時退回預設值 |
+| `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON 物件 | 各指標設定；缺少、損毀或不合法時退回預設值 |
+| `paneOrder` | `List<String>` | 圖表上下順序（`ChartPane.name`）；缺少的類型補在最後 |
 
 ## 決策紀錄
 
 - 本文件於 2026-11-19 依現有程式補寫，往後隨功能分支更新。
+- 2026-11-19：加入 Delta／CVD（`DeltaPane`、`volume_delta.dart`、`DeltaConfig`／`CvdConfig`）與圖表順序（`ChartPane`、`PaneLayout`、`pricePaneIndex`）。

@@ -63,6 +63,31 @@ class VolumePane extends SubPane {
   final Color maColor;
 }
 
+/// Order-flow sub-pane: a volume delta histogram around zero (green when
+/// takers bought more, red when they sold more) and/or a cumulative volume
+/// delta line. Each series has its own vertical scale; the right axis labels
+/// the CVD line when it is shown.
+class DeltaPane extends SubPane {
+  const DeltaPane({
+    this.deltaLabel = 'Delta',
+    this.deltas,
+    this.cvdLabel = 'CVD',
+    this.cvd,
+    required this.cvdColor,
+  }) : assert(deltas != null || cvd != null);
+
+  final String deltaLabel;
+
+  /// Same length as the candles; null when the histogram is hidden.
+  final List<double?>? deltas;
+
+  final String cvdLabel;
+
+  /// Same length as the candles; null when the line is hidden.
+  final List<double?>? cvd;
+  final Color cvdColor;
+}
+
 /// RSI line on a fixed 0–100 scale with overbought / oversold levels.
 class RsiPane extends SubPane {
   const RsiPane({
@@ -111,6 +136,7 @@ class CandleChart extends StatefulWidget {
     this.overlays = const [],
     this.bands = const [],
     this.subPanes = const [],
+    this.pricePaneIndex = 0,
     this.showTime = true,
   });
 
@@ -120,8 +146,11 @@ class CandleChart extends StatefulWidget {
   /// Bands drawn on the price chart behind the candles.
   final List<ChartBand> bands;
 
-  /// Sub-panes drawn top to bottom below the price chart.
+  /// Sub-panes drawn top to bottom.
   final List<SubPane> subPanes;
+
+  /// How many of [subPanes] sit above the price chart (0 = price on top).
+  final int pricePaneIndex;
 
   /// 時間軸是否顯示時分（日線以上只顯示日期）。
   final bool showTime;
@@ -212,8 +241,11 @@ class _CandleChartState extends State<CandleChart> {
           1.0,
           constraints.maxHeight - CandleChartPainter.timeAxisHeight,
         );
-        final mainH = CandleChartPainter.mainPaneHeight(plotH, panes.length);
-        final subH = CandleChartPainter.subPaneHeight(plotH, panes.length);
+        final layout = PaneLayout(
+          plotHeight: plotH,
+          subPaneCount: panes.length,
+          pricePaneIndex: widget.pricePaneIndex,
+        );
         return Listener(
           onPointerSignal: _onPointerSignal,
           child: GestureDetector(
@@ -234,6 +266,7 @@ class _CandleChartState extends State<CandleChart> {
                       overlays: widget.overlays,
                       bands: widget.bands,
                       subPanes: panes,
+                      pricePaneIndex: widget.pricePaneIndex,
                       visible: visible,
                       offset: offset,
                       selected: _selected,
@@ -245,7 +278,7 @@ class _CandleChartState extends State<CandleChart> {
                 ),
                 Positioned(
                   left: 8,
-                  top: 4,
+                  top: layout.priceTop + 4,
                   right: CandleChartPainter.priceAxisWidth + 8,
                   child: IgnorePointer(
                     child: _Legend(
@@ -260,7 +293,7 @@ class _CandleChartState extends State<CandleChart> {
                 for (var k = 0; k < panes.length; k++)
                   Positioned(
                     left: 8,
-                    top: mainH + k * subH + 2,
+                    top: layout.subPaneTop(k) + 2,
                     right: CandleChartPainter.priceAxisWidth + 8,
                     child: IgnorePointer(
                       child: _SubPaneLegend(
@@ -307,6 +340,7 @@ class _Legend extends StatelessWidget {
         Text(
           '開 ${formatPrice(candle.open)}  高 ${formatPrice(candle.high)}  '
           '低 ${formatPrice(candle.low)}  收 ${formatPrice(candle.close)}',
+          key: const Key('price-legend'),
           style: base?.copyWith(color: priceColor),
         ),
         for (final overlay in overlays)
@@ -365,6 +399,31 @@ class _SubPaneLegend extends StatelessWidget {
             style: base?.copyWith(color: maColor),
           ),
         ],
+      DeltaPane(
+        :final deltaLabel,
+        :final deltas,
+        :final cvdLabel,
+        :final cvd,
+        :final cvdColor
+      ) =>
+        [
+          if (deltas != null) ...[
+            Text(deltaLabel, style: base),
+            Text(
+              _text(_at(deltas), formatSignedVolume),
+              key: const Key('delta-legend-value'),
+              style: base?.copyWith(color: _signColor(_at(deltas))),
+            ),
+          ],
+          if (cvd != null) ...[
+            Text(cvdLabel, style: base?.copyWith(color: cvdColor)),
+            Text(
+              _text(_at(cvd), formatSignedVolume),
+              key: const Key('cvd-legend-value'),
+              style: base?.copyWith(color: cvdColor),
+            ),
+          ],
+        ],
       RsiPane(:final label, :final values, :final color) => [
           Text(label, style: base),
           Text(
@@ -408,6 +467,13 @@ class _SubPaneLegend extends StatelessWidget {
 
   String _text(double? value, String Function(double) format) =>
       value == null ? '—' : format(value);
+
+  /// Bull colour for non-negative values, bear for negative, null if unknown.
+  Color? _signColor(double? value) => value == null
+      ? null
+      : value >= 0
+          ? CandleChartPainter.bull
+          : CandleChartPainter.bear;
 }
 
 class CandleChartPainter extends CustomPainter {
@@ -416,6 +482,7 @@ class CandleChartPainter extends CustomPainter {
     required this.overlays,
     this.bands = const [],
     this.subPanes = const [],
+    this.pricePaneIndex = 0,
     required this.visible,
     required this.offset,
     required this.selected,
@@ -452,6 +519,9 @@ class CandleChartPainter extends CustomPainter {
   final List<ChartBand> bands;
   final List<SubPane> subPanes;
 
+  /// How many of [subPanes] sit above the price pane.
+  final int pricePaneIndex;
+
   /// 畫面上顯示的 K 線根數。
   final double visible;
 
@@ -470,7 +540,14 @@ class CandleChartPainter extends CustomPainter {
     }
     final chartW = math.max(1.0, size.width - priceAxisWidth);
     final plotH = math.max(1.0, size.height - timeAxisHeight);
-    final chartH = mainPaneHeight(plotH, subPanes.length);
+    final layout = PaneLayout(
+      plotHeight: plotH,
+      subPaneCount: subPanes.length,
+      pricePaneIndex: pricePaneIndex,
+    );
+    final chartH = layout.priceHeight;
+    final mainTop = layout.priceTop;
+    final mainBottom = layout.priceBottom;
     final candleW = chartW / visible;
     final end = count - offset;
     final first = math.max(0, (end - visible).floor());
@@ -504,7 +581,8 @@ class CandleChartPainter extends CustomPainter {
     lo -= pad;
     hi += pad;
 
-    double yOf(double price) => chartH * (1 - (price - lo) / (hi - lo));
+    double yOf(double price) =>
+        mainTop + chartH * (1 - (price - lo) / (hi - lo));
     double xOf(int index) => chartW - (end - index - 0.5) * candleW;
 
     final gridPaint = Paint()
@@ -522,19 +600,18 @@ class CandleChartPainter extends CustomPainter {
         formatPrice(price),
         Offset(
           chartW + 4,
-          (y - 6).clamp(0.0, math.max(0.0, chartH - 12)).toDouble(),
+          (y - 6).clamp(mainTop, math.max(mainTop, mainBottom - 12)).toDouble(),
         ),
         textColor,
       );
     }
     canvas.drawLine(Offset(chartW, 0), Offset(chartW, plotH), gridPaint);
-    canvas.drawLine(Offset(0, chartH), Offset(size.width, chartH), gridPaint);
-    if (plotH > chartH) {
-      canvas.drawLine(Offset(0, plotH), Offset(size.width, plotH), gridPaint);
+    for (final y in [...layout.separators, plotH]) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
     canvas.save();
-    canvas.clipRect(Rect.fromLTWH(0, 0, chartW, chartH));
+    canvas.clipRect(Rect.fromLTWH(0, mainTop, chartW, chartH));
 
     // Bands go first so candles stay on top of the fill.
     final bandFrom = math.max(0, first - 1);
@@ -605,14 +682,14 @@ class CandleChartPainter extends CustomPainter {
         ..strokeWidth = 0.5;
       final x = xOf(sel);
       final y = yOf(candles[sel].close);
-      canvas.drawLine(Offset(x, 0), Offset(x, chartH), crossPaint);
+      canvas.drawLine(Offset(x, mainTop), Offset(x, mainBottom), crossPaint);
       canvas.drawLine(Offset(0, y), Offset(chartW, y), crossPaint);
     }
     canvas.restore();
 
-    final subH = subPaneHeight(plotH, subPanes.length);
+    final subH = layout.subHeight;
     for (var k = 0; k < subPanes.length; k++) {
-      final top = chartH + k * subH;
+      final top = layout.subPaneTop(k);
       final frame = _PaneFrame(
         top: top,
         innerTop: math.min(top + subH - 1, top + subPaneLegendSpace),
@@ -623,9 +700,6 @@ class CandleChartPainter extends CustomPainter {
         barW: bodyW,
         xOf: xOf,
       );
-      if (k > 0) {
-        canvas.drawLine(Offset(0, top), Offset(size.width, top), gridPaint);
-      }
       final pane = subPanes[k];
       _drawAxisLabels(canvas, frame, pane);
       canvas.save();
@@ -633,6 +707,8 @@ class CandleChartPainter extends CustomPainter {
       switch (pane) {
         case VolumePane():
           _paintVolume(canvas, frame, pane);
+        case DeltaPane():
+          _paintDelta(canvas, frame, pane);
         case RsiPane():
           _paintRsi(canvas, frame, pane);
         case MacdPane():
@@ -656,7 +732,7 @@ class CandleChartPainter extends CustomPainter {
     // 最新價標籤。
     final lastCandle = candles[count - 1];
     final lastY = yOf(lastCandle.close);
-    if (lastY >= 0 && lastY <= chartH) {
+    if (lastY >= mainTop && lastY <= mainBottom) {
       final tagColor = lastCandle.isBull ? bull : bear;
       canvas.drawRect(
         Rect.fromLTWH(chartW, lastY - 8, priceAxisWidth, 16),
@@ -773,31 +849,77 @@ class CandleChartPainter extends CustomPainter {
           }
         }
         return (0, hi <= 0 ? 1 : hi * 1.08);
+      case DeltaPane():
+        // The right axis follows the CVD line when shown.
+        return pane.cvd != null ? _cvdRange(f, pane) : _deltaRange(f, pane);
       case MacdPane():
         final r = pane.result;
-        var lo = 0.0;
-        var hi = 0.0;
-        for (var i = f.first; i <= f.last; i++) {
-          for (final series in [r.macd, r.signal, r.histogram]) {
-            final v = i < series.length ? series[i] : null;
-            if (v != null) {
-              lo = math.min(lo, v);
-              hi = math.max(hi, v);
-            }
-          }
-        }
-        if (hi - lo < 1e-12) {
-          lo -= 1;
-          hi += 1;
-        }
-        final pad = (hi - lo) * 0.08;
-        return (lo - pad, hi + pad);
+        return _paddedRange(
+          f,
+          [r.macd, r.signal, r.histogram],
+          includeZero: true,
+        );
     }
   }
 
+  /// Scale of the delta histogram, always including zero.
+  (double, double) _deltaRange(_PaneFrame f, DeltaPane pane) =>
+      _paddedRange(f, [pane.deltas ?? const []], includeZero: true);
+
+  /// Scale of the CVD line, fitted to its visible values only.
+  (double, double) _cvdRange(_PaneFrame f, DeltaPane pane) =>
+      _paddedRange(f, [pane.cvd ?? const []], includeZero: false);
+
+  /// Fraction of the data range added above and below in [_paddedRange].
+  static const double _rangePad = 0.08;
+
+  /// Range of [series] over the visible candles, optionally widened to
+  /// include zero, with [_rangePad] padding on both sides.
+  (double, double) _paddedRange(
+    _PaneFrame f,
+    List<List<double?>> series, {
+    required bool includeZero,
+  }) {
+    var lo = includeZero ? 0.0 : double.infinity;
+    var hi = includeZero ? 0.0 : double.negativeInfinity;
+    for (var i = f.first; i <= f.last; i++) {
+      for (final values in series) {
+        final v = i < values.length ? values[i] : null;
+        if (v != null) {
+          lo = math.min(lo, v);
+          hi = math.max(hi, v);
+        }
+      }
+    }
+    if (lo > hi) {
+      // No values at all.
+      lo = 0;
+      hi = 0;
+    }
+    if (hi - lo < 1e-12) {
+      lo -= 1;
+      hi += 1;
+    }
+    final pad = (hi - lo) * _rangePad;
+    return (lo - pad, hi + pad);
+  }
+
+  /// Undoes the padding of [_paddedRange], giving the data extremes.
+  static (double, double) _unpadded(double lo, double hi) {
+    final pad = (hi - lo) * _rangePad / (1 + 2 * _rangePad);
+    return (lo + pad, hi - pad);
+  }
+
   /// Maps a value of [pane] to a y coordinate inside [f].
-  double Function(double) _yMapper(_PaneFrame f, SubPane pane) {
-    final (lo, hi) = _range(f, pane);
+  double Function(double) _yMapper(_PaneFrame f, SubPane pane) =>
+      _rangeMapper(f, _range(f, pane));
+
+  /// Maps values in the range (lo, hi) to y coordinates inside [f].
+  static double Function(double) _rangeMapper(
+    _PaneFrame f,
+    (double, double) range,
+  ) {
+    final (lo, hi) = range;
     return (v) => f.innerTop + (f.bottom - f.innerTop) * (hi - v) / (hi - lo);
   }
 
@@ -811,15 +933,28 @@ class CandleChartPainter extends CustomPainter {
           (oversold, oversold.toStringAsFixed(0)),
         ],
       VolumePane() => [(hi / 1.08, formatVolume(hi / 1.08))],
+      // CVD scale (top / bottom of the line), or the delta scale alone.
+      DeltaPane(:final cvd) => cvd != null
+          ? [
+              for (final v in [_unpadded(lo, hi).$2, _unpadded(lo, hi).$1])
+                (v, formatVolume(v)),
+            ]
+          : [
+              for (final v in [
+                _unpadded(lo, hi).$2,
+                0.0,
+                _unpadded(lo, hi).$1,
+              ])
+                (v, formatVolume(v)),
+            ],
       MacdPane() => [
-          // Undo the 8% padding added in _range to label the data extremes.
-          for (final v in [
-            hi - (hi - lo) * 0.08 / 1.16,
-            0.0,
-            lo + (hi - lo) * 0.08 / 1.16,
-          ])
+          for (final v in [_unpadded(lo, hi).$2, 0.0, _unpadded(lo, hi).$1])
             (v, formatPrice(v)),
         ],
+    };
+    final color = switch (pane) {
+      DeltaPane(:final cvd?, :final cvdColor) when cvd.isNotEmpty => cvdColor,
+      _ => textColor,
     };
     for (final (value, text) in labels) {
       final y = yOf(value);
@@ -830,7 +965,7 @@ class CandleChartPainter extends CustomPainter {
           f.chartW + 4,
           (y - 6).clamp(f.top, math.max(f.top, f.bottom - 12)).toDouble(),
         ),
-        textColor,
+        color,
       );
     }
   }
@@ -848,6 +983,53 @@ class CandleChartPainter extends CustomPainter {
       );
     }
     _strokeSeries(canvas, f, pane.ma, pane.maColor, yOf);
+  }
+
+  /// Horizontal zero line across a sub-pane, when zero is inside it.
+  void _drawZeroLine(Canvas canvas, _PaneFrame f, double zeroY) {
+    if (zeroY < f.innerTop || zeroY > f.bottom) {
+      return;
+    }
+    canvas.drawLine(
+      Offset(0, zeroY),
+      Offset(f.chartW, zeroY),
+      Paint()
+        ..color = gridColor
+        ..strokeWidth = 0.5,
+    );
+  }
+
+  /// Delta histogram on its own zero-centred scale, then the CVD line on
+  /// its own scale on top.
+  void _paintDelta(Canvas canvas, _PaneFrame f, DeltaPane pane) {
+    final deltas = pane.deltas;
+    if (deltas != null) {
+      final yOf = _rangeMapper(f, _deltaRange(f, pane));
+      final zeroY = yOf(0);
+      _drawZeroLine(canvas, f, zeroY);
+      for (var i = f.first; i <= f.last && i < deltas.length; i++) {
+        final d = deltas[i];
+        if (d == null) {
+          continue;
+        }
+        final x = f.xOf(i);
+        final y = yOf(d);
+        canvas.drawRect(
+          Rect.fromLTRB(
+            x - f.barW / 2,
+            math.min(y, zeroY),
+            x + f.barW / 2,
+            math.max(math.max(y, zeroY), math.min(y, zeroY) + 1),
+          ),
+          Paint()..color = (d >= 0 ? bull : bear).withValues(alpha: 0.6),
+        );
+      }
+    }
+    final cvd = pane.cvd;
+    if (cvd != null) {
+      final yOf = _rangeMapper(f, _cvdRange(f, pane));
+      _strokeSeries(canvas, f, cvd, pane.cvdColor, yOf, strokeWidth: 1.5);
+    }
   }
 
   void _paintRsi(Canvas canvas, _PaneFrame f, RsiPane pane) {
@@ -871,13 +1053,7 @@ class CandleChartPainter extends CustomPainter {
     final r = pane.result;
     final yOf = _yMapper(f, pane);
     final zeroY = yOf(0);
-    canvas.drawLine(
-      Offset(0, zeroY),
-      Offset(f.chartW, zeroY),
-      Paint()
-        ..color = gridColor
-        ..strokeWidth = 0.5,
-    );
+    _drawZeroLine(canvas, f, zeroY);
 
     // Histogram: full colour while momentum grows, faded while it shrinks.
     for (var i = f.first; i <= f.last && i < r.histogram.length; i++) {
@@ -911,8 +1087,9 @@ class CandleChartPainter extends CustomPainter {
     _PaneFrame f,
     List<double?> values,
     Color color,
-    double Function(double) yOf,
-  ) {
+    double Function(double) yOf, {
+    double strokeWidth = 1.2,
+  }) {
     final from = math.max(0, f.first - 1);
     final to = math.min(candles.length - 1, f.last + 1);
     final path = Path();
@@ -935,7 +1112,7 @@ class CandleChartPainter extends CustomPainter {
       Paint()
         ..color = color
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.2,
+        ..strokeWidth = strokeWidth,
     );
   }
 
@@ -962,6 +1139,7 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.overlays != overlays ||
         oldDelegate.bands != bands ||
         oldDelegate.subPanes != subPanes ||
+        oldDelegate.pricePaneIndex != pricePaneIndex ||
         oldDelegate.visible != visible ||
         oldDelegate.offset != offset ||
         oldDelegate.selected != selected ||
@@ -969,6 +1147,46 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.textColor != textColor ||
         oldDelegate.gridColor != gridColor;
   }
+}
+
+/// Vertical layout of the price pane and the sub-panes inside the plot area
+/// (everything above the time axis). Sub-panes keep their list order; the
+/// price pane is inserted after the first [pricePaneIndex] of them.
+class PaneLayout {
+  PaneLayout({
+    required this.plotHeight,
+    required this.subPaneCount,
+    required int pricePaneIndex,
+  }) : pricePaneIndex = pricePaneIndex.clamp(0, subPaneCount).toInt();
+
+  final double plotHeight;
+  final int subPaneCount;
+  final int pricePaneIndex;
+
+  double get priceHeight =>
+      CandleChartPainter.mainPaneHeight(plotHeight, subPaneCount);
+
+  double get subHeight =>
+      CandleChartPainter.subPaneHeight(plotHeight, subPaneCount);
+
+  double get priceTop => pricePaneIndex * subHeight;
+
+  double get priceBottom => priceTop + priceHeight;
+
+  /// Top edge of sub-pane [k] (index into the sub-pane list).
+  double subPaneTop(int k) => k < pricePaneIndex
+      ? k * subHeight
+      : priceBottom + (k - pricePaneIndex) * subHeight;
+
+  /// Boundaries between neighbouring panes: the top of every pane except
+  /// the topmost one, in ascending order.
+  List<double> get separators => [
+        for (final top in [
+          priceTop,
+          for (var k = 0; k < subPaneCount; k++) subPaneTop(k),
+        ]..sort())
+          if (top > 0) top,
+      ];
 }
 
 /// Geometry of one sub-pane, shared by its painting helpers.

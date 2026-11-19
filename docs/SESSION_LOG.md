@@ -148,3 +148,23 @@
 1. 將 `develop` 合併進 `feature/cvd-delta`，在該分支更新 `architecture.md` 與設計文件索引，寫交接筆記後合併回 `develop`。
 2. 預覽所有 Mermaid 圖，修正無法解析的語法。
 3. 按 F5（Web）實際操作布林通道、Delta／CVD、圖表排序。
+
+## 2026-11-19　成交量差 Delta／CVD 與圖表順序
+
+**完成**
+- `feature/cvd-delta`（本分支）：
+  - `7643e7a` Delta／CVD：解析 Binance K 線第 10 欄主動買量（`Candle.takerBuyVolume`）；`volumeDelta()`（2·主動買量 − 成交量）、`cumulativeDelta()`（可選 UTC 每日／每週重置）。同一副圖畫 Delta 紅綠柱狀圖與 CVD 黃色連接線，各自縮放，右側刻度標 CVD；`DeltaConfig`、`CvdConfig` 分別開關並保存。CVD 原為無影線 K 棒，依使用者要求改為連接線並與 Delta 同圖。
+  - `7643e7a` 圖表順序：`ChartPane`（price／volume／delta／rsi／macd）順序保存在 `paneOrder`；指標面板「圖表順序」以上移／下移調整，主圖也能移動；`PaneLayout` 計算各圖位置，`CandleChart.pricePaneIndex` 表示主圖位置。
+  - `afe4548` 補寫設計文件 `docs/design/volume-delta-cvd.md`、`pane-order.md`；合併 `develop` 後更新 `architecture.md` 與索引。
+- 驗證：暫時的 golden 測試渲染確認 Delta＋CVD 副圖與主圖置中排列（測試檔已刪除）。
+
+**現況**
+- 本分支已合併 `develop`（含設計先行規則），準備合併回 `develop`。
+- `scripts/check.sh` 通過：解析器零問題、105 個測試全數通過。
+- 尚未在瀏覽器或 Android 實機上以真實資料操作 Delta／CVD 與圖表排序；Mermaid 圖尚未實際預覽。
+
+**下一步**
+1. 按 F5（Web）用 BTCUSDT 實際確認 Delta／CVD 數值與排序操作。
+2. 在 VS Code 預覽 `docs/design/` 的 Mermaid 圖，修正無法解析的語法。
+3. 視需要將 `develop` 合併到 `main`，並刪除 `feature/cvd-delta`、`feature/design-docs-rule`。
+4. 下一個功能（依設計先行先寫設計）：WebSocket 即時更新，或逐價位 footprint（`aggTrades`）評估。

@@ -16,4 +16,14 @@ void main() {
       expect(formatVolume(7.2e9), '7.20B');
     });
   });
+
+  group('formatSignedVolume', () {
+    test('adds + to positive values only', () {
+      expect(formatSignedVolume(1500), '+1.50K');
+      expect(formatSignedVolume(0.5), '+0.5');
+      expect(formatSignedVolume(-0.5), '-0.5');
+      expect(formatSignedVolume(-2345678), '-2.35M');
+      expect(formatSignedVolume(0), '0');
+    });
+  });
 }
