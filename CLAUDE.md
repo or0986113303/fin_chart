@@ -52,6 +52,12 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 - `develop`：日常開發的預設分支，所有 commit 都先進這裡。
 - `main`：只放穩定版本；由 `develop` 在 `scripts/check.sh` 全數通過時合併過來，不直接在 `main` 上 commit。
 - 較大的功能可從 `develop` 開 `feature/<名稱>` 分支，完成並通過檢查後合併回 `develop`。
+- **合併回 `develop` 前必須先寫交接筆記**：在該分支上於 `docs/SESSION_LOG.md` 新增一段
+  （格式見「工作階段紀錄」），並 commit 到該分支，之後才執行合併。
+  筆記內容涵蓋這個分支的所有工作；「現況」寫合併前的檢查結果與分支狀態。
+  由 `dev_config/git/hooks/check_session_log.sh` 強制：合併到 `develop` 時，若被合併的分支自分岔點以來
+  沒有修改 `docs/SESSION_LOG.md`，合併會被取消（`pre-merge-commit`，以及解決衝突後的 `git commit`）。
+  快轉合併不會執行 hook，因此安裝腳本設定了 `branch.develop.mergeOptions=--no-ff`；不要用 `--ff-only` 繞過。
 - Commit 前需確認 `scripts/check.sh` 通過；commit 訊息使用英文（見 Response Language）。
 - **自動檢查**：`dev_config/git/hooks/pre-commit` 會在每次 `git commit` 前執行 `scripts/check.sh`
   （解析器 + 全部測試），未通過就取消提交；`pre-merge-commit` 對合併提交做同樣檢查。
@@ -66,6 +72,8 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
   先向使用者摘要上次進度與未完成事項，再開始工作。
 - **結束前**（使用者表示要收工、或完成一個段落時）：在 `docs/SESSION_LOG.md` 最下方新增一段，
   標題為日期與主題，內容固定三項：**完成**、**現況**（含檢查是否通過）、**下一步**。
+- **分支合併回 `develop` 前**：同樣要先完成一段交接筆記並 commit 到該分支（見「Git 分支」）。
+  使用者要求合併時，若該分支還沒有這段筆記，先寫好、commit，再合併。
 - 互動摘錄由 SessionEnd hook 自動保存，不需手動處理。
   需要完整對話時，使用 `last_session.md` 中列出的 `claude --resume <id>`。
 

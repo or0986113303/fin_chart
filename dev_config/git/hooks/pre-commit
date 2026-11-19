@@ -5,6 +5,15 @@
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 
+# Merge commits into develop also require a session-log handoff note.
+# pre-merge-commit (which execs this script) runs before MERGE_HEAD exists,
+# so detect it via GIT_REFLOG_ACTION; `git commit` after resolving merge
+# conflicts has MERGE_HEAD.
+if [[ "${GIT_REFLOG_ACTION:-}" == merge* ]] ||
+  git rev-parse --quiet --verify MERGE_HEAD >/dev/null 2>&1; then
+  bash "$root/dev_config/git/hooks/check_session_log.sh" || exit 1
+fi
+
 echo "[pre-commit] 執行 scripts/check.sh（解析器 + 全部測試）…"
 if bash "$root/scripts/check.sh"; then
   echo "[pre-commit] 檢查通過，繼續提交。"

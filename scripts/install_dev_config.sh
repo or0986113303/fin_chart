@@ -7,8 +7,11 @@
 #   - dev_config/vscode/tasks.json      runs scripts/session_show.sh when the folder is opened
 #   - dev_config/claude/settings.json   Claude Code hooks and command allowlist
 #   - dev_config/claude/hooks/          scripts run on session start/end and after editing .dart files
-#   - dev_config/git/hooks/             runs scripts/check.sh before git commit / merge
-#                                       (core.hooksPath points here; files are not copied)
+#   - dev_config/git/hooks/             runs scripts/check.sh before git commit / merge, and
+#                                       requires a docs/SESSION_LOG.md note before merging
+#                                       into develop (core.hooksPath points here; files
+#                                       are not copied). Merges into develop are set to
+#                                       --no-ff because fast-forward merges skip hooks.
 #
 # Usage: scripts/install_dev_config.sh [-y]
 set -euo pipefail
@@ -18,6 +21,7 @@ echo "將安裝以下檔案（已存在的同名檔會被覆蓋）："
 (cd dev_config/vscode && find . -type f | sed 's|^\./|  .vscode/|')
 (cd dev_config/claude && find . -type f | sed 's|^\./|  .claude/|')
 echo "並設定 git core.hooksPath = dev_config/git/hooks（commit 前自動執行 scripts/check.sh）"
+echo "與 branch.develop.mergeOptions = --no-ff（合併到 develop 時一律產生合併提交，hook 才會執行）"
 
 if [ "${1:-}" != "-y" ]; then
   read -r -p "確定安裝？[y/N] " answer
@@ -33,7 +37,10 @@ cp -r dev_config/claude/. .claude/
 chmod +x .claude/hooks/* scripts/*.sh dev_config/git/hooks/* 2>/dev/null || true
 if git rev-parse --git-dir >/dev/null 2>&1; then
   git config core.hooksPath dev_config/git/hooks
+  # Fast-forward merges create no commit and run no hooks, so force a merge commit.
+  git config branch.develop.mergeOptions --no-ff
   echo "已啟用 git hooks：dev_config/git/hooks（pre-commit、pre-merge-commit）"
+  echo "已設定合併到 develop 時使用 --no-ff"
 else
   echo "[注意] 尚未初始化 git，略過 git hooks；git init 後請重新執行本腳本。"
 fi
