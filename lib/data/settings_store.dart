@@ -4,12 +4,16 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/rsi_config.dart';
+import '../models/volume_config.dart';
 
 /// 以 SharedPreferences 保存自選商品與指標設定。
 class SettingsStore {
   static const String _watchlistKey = 'watchlist';
   static const String _indicatorsKey = 'indicators';
   static const String _macdKey = 'macd';
+  static const String _rsiKey = 'rsi';
+  static const String _volumeKey = 'volume';
 
   Future<List<String>?> loadWatchlist() async {
     final prefs = await SharedPreferences.getInstance();
@@ -48,23 +52,47 @@ class SettingsStore {
   }
 
   /// Returns null when nothing is saved or the saved data is unreadable.
-  Future<MacdConfig?> loadMacd() async {
+  Future<MacdConfig?> loadMacd() =>
+      _loadConfig(_macdKey, MacdConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveMacd(MacdConfig config) =>
+      _saveJson(_macdKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<RsiConfig?> loadRsi() =>
+      _loadConfig(_rsiKey, RsiConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveRsi(RsiConfig config) => _saveJson(_rsiKey, config.toJson());
+
+  /// Returns null when nothing is saved or the saved data is unreadable.
+  Future<VolumeConfig?> loadVolume() =>
+      _loadConfig(_volumeKey, VolumeConfig.fromJson, (c) => c.isValid);
+
+  Future<void> saveVolume(VolumeConfig config) =>
+      _saveJson(_volumeKey, config.toJson());
+
+  /// Decodes a JSON object stored under [key]. Missing, malformed or invalid
+  /// data all yield null so callers fall back to defaults.
+  Future<T?> _loadConfig<T>(
+    String key,
+    T Function(Map<String, dynamic> json) fromJson,
+    bool Function(T config) isValid,
+  ) async {
     final prefs = await SharedPreferences.getInstance();
-    final raw = prefs.getString(_macdKey);
+    final raw = prefs.getString(key);
     if (raw == null) {
       return null;
     }
     try {
-      final config =
-          MacdConfig.fromJson(jsonDecode(raw) as Map<String, dynamic>);
-      return config.isValid ? config : null;
+      final config = fromJson(jsonDecode(raw) as Map<String, dynamic>);
+      return isValid(config) ? config : null;
     } catch (_) {
       return null;
     }
   }
 
-  Future<void> saveMacd(MacdConfig config) async {
+  Future<void> _saveJson(String key, Map<String, dynamic> json) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_macdKey, jsonEncode(config.toJson()));
+    await prefs.setString(key, jsonEncode(json));
   }
 }

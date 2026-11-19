@@ -3,9 +3,12 @@ import 'package:flutter/services.dart';
 
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/rsi_config.dart';
+import '../models/volume_config.dart';
 import '../state/app_state.dart';
 
-/// 指標管理面板：列出目前均線，可刪除或新增任意週期的 MA / EMA。
+/// Indicator panel: moving averages on the price chart, plus the volume,
+/// RSI and MACD sub-charts.
 class IndicatorSheet extends StatefulWidget {
   const IndicatorSheet({super.key, required this.state});
 
@@ -29,9 +32,19 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       TextEditingController(text: '${widget.state.macd.signal}');
   String? _macdError;
 
+  late final TextEditingController _volumeMa =
+      TextEditingController(text: '${widget.state.volume.maPeriod}');
+  String? _volumeError;
+
+  late final TextEditingController _rsiPeriod =
+      TextEditingController(text: '${widget.state.rsi.period}');
+  String? _rsiError;
+
   @override
   void dispose() {
     _period.dispose();
+    _volumeMa.dispose();
+    _rsiPeriod.dispose();
     _macdFast.dispose();
     _macdSlow.dispose();
     _macdSignal.dispose();
@@ -57,6 +70,87 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
           : '週期需為 ${MacdConfig.minPeriod}–${MacdConfig.maxPeriod}，'
               '且快線小於慢線';
     });
+  }
+
+  Future<void> _applyVolume() async {
+    final period = int.tryParse(_volumeMa.text.trim());
+    final ok = period != null &&
+        await widget.state.setVolume(
+          widget.state.volume.copyWith(maPeriod: period),
+        );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _volumeError = ok
+          ? null
+          : '週期需為 ${VolumeConfig.minPeriod}–${VolumeConfig.maxPeriod}';
+    });
+  }
+
+  Future<void> _applyRsi() async {
+    final period = int.tryParse(_rsiPeriod.text.trim());
+    final ok = period != null &&
+        await widget.state.setRsi(widget.state.rsi.copyWith(period: period));
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _rsiError =
+          ok ? null : '週期需為 ${RsiConfig.minPeriod}–${RsiConfig.maxPeriod}';
+    });
+  }
+
+  /// Title row with an on/off switch for one sub-chart.
+  Widget _subChartHeader(
+    String title,
+    Key switchKey,
+    bool enabled,
+    ValueChanged<bool> onChanged,
+  ) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        Switch(key: switchKey, value: enabled, onChanged: onChanged),
+      ],
+    );
+  }
+
+  /// A single period field with an apply button.
+  Widget _periodRow({
+    required String label,
+    required TextEditingController controller,
+    required Key fieldKey,
+    required Key applyKey,
+    required String? error,
+    required VoidCallback onApply,
+  }) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: TextField(
+            key: fieldKey,
+            controller: controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(labelText: label, errorText: error),
+            onSubmitted: (_) => onApply(),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: OutlinedButton(
+            key: applyKey,
+            onPressed: onApply,
+            child: const Text('套用'),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _macdField(String label, TextEditingController controller, Key key) {
@@ -192,22 +286,47 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 ),
                 const Divider(height: 32),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        'MACD（副圖）',
-                        style: Theme.of(context).textTheme.titleMedium,
-                      ),
-                    ),
-                    Switch(
-                      key: const Key('macd-switch'),
-                      value: widget.state.macd.enabled,
-                      onChanged: (value) => widget.state.setMacd(
-                        widget.state.macd.copyWith(enabled: value),
-                      ),
-                    ),
-                  ],
+                _subChartHeader(
+                  '成交量（副圖）',
+                  const Key('volume-switch'),
+                  widget.state.volume.enabled,
+                  (value) => widget.state.setVolume(
+                    widget.state.volume.copyWith(enabled: value),
+                  ),
+                ),
+                _periodRow(
+                  label: '成交量均線週期',
+                  controller: _volumeMa,
+                  fieldKey: const Key('volume-ma-field'),
+                  applyKey: const Key('volume-apply'),
+                  error: _volumeError,
+                  onApply: _applyVolume,
+                ),
+                const Divider(height: 32),
+                _subChartHeader(
+                  'RSI（副圖）',
+                  const Key('rsi-switch'),
+                  widget.state.rsi.enabled,
+                  (value) => widget.state.setRsi(
+                    widget.state.rsi.copyWith(enabled: value),
+                  ),
+                ),
+                _periodRow(
+                  label: 'RSI 週期',
+                  controller: _rsiPeriod,
+                  fieldKey: const Key('rsi-period-field'),
+                  applyKey: const Key('rsi-apply'),
+                  error: _rsiError,
+                  onApply: _applyRsi,
+                ),
+                const Divider(height: 32),
+                _subChartHeader(
+                  'MACD（副圖）',
+                  const Key('macd-switch'),
+                  widget.state.macd.enabled,
+                  (value) => widget.state.setMacd(
+                    widget.state.macd.copyWith(enabled: value),
+                  ),
                 ),
                 Row(
                   children: [

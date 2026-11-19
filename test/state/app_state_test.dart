@@ -1,6 +1,8 @@
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -115,6 +117,79 @@ void main() {
       await state.setMacd(MacdConfig.defaults);
       await state.setMacd(MacdConfig.defaults.copyWith(enabled: true));
       expect(notified, 1);
+    });
+  });
+
+  group('RSI settings', () {
+    test('defaults to hidden RSI(14)', () async {
+      final state = await loadState();
+      expect(state.rsi, RsiConfig.defaults);
+      expect(state.rsi.enabled, isFalse);
+      expect(state.rsi.label, 'RSI(14)');
+    });
+
+    test('enabling and changing period is persisted', () async {
+      final state = await loadState();
+      const custom = RsiConfig(enabled: true, period: 7);
+      expect(await state.setRsi(custom), isTrue);
+      expect(state.rsi, custom);
+      expect((await loadState()).rsi, custom);
+    });
+
+    test('rejects out-of-range period and keeps previous settings', () async {
+      final state = await loadState();
+      expect(await state.setRsi(const RsiConfig(period: 1)), isFalse);
+      expect(await state.setRsi(const RsiConfig(period: 1000)), isFalse);
+      expect(state.rsi, RsiConfig.defaults);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({'rsi': '[1, 2]'});
+      expect((await loadState()).rsi, RsiConfig.defaults);
+
+      SharedPreferences.setMockInitialValues({
+        'rsi': '{"enabled":true,"period":0}',
+      });
+      expect((await loadState()).rsi, RsiConfig.defaults);
+    });
+  });
+
+  group('Volume settings', () {
+    test('defaults to hidden with MA20', () async {
+      final state = await loadState();
+      expect(state.volume, VolumeConfig.defaults);
+      expect(state.volume.enabled, isFalse);
+      expect(state.volume.maLabel, 'MA20');
+    });
+
+    test('enabling and changing MA period is persisted', () async {
+      final state = await loadState();
+      const custom = VolumeConfig(enabled: true, maPeriod: 50);
+      expect(await state.setVolume(custom), isTrue);
+      expect(state.volume, custom);
+      expect((await loadState()).volume, custom);
+    });
+
+    test('rejects out-of-range MA period', () async {
+      final state = await loadState();
+      expect(await state.setVolume(const VolumeConfig(maPeriod: 1)), isFalse);
+      expect(state.volume, VolumeConfig.defaults);
+    });
+
+    test('corrupted saved data falls back to defaults', () async {
+      SharedPreferences.setMockInitialValues({'volume': '{"maPeriod":"x"}'});
+      expect((await loadState()).volume, VolumeConfig.defaults);
+    });
+
+    test('notifies only when settings actually change', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      await state.setVolume(VolumeConfig.defaults);
+      await state.setRsi(RsiConfig.defaults);
+      await state.setVolume(const VolumeConfig(enabled: true));
+      await state.setRsi(const RsiConfig(enabled: true));
+      expect(notified, 2);
     });
   });
 

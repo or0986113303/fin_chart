@@ -22,8 +22,48 @@ class ChartOverlay {
   final List<double?> values;
 }
 
-/// MACD drawn in a sub-pane below the price chart.
-class MacdPane {
+/// A sub-pane stacked below the price chart. Every sub-pane shares the
+/// price chart's horizontal scroll, zoom and crosshair.
+sealed class SubPane {
+  const SubPane();
+}
+
+/// Volume bars coloured by candle direction, plus a moving average line.
+class VolumePane extends SubPane {
+  const VolumePane({
+    required this.maLabel,
+    required this.ma,
+    required this.maColor,
+  });
+
+  final String maLabel;
+
+  /// Same length as the candles.
+  final List<double?> ma;
+  final Color maColor;
+}
+
+/// RSI line on a fixed 0–100 scale with overbought / oversold levels.
+class RsiPane extends SubPane {
+  const RsiPane({
+    required this.label,
+    required this.values,
+    required this.color,
+    required this.overbought,
+    required this.oversold,
+  });
+
+  final String label;
+
+  /// Same length as the candles.
+  final List<double?> values;
+  final Color color;
+  final double overbought;
+  final double oversold;
+}
+
+/// MACD histogram, MACD line and signal line.
+class MacdPane extends SubPane {
   const MacdPane({
     required this.label,
     required this.result,
@@ -49,15 +89,15 @@ class CandleChart extends StatefulWidget {
     super.key,
     required this.candles,
     this.overlays = const [],
-    this.macd,
+    this.subPanes = const [],
     this.showTime = true,
   });
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
 
-  /// Optional MACD sub-pane; null hides it.
-  final MacdPane? macd;
+  /// Sub-panes drawn top to bottom below the price chart.
+  final List<SubPane> subPanes;
 
   /// 時間軸是否顯示時分（日線以上只顯示日期）。
   final bool showTime;
@@ -143,14 +183,13 @@ class _CandleChartState extends State<CandleChart> {
         final lastVisible =
             ((_count - offset).ceil() - 1).clamp(0, _count - 1).toInt();
         final legendIndex = _selected ?? lastVisible;
-        final macd = widget.macd;
-        final macdTop = CandleChartPainter.mainPaneHeight(
-          math.max(
-            1.0,
-            constraints.maxHeight - CandleChartPainter.timeAxisHeight,
-          ),
-          hasMacd: true,
+        final panes = widget.subPanes;
+        final plotH = math.max(
+          1.0,
+          constraints.maxHeight - CandleChartPainter.timeAxisHeight,
         );
+        final mainH = CandleChartPainter.mainPaneHeight(plotH, panes.length);
+        final subH = CandleChartPainter.subPaneHeight(plotH, panes.length);
         return Listener(
           onPointerSignal: _onPointerSignal,
           child: GestureDetector(
@@ -169,7 +208,7 @@ class _CandleChartState extends State<CandleChart> {
                     painter: CandleChartPainter(
                       candles: widget.candles,
                       overlays: widget.overlays,
-                      macd: macd,
+                      subPanes: panes,
                       visible: visible,
                       offset: offset,
                       selected: _selected,
@@ -192,13 +231,17 @@ class _CandleChartState extends State<CandleChart> {
                     ),
                   ),
                 ),
-                if (macd != null)
+                for (var k = 0; k < panes.length; k++)
                   Positioned(
                     left: 8,
-                    top: macdTop + 2,
+                    top: mainH + k * subH + 2,
                     right: CandleChartPainter.priceAxisWidth + 8,
                     child: IgnorePointer(
-                      child: _MacdLegend(pane: macd, index: legendIndex),
+                      child: _SubPaneLegend(
+                        pane: panes[k],
+                        index: legendIndex,
+                        candle: widget.candles[legendIndex],
+                      ),
                     ),
                   ),
               ],
@@ -256,51 +299,87 @@ class _Legend extends StatelessWidget {
   }
 }
 
-class _MacdLegend extends StatelessWidget {
-  const _MacdLegend({required this.pane, required this.index});
+/// Values of one sub-pane at the crosshair (or the latest visible candle).
+class _SubPaneLegend extends StatelessWidget {
+  const _SubPaneLegend({
+    required this.pane,
+    required this.index,
+    required this.candle,
+  });
 
-  final MacdPane pane;
+  final SubPane pane;
   final int index;
+  final Candle candle;
 
   @override
   Widget build(BuildContext context) {
     final base = Theme.of(context).textTheme.labelSmall;
-    final hist = _at(pane.result.histogram);
-    final histColor =
-        (hist ?? 0) >= 0 ? CandleChartPainter.bull : CandleChartPainter.bear;
-    return Wrap(
-      spacing: 10,
-      runSpacing: 2,
-      children: [
-        Text(pane.label, style: base),
-        Text(
-          _text(hist),
-          key: const Key('macd-legend-histogram'),
-          style: base?.copyWith(color: histColor),
-        ),
-        Text(
-          _text(_at(pane.result.macd)),
-          style: base?.copyWith(color: pane.macdColor),
-        ),
-        Text(
-          _text(_at(pane.result.signal)),
-          style: base?.copyWith(color: pane.signalColor),
-        ),
-      ],
-    );
+    final children = switch (pane) {
+      VolumePane(:final maLabel, :final ma, :final maColor) => [
+          Text(
+            'Vol ${formatVolume(candle.volume)}',
+            key: const Key('volume-legend-value'),
+            style: base?.copyWith(
+              color: candle.isBull
+                  ? CandleChartPainter.bull
+                  : CandleChartPainter.bear,
+            ),
+          ),
+          Text(
+            '$maLabel ${_text(_at(ma), formatVolume)}',
+            style: base?.copyWith(color: maColor),
+          ),
+        ],
+      RsiPane(:final label, :final values, :final color) => [
+          Text(label, style: base),
+          Text(
+            _text(_at(values), (v) => v.toStringAsFixed(2)),
+            key: const Key('rsi-legend-value'),
+            style: base?.copyWith(color: color),
+          ),
+        ],
+      MacdPane(
+        :final label,
+        :final result,
+        :final macdColor,
+        :final signalColor
+      ) =>
+        [
+          Text(label, style: base),
+          Text(
+            _text(_at(result.histogram), formatPrice),
+            key: const Key('macd-legend-histogram'),
+            style: base?.copyWith(
+              color: (_at(result.histogram) ?? 0) >= 0
+                  ? CandleChartPainter.bull
+                  : CandleChartPainter.bear,
+            ),
+          ),
+          Text(
+            _text(_at(result.macd), formatPrice),
+            style: base?.copyWith(color: macdColor),
+          ),
+          Text(
+            _text(_at(result.signal), formatPrice),
+            style: base?.copyWith(color: signalColor),
+          ),
+        ],
+    };
+    return Wrap(spacing: 10, runSpacing: 2, children: children);
   }
 
   double? _at(List<double?> values) =>
       index < values.length ? values[index] : null;
 
-  String _text(double? value) => value == null ? '—' : formatPrice(value);
+  String _text(double? value, String Function(double) format) =>
+      value == null ? '—' : format(value);
 }
 
 class CandleChartPainter extends CustomPainter {
   CandleChartPainter({
     required this.candles,
     required this.overlays,
-    this.macd,
+    this.subPanes = const [],
     required this.visible,
     required this.offset,
     required this.selected,
@@ -314,16 +393,27 @@ class CandleChartPainter extends CustomPainter {
   static const Color bull = Color(0xFF26A69A);
   static const Color bear = Color(0xFFEF5350);
 
-  /// Share of the plot height given to the MACD sub-pane.
-  static const double subPaneFraction = 0.3;
+  /// Space reserved for the legend at the top of each sub-pane.
+  static const double subPaneLegendSpace = 16;
+
+  /// Share of the plot height given to all sub-panes together: 30% for one,
+  /// growing by 20% per extra pane, capped at 50% so prices stay readable.
+  static double subPaneShare(int subPaneCount) =>
+      subPaneCount <= 0 ? 0 : math.min(0.5, 0.1 + 0.2 * subPaneCount);
 
   /// Height of the price pane, given the plot height (excluding time axis).
-  static double mainPaneHeight(double plotHeight, {required bool hasMacd}) =>
-      hasMacd ? plotHeight * (1 - subPaneFraction) : plotHeight;
+  static double mainPaneHeight(double plotHeight, int subPaneCount) =>
+      plotHeight * (1 - subPaneShare(subPaneCount));
+
+  /// Height of each sub-pane; all sub-panes share the same height.
+  static double subPaneHeight(double plotHeight, int subPaneCount) =>
+      subPaneCount <= 0
+          ? 0
+          : plotHeight * subPaneShare(subPaneCount) / subPaneCount;
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
-  final MacdPane? macd;
+  final List<SubPane> subPanes;
 
   /// 畫面上顯示的 K 線根數。
   final double visible;
@@ -343,7 +433,7 @@ class CandleChartPainter extends CustomPainter {
     }
     final chartW = math.max(1.0, size.width - priceAxisWidth);
     final plotH = math.max(1.0, size.height - timeAxisHeight);
-    final chartH = mainPaneHeight(plotH, hasMacd: macd != null);
+    final chartH = mainPaneHeight(plotH, subPanes.length);
     final candleW = chartW / visible;
     final end = count - offset;
     final first = math.max(0, (end - visible).floor());
@@ -474,19 +564,47 @@ class CandleChartPainter extends CustomPainter {
     }
     canvas.restore();
 
-    final pane = macd;
-    if (pane != null) {
-      _paintMacd(
-        canvas,
-        pane: pane,
-        top: chartH,
-        bottom: plotH,
+    final subH = subPaneHeight(plotH, subPanes.length);
+    for (var k = 0; k < subPanes.length; k++) {
+      final top = chartH + k * subH;
+      final frame = _PaneFrame(
+        top: top,
+        innerTop: math.min(top + subH - 1, top + subPaneLegendSpace),
+        bottom: top + subH,
         chartW: chartW,
         first: first,
         last: last,
         barW: bodyW,
         xOf: xOf,
       );
+      if (k > 0) {
+        canvas.drawLine(Offset(0, top), Offset(size.width, top), gridPaint);
+      }
+      final pane = subPanes[k];
+      _drawAxisLabels(canvas, frame, pane);
+      canvas.save();
+      canvas.clipRect(Rect.fromLTRB(0, frame.top, chartW, frame.bottom));
+      switch (pane) {
+        case VolumePane():
+          _paintVolume(canvas, frame, pane);
+        case RsiPane():
+          _paintRsi(canvas, frame, pane);
+        case MacdPane():
+          _paintMacd(canvas, frame, pane);
+      }
+      // Continue the crosshair's vertical line through the sub-pane.
+      final sel = selected;
+      if (sel != null && sel >= first && sel <= last) {
+        final x = xOf(sel);
+        canvas.drawLine(
+          Offset(x, frame.top),
+          Offset(x, frame.bottom),
+          Paint()
+            ..color = textColor
+            ..strokeWidth = 0.5,
+        );
+      }
+      canvas.restore();
     }
 
     // 最新價標籤。
@@ -526,70 +644,129 @@ class CandleChartPainter extends CustomPainter {
     }
   }
 
-  /// Paints histogram, MACD and signal lines between [top] and [bottom].
-  void _paintMacd(
-    Canvas canvas, {
-    required MacdPane pane,
-    required double top,
-    required double bottom,
-    required double chartW,
-    required int first,
-    required int last,
-    required double barW,
-    required double Function(int index) xOf,
-  }) {
-    final r = pane.result;
-    // Leave room for the legend text at the top of the pane.
-    const legendSpace = 16.0;
-    final innerTop = math.min(bottom - 1, top + legendSpace);
-
-    var lo = 0.0;
-    var hi = 0.0;
-    for (var i = first; i <= last; i++) {
-      for (final series in [r.macd, r.signal, r.histogram]) {
-        if (i < series.length) {
-          final v = series[i];
-          if (v != null) {
-            lo = math.min(lo, v);
-            hi = math.max(hi, v);
+  /// Value range of [pane] over the visible candles, as (lo, hi).
+  (double, double) _range(_PaneFrame f, SubPane pane) {
+    switch (pane) {
+      case RsiPane():
+        return (0, 100);
+      case VolumePane():
+        var hi = 0.0;
+        for (var i = f.first; i <= f.last; i++) {
+          hi = math.max(hi, candles[i].volume);
+          final m = i < pane.ma.length ? pane.ma[i] : null;
+          if (m != null) {
+            hi = math.max(hi, m);
           }
         }
-      }
+        return (0, hi <= 0 ? 1 : hi * 1.08);
+      case MacdPane():
+        final r = pane.result;
+        var lo = 0.0;
+        var hi = 0.0;
+        for (var i = f.first; i <= f.last; i++) {
+          for (final series in [r.macd, r.signal, r.histogram]) {
+            final v = i < series.length ? series[i] : null;
+            if (v != null) {
+              lo = math.min(lo, v);
+              hi = math.max(hi, v);
+            }
+          }
+        }
+        if (hi - lo < 1e-12) {
+          lo -= 1;
+          hi += 1;
+        }
+        final pad = (hi - lo) * 0.08;
+        return (lo - pad, hi + pad);
     }
-    if (hi - lo < 1e-12) {
-      lo -= 1;
-      hi += 1;
-    }
-    final pad = (hi - lo) * 0.08;
-    lo -= pad;
-    hi += pad;
+  }
 
-    double yOf(double v) =>
-        innerTop + (bottom - innerTop) * (hi - v) / (hi - lo);
+  /// Maps a value of [pane] to a y coordinate inside [f].
+  double Function(double) _yMapper(_PaneFrame f, SubPane pane) {
+    final (lo, hi) = _range(f, pane);
+    return (v) => f.innerTop + (f.bottom - f.innerTop) * (hi - v) / (hi - lo);
+  }
 
-    final gridPaint = Paint()
-      ..color = gridColor
-      ..strokeWidth = 0.5;
-    final zeroY = yOf(0);
-    canvas.drawLine(Offset(0, zeroY), Offset(chartW, zeroY), gridPaint);
-    for (final v in [hi - pad, 0.0, lo + pad]) {
-      final y = yOf(v);
+  /// Right-axis labels for a sub-pane.
+  void _drawAxisLabels(Canvas canvas, _PaneFrame f, SubPane pane) {
+    final yOf = _yMapper(f, pane);
+    final (lo, hi) = _range(f, pane);
+    final List<(double, String)> labels = switch (pane) {
+      RsiPane(:final overbought, :final oversold) => [
+          (overbought, overbought.toStringAsFixed(0)),
+          (oversold, oversold.toStringAsFixed(0)),
+        ],
+      VolumePane() => [(hi / 1.08, formatVolume(hi / 1.08))],
+      MacdPane() => [
+          // Undo the 8% padding added in _range to label the data extremes.
+          for (final v in [
+            hi - (hi - lo) * 0.08 / 1.16,
+            0.0,
+            lo + (hi - lo) * 0.08 / 1.16,
+          ])
+            (v, formatPrice(v)),
+        ],
+    };
+    for (final (value, text) in labels) {
+      final y = yOf(value);
       _drawText(
         canvas,
-        formatPrice(v),
+        text,
         Offset(
-          chartW + 4,
-          (y - 6).clamp(top, math.max(top, bottom - 12)).toDouble(),
+          f.chartW + 4,
+          (y - 6).clamp(f.top, math.max(f.top, f.bottom - 12)).toDouble(),
         ),
         textColor,
       );
     }
+  }
 
-    canvas.save();
-    canvas.clipRect(Rect.fromLTRB(0, top, chartW, bottom));
+  void _paintVolume(Canvas canvas, _PaneFrame f, VolumePane pane) {
+    final yOf = _yMapper(f, pane);
+    final baseY = yOf(0);
+    for (var i = f.first; i <= f.last; i++) {
+      final c = candles[i];
+      final x = f.xOf(i);
+      final y = math.min(yOf(c.volume), baseY - 1);
+      canvas.drawRect(
+        Rect.fromLTRB(x - f.barW / 2, y, x + f.barW / 2, baseY),
+        Paint()..color = (c.isBull ? bull : bear).withValues(alpha: 0.6),
+      );
+    }
+    _strokeSeries(canvas, f, pane.ma, pane.maColor, yOf);
+  }
+
+  void _paintRsi(Canvas canvas, _PaneFrame f, RsiPane pane) {
+    final yOf = _yMapper(f, pane);
+    final upper = yOf(pane.overbought);
+    final lower = yOf(pane.oversold);
+    canvas.drawRect(
+      Rect.fromLTRB(0, upper, f.chartW, lower),
+      Paint()..color = pane.color.withValues(alpha: 0.08),
+    );
+    final levelPaint = Paint()
+      ..color = gridColor
+      ..strokeWidth = 0.5;
+    for (final y in [upper, yOf(50), lower]) {
+      canvas.drawLine(Offset(0, y), Offset(f.chartW, y), levelPaint);
+    }
+    _strokeSeries(canvas, f, pane.values, pane.color, yOf);
+  }
+
+  void _paintMacd(Canvas canvas, _PaneFrame f, MacdPane pane) {
+    final r = pane.result;
+    final yOf = _yMapper(f, pane);
+    final zeroY = yOf(0);
+    canvas.drawLine(
+      Offset(0, zeroY),
+      Offset(f.chartW, zeroY),
+      Paint()
+        ..color = gridColor
+        ..strokeWidth = 0.5,
+    );
 
     // Histogram: full colour while momentum grows, faded while it shrinks.
-    for (var i = first; i <= last && i < r.histogram.length; i++) {
+    for (var i = f.first; i <= f.last && i < r.histogram.length; i++) {
       final h = r.histogram[i];
       if (h == null) {
         continue;
@@ -597,62 +774,55 @@ class CandleChartPainter extends CustomPainter {
       final prev = i > 0 ? r.histogram[i - 1] : null;
       final growing = prev == null || h.abs() >= prev.abs();
       final base = h >= 0 ? bull : bear;
-      final x = xOf(i);
+      final x = f.xOf(i);
       final y = yOf(h);
       canvas.drawRect(
         Rect.fromLTRB(
-          x - barW / 2,
+          x - f.barW / 2,
           math.min(y, zeroY),
-          x + barW / 2,
+          x + f.barW / 2,
           math.max(math.max(y, zeroY), math.min(y, zeroY) + 1),
         ),
         Paint()..color = growing ? base : base.withValues(alpha: 0.45),
       );
     }
 
-    final from = math.max(0, first - 1);
-    final to = math.min(candles.length - 1, last + 1);
-    for (final (series, color) in [
-      (r.macd, pane.macdColor),
-      (r.signal, pane.signalColor),
-    ]) {
-      final path = Path();
-      var started = false;
-      for (var i = from; i <= to && i < series.length; i++) {
-        final v = series[i];
-        if (v == null) {
-          started = false;
-          continue;
-        }
-        if (started) {
-          path.lineTo(xOf(i), yOf(v));
-        } else {
-          path.moveTo(xOf(i), yOf(v));
-          started = true;
-        }
-      }
-      canvas.drawPath(
-        path,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1.2,
-      );
-    }
+    _strokeSeries(canvas, f, r.macd, pane.macdColor, yOf);
+    _strokeSeries(canvas, f, r.signal, pane.signalColor, yOf);
+  }
 
-    // Continue the crosshair's vertical line through the sub-pane.
-    final sel = selected;
-    if (sel != null && sel >= first && sel <= last) {
-      final x = xOf(sel);
-      canvas.drawLine(
-        Offset(x, top),
-        Offset(x, bottom),
-        Paint()
-          ..color = textColor
-          ..strokeWidth = 0.5,
-      );
+  /// Draws [values] as a polyline, breaking the line at null gaps.
+  void _strokeSeries(
+    Canvas canvas,
+    _PaneFrame f,
+    List<double?> values,
+    Color color,
+    double Function(double) yOf,
+  ) {
+    final from = math.max(0, f.first - 1);
+    final to = math.min(candles.length - 1, f.last + 1);
+    final path = Path();
+    var started = false;
+    for (var i = from; i <= to && i < values.length; i++) {
+      final v = values[i];
+      if (v == null) {
+        started = false;
+        continue;
+      }
+      if (started) {
+        path.lineTo(f.xOf(i), yOf(v));
+      } else {
+        path.moveTo(f.xOf(i), yOf(v));
+        started = true;
+      }
     }
-    canvas.restore();
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = color
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   void _drawText(
@@ -676,7 +846,7 @@ class CandleChartPainter extends CustomPainter {
   bool shouldRepaint(CandleChartPainter oldDelegate) {
     return oldDelegate.candles != candles ||
         oldDelegate.overlays != overlays ||
-        oldDelegate.macd != macd ||
+        oldDelegate.subPanes != subPanes ||
         oldDelegate.visible != visible ||
         oldDelegate.offset != offset ||
         oldDelegate.selected != selected ||
@@ -684,4 +854,29 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.textColor != textColor ||
         oldDelegate.gridColor != gridColor;
   }
+}
+
+/// Geometry of one sub-pane, shared by its painting helpers.
+class _PaneFrame {
+  const _PaneFrame({
+    required this.top,
+    required this.innerTop,
+    required this.bottom,
+    required this.chartW,
+    required this.first,
+    required this.last,
+    required this.barW,
+    required this.xOf,
+  });
+
+  final double top;
+
+  /// Below the legend; values are mapped between [innerTop] and [bottom].
+  final double innerTop;
+  final double bottom;
+  final double chartW;
+  final int first;
+  final int last;
+  final double barW;
+  final double Function(int index) xOf;
 }

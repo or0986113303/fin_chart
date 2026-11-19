@@ -3,8 +3,11 @@ import 'package:flutter/foundation.dart';
 import '../data/settings_store.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
+import '../models/rsi_config.dart';
+import '../models/volume_config.dart';
 
-/// App state: watchlist, moving-average indicators and MACD settings.
+/// App state: watchlist, moving-average indicators and sub-chart settings
+/// (volume, RSI, MACD).
 /// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
@@ -22,11 +25,19 @@ class AppState extends ChangeNotifier {
   MacdConfig _macd = MacdConfig.defaults;
   MacdConfig get macd => _macd;
 
+  RsiConfig _rsi = RsiConfig.defaults;
+  RsiConfig get rsi => _rsi;
+
+  VolumeConfig _volume = VolumeConfig.defaults;
+  VolumeConfig get volume => _volume;
+
   Future<void> load() async {
     _watchlist = await _store.loadWatchlist() ?? List.of(defaultWatchlist);
     _indicators =
         await _store.loadIndicators() ?? List.of(IndicatorConfig.defaults);
     _macd = await _store.loadMacd() ?? MacdConfig.defaults;
+    _rsi = await _store.loadRsi() ?? RsiConfig.defaults;
+    _volume = await _store.loadVolume() ?? VolumeConfig.defaults;
     notifyListeners();
   }
 
@@ -80,6 +91,36 @@ class AppState extends ChangeNotifier {
     _macd = config;
     notifyListeners();
     await _store.saveMacd(_macd);
+    return true;
+  }
+
+  /// Replaces the RSI settings. Returns false (and keeps the old settings)
+  /// when [config] is invalid.
+  Future<bool> setRsi(RsiConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _rsi) {
+      return true;
+    }
+    _rsi = config;
+    notifyListeners();
+    await _store.saveRsi(_rsi);
+    return true;
+  }
+
+  /// Replaces the volume settings. Returns false (and keeps the old settings)
+  /// when [config] is invalid.
+  Future<bool> setVolume(VolumeConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _volume) {
+      return true;
+    }
+    _volume = config;
+    notifyListeners();
+    await _store.saveVolume(_volume);
     return true;
   }
 
