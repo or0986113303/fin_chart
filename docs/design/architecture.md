@@ -1,6 +1,6 @@
 # 整體架構
 
-- 對應：`develop`（Delta／CVD 與圖表順序合併後）
+- 對應：`develop`（Delta／CVD、圖表順序、網址路由合併後）
 - 狀態：已實作（補寫）
 
 ## 背景與目標
@@ -28,7 +28,11 @@ Flutter 看盤 App（Android、Web），操作方式參考 TradingView 行動版
 flowchart TB
   subgraph entry["進入點"]
     main["main()"]
-    app["FinChartApp"]
+    app["FinChartApp<br/>具名路由、初始堆疊"]
+  end
+
+  subgraph routingLayer["routing"]
+    routes["AppRoute<br/>HomeRoute / ChartRoute"]
   end
 
   subgraph screenLayer["screens"]
@@ -75,9 +79,15 @@ flowchart TB
   main -.-> appState
   main -.-> bin
   main --> app
+  app --> routes
   app --> watch
+  app --> chart
   watch --> search
-  watch --> chart
+  watch -- "pushNamed(/chart/SYMBOL)" --> routes
+  chart --> routes
+  browser[("瀏覽器網址列<br/>/#/chart/SYMBOL?interval=")]
+  browser -- "啟動時 defaultRouteName" --> app
+  chart -- "切換週期時更新" --> browser
   chart --> sheet
   chart --> cc
   cc --> painter
@@ -143,7 +153,11 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  A["點選自選商品"] --> B["ChartScreen.initState()"]
+  A0["點選自選商品"] --> A1["pushNamed(/chart/SYMBOL?interval=1d)<br/>網址隨之更新"]
+  R0["重新整理或直接開啟圖表網址"] --> R1["AppRoute.parse(defaultRouteName)<br/>初始堆疊：首頁 + 圖表"]
+  A1 --> A["onGenerateRoute → ChartScreen(symbol, initialInterval)"]
+  R1 --> A
+  A --> B["ChartScreen.initState()"]
   B --> C["_load()：id = ++_requestId，顯示進度條"]
   C --> D["repository.fetchCandles(symbol, interval)"]
   D --> E{"成功?"}
@@ -157,7 +171,8 @@ flowchart TD
   J --> K["收盤價 → 均線、布林通道<br/>成交量與主動買量 → Delta"]
   K --> K2["依 paneOrder 走訪：已開啟的副圖依序加入<br/>遇到主圖時記下 pricePaneIndex"]
   K2 --> L["CandleChart(overlays, bands, subPanes, pricePaneIndex)"]
-  M["切換週期 ChoiceChip"] --> C
+  M["切換週期 ChoiceChip"] --> M2["routeInformationUpdated(replace)<br/>網址改為新週期"]
+  M2 --> C
 ```
 
 ### 變更指標設定
@@ -226,6 +241,11 @@ classDiagram
   class SubPane {
     <<sealed>>
   }
+  class AppRoute {
+    <<sealed>>
+    +location String
+    +parse(name)$ AppRoute
+  }
   class MaType {
     <<enumeration>>
     sma
@@ -250,6 +270,8 @@ classDiagram
   MarketRepository <|.. BinanceRepository
   Exception <|.. MarketDataException
   StatelessWidget <|-- FinChartApp
+  AppRoute <|-- HomeRoute
+  AppRoute <|-- ChartRoute
   StatefulWidget <|-- WatchlistScreen
   StatefulWidget <|-- SymbolSearchScreen
   StatefulWidget <|-- ChartScreen
@@ -376,6 +398,7 @@ classDiagram
 classDiagram
   class ChartScreen {
     +String symbol
+    +String initialInterval
     +AppState state
     +MarketRepository repository
   }
@@ -444,7 +467,11 @@ classDiagram
   WatchlistScreen --> AppState
   WatchlistScreen --> MarketRepository
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
-  WatchlistScreen ..> ChartScreen : Navigator.push
+  WatchlistScreen ..> ChartRoute : pushNamed(location)
+  FinChartApp ..> AppRoute : parse()
+  FinChartApp ..> WatchlistScreen : 建立
+  FinChartApp ..> ChartScreen : 建立
+  ChartScreen ..> ChartRoute : 切換週期時更新網址
   ChartScreen --> AppState
   ChartScreen --> MarketRepository
   ChartScreen ..> IndicatorSheet : showModalBottomSheet
@@ -479,3 +506,4 @@ Delta／CVD 與圖表順序的細節見 [volume-delta-cvd.md](volume-delta-cvd.m
 
 - 本文件於 2026-11-19 依現有程式補寫，往後隨功能分支更新。
 - 2026-11-19：加入 Delta／CVD（`DeltaPane`、`volume_delta.dart`、`DeltaConfig`／`CvdConfig`）與圖表順序（`ChartPane`、`PaneLayout`、`pricePaneIndex`）。
+- 2026-11-19：網址路由（`lib/routing/app_routes.dart`），網頁重新整理後還原圖表頁，見 [web-route-restore.md](web-route-restore.md)。

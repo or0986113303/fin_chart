@@ -18,9 +18,16 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 | 只跑測試（可帶路徑） | `scripts/test.sh [test/indicators]` |
 | 只跑解析器 | `scripts/analyze.sh` |
 | 自動修正 lint 與排版後再分析 | `scripts/analyze.sh --fix` |
-| Web 執行 | `flutter run -d web-server --web-port 8080`，再用 Windows 瀏覽器開 http://localhost:8080 |
+| Web 執行 | `flutter run -d web-server --web-port 8080`，再用 Windows 瀏覽器開 http://localhost:8080（VS Code 見下方說明） |
 | Android APK | `flutter build apk --debug` |
 | 顯示上次工作紀錄 | `scripts/session_show.sh` |
+
+**VS Code 執行網頁版**（`.vscode/launch.json`，來源 `dev_config/vscode/launch.json`）：
+- 「Web（不偵錯，可重新整理）」：預設使用。`noDebug: true`，瀏覽器 F5 重新整理可正常重新載入。
+- 「Web 偵錯」：需要中斷點時才用。VS Code 偵錯會以 `flutter run --start-paused` 啟動，App 每次啟動都停在 `main()` 前，
+  等偵錯器送出繼續執行；**瀏覽器重新整理後的新實例不會被繼續執行，畫面只剩白底與頂端載入條**。
+  此模式下改用熱重新啟動（Ctrl+Shift+F5，或 `flutter run` 終端機按 `R`），不要按瀏覽器重新整理。
+  這是開發工具的行為，App 程式碼無法修正（`main()` 根本未執行）。
 
 所有測試與解析器輸出都會存到 `.dev/logs/`：
 `test-latest.log`、`analyze-latest.log`，以及對應的 `*-latest.status`（含 exit code）。
@@ -75,7 +82,11 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 
 - `develop`：日常開發的預設分支，所有 commit 都先進這裡。
 - `main`：只放穩定版本；由 `develop` 在 `scripts/check.sh` 全數通過時合併過來，不直接在 `main` 上 commit。
-- 較大的功能可從 `develop` 開 `feature/<名稱>` 分支，完成並通過檢查後合併回 `develop`。
+- 工作分支一律從 `develop` 開出，完成並通過檢查後合併回 `develop`。分支名稱依用途：
+  - **新功能**：`feature/xxx-yyy-zzz`（例如 `feature/websocket-live-update`）
+  - **修正問題**：`fix/xxx-yyy-zzz`（例如 `fix/web-reload-blank-chart`）
+  - `xxx-yyy-zzz` 為小寫英文單字以 `-` 連接（kebab-case），簡短描述內容；不使用底線、空白或中文。
+  - 只改文件、規則或開發設定時，視內容歸為 `feature/`（新增規則或工具）或 `fix/`（修正錯誤）。
 - **合併回 `develop` 前必須先寫交接筆記**：在該分支上於 `docs/SESSION_LOG.md` 新增一段
   （格式見「工作階段紀錄」），並 commit 到該分支，之後才執行合併。
   筆記內容涵蓋這個分支的所有工作；「現況」寫合併前的檢查結果與分支狀態。
@@ -112,7 +123,9 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 ```
 lib/
   main.dart                      進入點：AppState.load() 後以 BinanceRepository 啟動 App
-  app.dart                       FinChartApp：MaterialApp、深色 M3 主題（seed 0xFF2962FF）
+  app.dart                       FinChartApp：MaterialApp、深色 M3 主題（seed 0xFF2962FF）；依 AppRoute 建立頁面與初始堆疊
+  routing/app_routes.dart        AppRoute（sealed）：HomeRoute `/`、ChartRoute `/chart/<SYMBOL>?interval=<iv>`；parse() / location，
+                                 網頁版的網址即路由名稱，重新整理後依此還原圖表頁；ChartRoute.intervals 為週期清單
   models/candle.dart             K 線（OHLCV + takerBuyVolume 主動買量，可為 null）、Candle.fromBinance()
   models/indicator_config.dart   均線設定（MaType sma/ema、週期 2–999、ARGB 顏色、palette）
   models/macd_config.dart        MACD 設定（enabled、fast/slow/signal、isValid）
@@ -176,6 +189,10 @@ test/
 - **圖表座標**：`visible` = 畫面可見根數（最少 10），`offset` = 最新一根右側被捲出畫面的根數（0 表示貼齊最新）。
   副圖合計高度依數量：1 個 30%、2 個以上 50%（`subPaneShare()`），各副圖等高；右側價格軸寬 64、底部時間軸高 22。
   拖曳、縮放、長按十字線的狀態都在 `_CandleChartState`，主圖與副圖共用。
+- **頁面導覽**：需要能在重新整理後還原的頁面一律用具名路由（`Navigator.pushNamed(ChartRoute(...).location)`），
+  不用匿名的 `MaterialPageRoute` push；新增這類頁面時在 `AppRoute` 加子類別並補 `parse()`、`FinChartApp._buildRoute()`。
+  頁面內狀態改變但要反映在網址時（例如切換週期），用 `SystemNavigator.routeInformationUpdated(..., replace: true)`。
+  暫時性的選擇畫面（例如搜尋商品）可維持匿名路由。網址使用預設的 hash 形式（`/#/chart/...`）。
 - **非同步載入**：`ChartScreen` 以 `_requestId` 丟棄過期的回應；`await` 之後一律先檢查 `mounted`。
 - **解析器**：開啟 `strict-casts`，JSON 取值要明確轉型（`as int`、`as String`）；字串用單引號；函式要宣告回傳型別。
 - **測試**：用到設定保存的測試先呼叫 `SharedPreferences.setMockInitialValues({})`；

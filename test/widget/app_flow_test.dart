@@ -6,7 +6,9 @@ import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
 import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/pane_order.dart';
+import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
+import 'package:flutter/services.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -323,6 +325,67 @@ void main() {
       tester.widget<CandleChart>(find.byType(CandleChart)).pricePaneIndex,
       2,
     );
+  });
+
+  testWidgets('啟動網址為圖表時直接開啟該商品與週期，返回回到自選清單', (tester) async {
+    // A browser reload restarts the app with the URL as the initial route.
+    tester.binding.platformDispatcher.defaultRouteNameTestValue =
+        '/chart/ETHUSDT?interval=4h';
+    addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
+    await pumpApp(tester);
+
+    expect(find.byType(ChartScreen), findsOneWidget);
+    expect(find.widgetWithText(AppBar, 'ETHUSDT'), findsOneWidget);
+    final chip = tester.widget<ChoiceChip>(
+      find.widgetWithText(ChoiceChip, '4h'),
+    );
+    expect(chip.selected, isTrue);
+
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    expect(find.byType(ChartScreen), findsNothing);
+    expect(find.text('自選商品'), findsOneWidget);
+  });
+
+  testWidgets('不合法的啟動網址顯示自選清單', (tester) async {
+    tester.binding.platformDispatcher.defaultRouteNameTestValue =
+        '/chart/BTC-USDT';
+    addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
+    await pumpApp(tester);
+
+    expect(find.byType(ChartScreen), findsNothing);
+    expect(find.text('自選商品'), findsOneWidget);
+  });
+
+  testWidgets('開啟圖表與切換週期會更新網址', (tester) async {
+    final updates = <Map<Object?, Object?>>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.navigation,
+      (call) async {
+        if (call.method == 'routeInformationUpdated') {
+          updates.add(call.arguments as Map<Object?, Object?>);
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.navigation, null),
+    );
+    await pumpApp(tester);
+
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+    final route = ModalRoute.of(tester.element(find.byType(ChartScreen)))!;
+    expect(route.settings.name, '/chart/BTCUSDT?interval=1d');
+    expect(updates.last['uri'], '/chart/BTCUSDT?interval=1d');
+
+    await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+    await tester.pumpAndSettle();
+    expect(updates.last['uri'], '/chart/BTCUSDT?interval=4h');
+    expect(updates.last['replace'], isTrue);
   });
 
   testWidgets('Bollinger Bands can be toggled and reconfigured',

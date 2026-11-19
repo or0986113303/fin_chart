@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
 import '../state/app_state.dart';
+import '../routing/app_routes.dart';
 import '../util/format.dart';
-import 'chart_screen.dart';
 import 'symbol_search_screen.dart';
 
 /// 首頁：自選商品清單。
@@ -71,16 +71,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     );
   }
 
+  /// Opens the chart by route name so the browser URL identifies it and a
+  /// page reload can restore it.
   void _openChart(String symbol) {
-    Navigator.of(context).push<void>(
-      MaterialPageRoute<void>(
-        builder: (_) => ChartScreen(
-          symbol: symbol,
-          state: widget.state,
-          repository: widget.repository,
-        ),
-      ),
-    );
+    Navigator.of(context).pushNamed<void>(ChartRoute(symbol).location);
   }
 
   @override
