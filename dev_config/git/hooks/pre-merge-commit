@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Git pre-merge-commit hook: merge commits (e.g. feature -> develop -> main) get the same check.
+exec bash "$(git rev-parse --show-toplevel)/dev_config/git/hooks/pre-commit"
