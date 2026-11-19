@@ -25,8 +25,32 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 所有測試與解析器輸出都會存到 `.dev/logs/`：
 `test-latest.log`、`analyze-latest.log`，以及對應的 `*-latest.status`（含 exit code）。
 
+## 設計先行（實作前必做）
+
+新功能、跨多個檔案的修改、改變資料流或類別結構時，**先設計、留下文件，再寫測試與程式**。
+只改單一函式內部邏輯、文字、樣式或單純修 bug 時可省略，但若改到下列圖中畫出的結構，仍要同步更新圖。
+
+1. **思考與推理**：在 `docs/design/<主題>.md`（從 `docs/design/_template.md` 複製）寫下
+   背景與目標、需求與限制、**至少兩個方案的比較與選擇理由**、對既有程式的影響、測試計畫、未決事項。
+   需求不明確時先向使用者確認，不要自行假設後直接實作。
+2. **畫 UML 圖**（Mermaid，寫在同一份 Markdown 的 ```` ```mermaid ```` 區塊）：
+   - **元件架構圖**：`flowchart`，以 `subgraph` 分層（screens／widgets／state／data／indicators／models），
+     箭頭表示「使用／呼叫」；新增或修改的元件以 `:::new`／`:::changed` 標示。
+   - **流程圖**：主要操作或資料流程，用 `flowchart TD`（含判斷分支）或 `sequenceDiagram`（跨元件的呼叫順序）。
+   - **類別圖**：`classDiagram`，同時表示繼承與相依：
+     `<|--` 繼承／實作、`*--` 組合（擁有）、`-->` 關聯（持有欄位）、`..>` 相依（參數、呼叫、建立）；
+     `sealed`、`abstract`、`enum` 用 `<<sealed>>`、`<<abstract>>`、`<<enumeration>>` 標示。只畫與本設計相關的類別與成員。
+3. **先向使用者摘要設計**（選擇的方案與理由、圖中的主要變化），再開始實作。
+4. **實作與設計不一致時，先更新設計文件**再改程式；文件最後的「決策紀錄」寫下改變的原因。
+5. **整體架構圖** `docs/design/architecture.md` 描述目前 `develop` 的全貌；功能改到其中的元件、流程或類別時，
+   在同一個分支一併更新。設計文件與程式一起 commit，並在 `docs/design/README.md` 的索引加一行。
+
+圖的語法要能被 Mermaid 解析：標籤含中文、括號或符號時用雙引號包住（例如 `A["ChartScreen（畫面）"]`），
+`classDiagram` 的泛型寫成 `List~double~`。VS Code 需安裝「Markdown Preview Mermaid Support」才能在預覽中看到圖。
+
 ## 開發流程（每次修改都要走完）
 
+0. **依「設計先行」完成設計文件**（適用時）。
 1. **先寫或更新測試**：新增邏輯（指標計算、資料解析、狀態變更）時，同時在 `test/` 補上單元測試。
 2. **執行 `scripts/check.sh`**，不要只憑閱讀判斷程式正確。
 3. **失敗時讀記錄檔**：讀 `.dev/logs/analyze-latest.log` 與 `.dev/logs/test-latest.log` 的完整內容，
