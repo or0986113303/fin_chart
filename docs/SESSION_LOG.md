@@ -168,3 +168,23 @@
 2. 在 VS Code 預覽 `docs/design/` 的 Mermaid 圖，修正無法解析的語法。
 3. 視需要將 `develop` 合併到 `main`，並刪除 `feature/cvd-delta`、`feature/design-docs-rule`。
 4. 下一個功能（依設計先行先寫設計）：WebSocket 即時更新，或逐價位 footprint（`aggTrades`）評估。
+
+## 2026-11-19　網頁重新整理後圖表消失（fix）
+
+**完成**
+- `fix/web-reload-blank-chart`（本分支，`cda9b00`）：
+  - 原因一（App）：圖表以匿名 `MaterialPageRoute` 開啟，網址始終為 `/`，重新整理只能重建首頁。新增 `lib/routing/app_routes.dart`（`AppRoute`：`HomeRoute` `/`、`ChartRoute` `/chart/<SYMBOL>?interval=<iv>`），`FinChartApp` 依網址建立頁面與初始堆疊（首頁 + 圖表），`WatchlistScreen` 改用 `pushNamed`，`ChartScreen` 新增 `initialInterval` 並在切換週期時以 `routeInformationUpdated(replace: true)` 更新網址。
+  - 原因二（開發工具）：VS Code 偵錯設定以 `flutter run --start-paused` 啟動，瀏覽器重新整理後新實例停在 `main()` 前，畫面全白。已用 VM Service 確認 isolate 為 `PauseStart`、送出 `resume` 後圖表正確還原。`dev_config/vscode/launch.json` 新增預設的「Web（不偵錯，可重新整理）」（`noDebug: true`），偵錯設定改名提醒改用 Ctrl+Shift+F5。
+  - 文件：`docs/design/web-route-restore.md`（含兩個原因的決策紀錄）、`architecture.md` 更新路由；`CLAUDE.md` 新增分支命名規則（`feature/xxx-yyy-zzz`、`fix/xxx-yyy-zzz`）、頁面導覽慣例、VS Code 網頁版執行說明。
+  - 測試：網址解析 9 個、Widget 流程 3 個（從圖表網址啟動、不合法網址、網址隨開圖表與切換週期更新）。
+
+**現況**
+- 本分支準備合併至 `develop`。
+- `scripts/check.sh` 通過：解析器零問題、117 個測試全數通過。
+- headless Chrome（不帶 `--start-paused`）驗證重新整理後還原圖表與週期；使用者尚需以新的「不偵錯」設定在 VS Code 實際確認。
+
+**下一步**
+1. 在 VS Code 選「fin_chart：Web（不偵錯，可重新整理）」，確認瀏覽器重新整理正常。
+2. 視需要將 `develop` 合併到 `main`，並刪除 `fix/web-reload-blank-chart`。
+3. 預覽 `docs/design/` 的 Mermaid 圖；考慮以 git hook 檢查分支命名。
+4. 下一個功能（依設計先行）：WebSocket 即時更新。
