@@ -57,7 +57,8 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
   筆記內容涵蓋這個分支的所有工作；「現況」寫合併前的檢查結果與分支狀態。
   由 `dev_config/git/hooks/check_session_log.sh` 強制：合併到 `develop` 時，若被合併的分支自分岔點以來
   沒有修改 `docs/SESSION_LOG.md`，合併會被取消（`pre-merge-commit`，以及解決衝突後的 `git commit`）。
-  快轉合併不會執行 hook，因此安裝腳本設定了 `branch.develop.mergeOptions=--no-ff`；不要用 `--ff-only` 繞過。
+  快轉合併不會執行 hook，因此安裝腳本對 `develop` 與 `main` 都設定了 `mergeOptions=--no-ff`
+  （`develop` → `main` 的合併也會先跑 `scripts/check.sh`）；不要用 `--ff-only` 繞過。
 - Commit 前需確認 `scripts/check.sh` 通過；commit 訊息使用英文（見 Response Language）。
 - **自動檢查**：`dev_config/git/hooks/pre-commit` 會在每次 `git commit` 前執行 `scripts/check.sh`
   （解析器 + 全部測試），未通過就取消提交；`pre-merge-commit` 對合併提交做同樣檢查。
