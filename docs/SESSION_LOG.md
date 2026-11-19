@@ -21,3 +21,50 @@
 1. 執行 `scripts/check.sh`，依 `.dev/logs/analyze-latest.log`、`.dev/logs/test-latest.log` 修正到全部通過。
 2. 以 Web（`flutter run -d web-server`）與 Android 實機各跑一次，確認圖表操作手感。
 3. 之後的功能候選見 `CLAUDE.md` 的「後續功能」。
+
+## 2026-11-19　MACD 副圖、commit 前自動檢查、合併至 develop
+
+**完成**
+- MACD 副圖指標（`e291c1d`）：`lib/indicators/macd.dart` 純函式、`MacdConfig` 設定與保存、圖表下方 30% 副圖（柱狀圖 + MACD／訊號線，共用捲動、縮放與十字線）、指標面板可開關與調整 12 / 26 / 9 參數；新增 13 個測試。
+- `CLAUDE.md`：架構補上 MACD、`util/format.dart`；新增「實作慣例與注意事項」（`material_ui` 匯入、狀態傳遞方式、圖表座標、測試寫法、`dev_config/` 與 `.claude/` 的關係等）。
+- Git hooks（`3f71fcd`）：`dev_config/git/hooks/pre-commit`、`pre-merge-commit` 在每次 commit／合併前執行 `scripts/check.sh`，未通過即取消；由 `scripts/install_dev_config.sh` 設定 `core.hooksPath` 啟用（本機已啟用）。安裝腳本註解改為英文。
+- 安全性檢查（branch 相對 `main`）：未發現需修正的問題。`/security-review` 因 repo 沒有 remote（缺 `origin/HEAD`）無法直接執行，改為手動檢查同範圍。
+- `feature/new-analyze-feature` 以 `--no-ff` 合併至 `develop`（`2fc57e1`），並從 `develop` 開出 `feature/dev-setup`。
+
+**現況**
+- 目前分支 `feature/dev-setup`；`develop` 在 `2fc57e1`，`main` 仍在 `1125c86`。
+- `scripts/check.sh` 通過：解析器零問題、37 個測試全數通過（合併時由 pre-merge-commit hook 執行）。
+- MACD 尚未在瀏覽器或 Android 實機上實際操作過。
+- 專案尚未設定 git remote。
+
+**下一步**
+1. `flutter run -d web-server --web-port 8080` 實際操作 MACD 副圖（拖曳、縮放、長按十字線、參數調整）。
+2. 確認無誤後將 `develop` 合併到 `main`。
+3. 視需要刪除已合併的 `feature/new-analyze-feature`；設定 remote 後推送 `main`、`develop`。
+4. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）或成交量／布林通道／RSI。
+
+## 2026-11-19　成交量／RSI 副圖、合併前交接筆記檢查
+
+**完成**
+- `feature/rsi-volume`（已合併至 `develop`，`f889718`；當時尚無本規則，補記於此）：
+  - `lib/indicators/rsi.dart`（Wilder 平滑）、`formatVolume()`（K/M/B）；`RsiConfig`、`VolumeConfig` 設定與保存。
+  - 圖表改為可堆疊多個副圖（sealed `SubPane`：`VolumePane`、`RsiPane`、`MacdPane`），由上而下為成交量 → RSI → MACD，共用捲動、縮放與十字線；副圖合計 1 個 30%、2 個以上 50%。
+  - 指標面板新增成交量（均線週期，預設 20）與 RSI（週期，預設 14）的開關與參數；新增 22 個測試（共 59 個）。
+  - `CLAUDE.md` 開發流程第 6 點：`.dart` 檔一律用 Edit / Write 修改。原因是以 Bash 寫入 `/mnt/e` 的檔案，VS Code 的 Dart 分析服務收不到變更，Problems 面板出現不存在的錯誤，按 F5 被誤判為建置錯誤（`Dart: Restart Analysis Server` 可恢復）。
+- `feature/session-log-rule`（本分支，`888cf78`）：
+  - 規則：分支合併回 `develop` 前，必須先在該分支寫好本檔的交接筆記並 commit。
+  - `dev_config/git/hooks/check_session_log.sh`：合併到 `develop` 時，被合併分支若未修改本檔即取消合併。`pre-merge-commit` 執行時尚無 `MERGE_HEAD`，改由 `GIT_REFLOG_ACTION` 取得分支；解決衝突後的 `git commit` 則用 `MERGE_HEAD`。已在暫存 clone 驗證 6 種情境。
+  - `install_dev_config.sh` 設定 `branch.develop.mergeOptions=--no-ff`（快轉合併不會執行 hook）。
+
+**現況**
+- 本分支 `feature/session-log-rule` 準備合併至 `develop`；`main` 仍在 `1125c86`。
+- `scripts/check.sh` 通過：解析器零問題、59 個測試全數通過。
+- 成交量、RSI、MACD 副圖都尚未在瀏覽器或 Android 實機上實際操作過。
+- 已合併但未刪除的分支：`feature/new-analyze-feature`、`feature/dev-setup`、`feature/rsi-volume`。
+
+**下一步**
+1. 按 F5（Web）實際操作三種副圖：拖曳、縮放、長按十字線、參數調整，以及三個副圖同時開啟時的版面。
+2. 確認無誤後將 `develop` 合併到 `main`。
+3. 刪除已合併的功能分支；設定 remote 後推送 `main`、`develop`。
+4. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）或布林通道。
+5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`），避免 `/mnt/e` 的檔案監看問題。

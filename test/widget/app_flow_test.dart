@@ -99,4 +99,134 @@ void main() {
 
     expect(state.indicators.map((i) => i.label), contains('MA50'));
   });
+
+  testWidgets('MACD sub-chart can be toggled and reconfigured', (tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+
+    // Hidden by default.
+    expect(find.byKey(const Key('macd-legend-histogram')), findsNothing);
+
+    await tester.tap(find.byKey(const Key('indicators-button')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('macd-switch')));
+    await tester.tap(find.byKey(const Key('macd-switch')));
+    await tester.pumpAndSettle();
+
+    expect(state.macd.enabled, isTrue);
+    expect(find.text('MACD(12, 26, 9)'), findsOneWidget);
+    expect(find.byKey(const Key('macd-legend-histogram')), findsOneWidget);
+
+    // Invalid: fast must be shorter than slow.
+    await tester.enterText(find.byKey(const Key('macd-fast')), '30');
+    await tester.ensureVisible(find.byKey(const Key('macd-apply')));
+    await tester.tap(find.byKey(const Key('macd-apply')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('快線小於慢線'), findsOneWidget);
+    expect(state.macd.fast, 12);
+
+    await tester.enterText(find.byKey(const Key('macd-fast')), '8');
+    await tester.tap(find.byKey(const Key('macd-apply')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('快線小於慢線'), findsNothing);
+    expect(find.text('MACD(8, 26, 9)'), findsOneWidget);
+
+    await tester.ensureVisible(find.byKey(const Key('macd-switch')));
+    await tester.tap(find.byKey(const Key('macd-switch')));
+    await tester.pumpAndSettle();
+    expect(state.macd.enabled, isFalse);
+    expect(find.byKey(const Key('macd-legend-histogram')), findsNothing);
+  });
+
+  Future<void> openChartAndSheet(WidgetTester tester) async {
+    await pumpApp(tester);
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('indicators-button')));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapVisible(WidgetTester tester, Key key) async {
+    await tester.ensureVisible(find.byKey(key));
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('Volume sub-chart can be toggled and its MA reconfigured',
+      (tester) async {
+    await openChartAndSheet(tester);
+    expect(find.byKey(const Key('volume-legend-value')), findsNothing);
+
+    await tapVisible(tester, const Key('volume-switch'));
+    expect(state.volume.enabled, isTrue);
+    expect(find.byKey(const Key('volume-legend-value')), findsOneWidget);
+    // FakeRepository candles all have volume 1.
+    expect(find.text('Vol 1'), findsOneWidget);
+    expect(find.textContaining('MA20 1'), findsOneWidget);
+
+    await tester.enterText(find.byKey(const Key('volume-ma-field')), '1');
+    await tapVisible(tester, const Key('volume-apply'));
+    expect(find.text('週期需為 2–999'), findsOneWidget);
+    expect(state.volume.maPeriod, 20);
+
+    await tester.enterText(find.byKey(const Key('volume-ma-field')), '50');
+    await tapVisible(tester, const Key('volume-apply'));
+    expect(find.text('週期需為 2–999'), findsNothing);
+    expect(state.volume.maPeriod, 50);
+    expect(find.textContaining('MA50'), findsOneWidget);
+
+    await tapVisible(tester, const Key('volume-switch'));
+    expect(state.volume.enabled, isFalse);
+    expect(find.byKey(const Key('volume-legend-value')), findsNothing);
+  });
+
+  testWidgets('RSI sub-chart can be toggled and its period reconfigured',
+      (tester) async {
+    await openChartAndSheet(tester);
+    expect(find.byKey(const Key('rsi-legend-value')), findsNothing);
+
+    await tapVisible(tester, const Key('rsi-switch'));
+    expect(state.rsi.enabled, isTrue);
+    expect(find.text('RSI(14)'), findsOneWidget);
+    final value = tester.widget<Text>(
+      find.byKey(const Key('rsi-legend-value')),
+    );
+    final rsiValue = double.parse(value.data!);
+    expect(rsiValue, inInclusiveRange(0, 100));
+
+    await tester.enterText(find.byKey(const Key('rsi-period-field')), '0');
+    await tapVisible(tester, const Key('rsi-apply'));
+    expect(find.text('週期需為 2–999'), findsOneWidget);
+    expect(state.rsi.period, 14);
+
+    await tester.enterText(find.byKey(const Key('rsi-period-field')), '7');
+    await tapVisible(tester, const Key('rsi-apply'));
+    expect(state.rsi.period, 7);
+    expect(find.text('RSI(7)'), findsOneWidget);
+
+    await tapVisible(tester, const Key('rsi-switch'));
+    expect(find.byKey(const Key('rsi-legend-value')), findsNothing);
+  });
+
+  testWidgets('Volume, RSI and MACD sub-charts can be shown together',
+      (tester) async {
+    await openChartAndSheet(tester);
+    await tapVisible(tester, const Key('volume-switch'));
+    await tapVisible(tester, const Key('rsi-switch'));
+    await tapVisible(tester, const Key('macd-switch'));
+
+    expect(find.byKey(const Key('volume-legend-value')), findsOneWidget);
+    expect(find.byKey(const Key('rsi-legend-value')), findsOneWidget);
+    expect(find.byKey(const Key('macd-legend-histogram')), findsOneWidget);
+
+    // Legends are stacked top to bottom: volume, RSI, MACD.
+    final volumeY =
+        tester.getTopLeft(find.byKey(const Key('volume-legend-value'))).dy;
+    final rsiY = tester.getTopLeft(find.byKey(const Key('rsi-legend-value'))).dy;
+    final macdY =
+        tester.getTopLeft(find.byKey(const Key('macd-legend-histogram'))).dy;
+    expect(volumeY, lessThan(rsiY));
+    expect(rsiY, lessThan(macdY));
+  });
 }

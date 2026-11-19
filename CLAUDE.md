@@ -35,11 +35,35 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
    同一個問題連續三輪仍未解決時，停下來向使用者說明嘗試過的做法與卡住的原因。
 5. **不可為了通過而削弱檢查**：不刪除或跳過失敗的測試、不放寬斷言、
    不加 `// ignore:`、不修改 `analysis_options.yaml` 來隱藏問題；確有必要時先徵得使用者同意。
+6. **`.dart` 檔一律用 Edit / Write 工具修改**，不用 Bash（`sed`、heredoc、Python 等腳本）改寫或產生。
+   原因：專案位於 `/mnt/e`（9p 掛載），VS Code 的 Dart 分析服務收不到 Bash 寫入造成的檔案變更，
+   會沿用舊內容並在 Problems 面板顯示不存在的錯誤，按 F5 時被誤判為建置錯誤；
+   而且下方的 PostToolUse hook 只在 Edit / Write 時觸發，Bash 修改的檔案會略過即時解析。
+   大範圍改動就分成多次 Edit，或用 Write 重寫整個檔案。
+   若 Problems 面板與 `scripts/analyze.sh` 結果不一致，請使用者執行「Dart: Restart Analysis Server」。
 
 （以下 hooks 需先執行過 `scripts/install_dev_config.sh` 才會啟用；未啟用時請自行在每次修改後執行 `scripts/check.sh`，並在開始時執行 `scripts/session_show.sh`。）
 
 每次用 Edit / Write 修改 `.dart` 檔後，hook 會自動排版並對該檔執行 `dart analyze`；
 有 error 或 warning 時會直接回報，請立即修正後再繼續。
+
+## Git 分支
+
+- `develop`：日常開發的預設分支，所有 commit 都先進這裡。
+- `main`：只放穩定版本；由 `develop` 在 `scripts/check.sh` 全數通過時合併過來，不直接在 `main` 上 commit。
+- 較大的功能可從 `develop` 開 `feature/<名稱>` 分支，完成並通過檢查後合併回 `develop`。
+- **合併回 `develop` 前必須先寫交接筆記**：在該分支上於 `docs/SESSION_LOG.md` 新增一段
+  （格式見「工作階段紀錄」），並 commit 到該分支，之後才執行合併。
+  筆記內容涵蓋這個分支的所有工作；「現況」寫合併前的檢查結果與分支狀態。
+  由 `dev_config/git/hooks/check_session_log.sh` 強制：合併到 `develop` 時，若被合併的分支自分岔點以來
+  沒有修改 `docs/SESSION_LOG.md`，合併會被取消（`pre-merge-commit`，以及解決衝突後的 `git commit`）。
+  快轉合併不會執行 hook，因此安裝腳本設定了 `branch.develop.mergeOptions=--no-ff`；不要用 `--ff-only` 繞過。
+- Commit 前需確認 `scripts/check.sh` 通過；commit 訊息使用英文（見 Response Language）。
+- **自動檢查**：`dev_config/git/hooks/pre-commit` 會在每次 `git commit` 前執行 `scripts/check.sh`
+  （解析器 + 全部測試），未通過就取消提交；`pre-merge-commit` 對合併提交做同樣檢查。
+  由 `scripts/install_dev_config.sh` 設定 `git config core.hooksPath dev_config/git/hooks` 啟用。
+  檢查的是工作目錄的內容，不只暫存區。
+- **不可用 `git commit --no-verify` 或 `-n` 略過檢查**（同開發流程第 5 點）；確有必要時先徵得使用者同意。
 
 ## 工作階段紀錄（每次開啟專案都要接續上次進度）
 
@@ -48,6 +72,8 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
   先向使用者摘要上次進度與未完成事項，再開始工作。
 - **結束前**（使用者表示要收工、或完成一個段落時）：在 `docs/SESSION_LOG.md` 最下方新增一段，
   標題為日期與主題，內容固定三項：**完成**、**現況**（含檢查是否通過）、**下一步**。
+- **分支合併回 `develop` 前**：同樣要先完成一段交接筆記並 commit 到該分支（見「Git 分支」）。
+  使用者要求合併時，若該分支還沒有這段筆記，先寫好、commit，再合併。
 - 互動摘錄由 SessionEnd hook 自動保存，不需手動處理。
   需要完整對話時，使用 `last_session.md` 中列出的 `claude --resume <id>`。
 
@@ -55,26 +81,70 @@ Flutter 金融看盤 App，功能方向參考 TradingView 行動版（自選清�
 
 ```
 lib/
-  main.dart                      進入點：載入設定後啟動 App
-  app.dart                       MaterialApp 與主題
-  models/candle.dart             K 線資料
-  models/indicator_config.dart   均線設定（類型、週期、顏色）
+  main.dart                      進入點：AppState.load() 後以 BinanceRepository 啟動 App
+  app.dart                       FinChartApp：MaterialApp、深色 M3 主題（seed 0xFF2962FF）
+  models/candle.dart             K 線（OHLCV）、Candle.fromBinance()
+  models/indicator_config.dart   均線設定（MaType sma/ema、週期 2–999、ARGB 顏色、palette）
+  models/macd_config.dart        MACD 設定（enabled、fast/slow/signal、isValid）
+  models/rsi_config.dart         RSI 設定（enabled、period 2–999，預設 14；超買 70／超賣 30）
+  models/volume_config.dart      成交量設定（enabled、均線週期 2–999，預設 20）
   indicators/moving_average.dart sma() / ema() / movingAverage()，純函式
-  data/market_repository.dart    行情來源介面
-  data/binance_repository.dart   Binance 公開行情實作
-  data/settings_store.dart       SharedPreferences 保存自選與指標
-  state/app_state.dart           ChangeNotifier：自選清單、指標清單
-  screens/                       watchlist / symbol_search / chart
-  widgets/candle_chart.dart      CustomPainter K 線圖與手勢
-  widgets/indicator_sheet.dart   指標管理面板
-test/                            與 lib/ 對應的單元測試與 Widget 測試
+  indicators/macd.dart           macd() → MacdResult（macd / signal / histogram），純函式
+  indicators/rsi.dart            rsi()：Wilder 平滑，第 period 根開始有值，無漲跌時為 50，純函式
+  data/market_repository.dart    行情來源介面 + MarketDataException
+  data/binance_repository.dart   Binance 實作；parseKlines() / parsePrices() 為可單測的頂層函式
+  data/settings_store.dart       SharedPreferences：watchlist / indicators / macd / rsi / volume（JSON）
+  state/app_state.dart           ChangeNotifier：自選清單、均線清單、成交量／RSI／MACD 設定，變更即保存
+  util/format.dart               formatPrice()（依價位決定小數位）、formatVolume()（K/M/B）、formatTime()
+  screens/watchlist_screen.dart  首頁：自選清單與報價（下拉重新整理）
+  screens/symbol_search_screen.dart  從 fetchPrices() 的商品代碼中搜尋（最多顯示 100 筆）
+  screens/chart_screen.dart      週期切換（15m/1h/4h/1d/1w）、載入 K 線、計算指標後交給 CandleChart
+  widgets/candle_chart.dart      CandleChart（手勢狀態）+ CandleChartPainter（主圖 + 多個副圖）
+  widgets/indicator_sheet.dart   指標管理底部面板（新增／刪除均線；成交量、RSI、MACD 開關與參數）
+test/
+  indicators/                    sma / ema / macd / rsi 數值測試
+  util/                          格式化函式
+  data/                          Binance 回應解析（用 http MockClient）
+  state/                         AppState 行為與持久化
+  widget/app_flow_test.dart      主要操作流程；內含 FakeRepository
 ```
 
 原則：
 - 指標計算保持為不依賴 Flutter 的純函式，放在 `lib/indicators/`，每個都要有單元測試。
+  輸出與輸入等長的 `List<double?>`，資料不足的位置為 `null`（圖表依此跳過不畫）。
 - 畫面不直接呼叫 HTTP；一律透過 `MarketRepository`，測試時以假實作替換。
 - 新增市場（台股、美股等）時新增一個 `MarketRepository` 實作，不改動畫面。
 - 相依套件維持精簡；新增套件前先說明理由。
+
+## 實作慣例與注意事項
+
+- **Material 匯入**：本專案使用 `package:material_ui/material_ui.dart`，
+  **不是** `package:flutter/material.dart`。新檔案請沿用相同匯入（`gestures`、`foundation` 仍從 `flutter/` 匯入）。
+- **狀態傳遞**：不使用 provider 等套件。`AppState` 與 `MarketRepository` 由建構子一路往下傳
+  （`FinChartApp` → `WatchlistScreen` → `ChartScreen` → `IndicatorSheet`），畫面以 `ListenableBuilder` 監聽。
+- **AppState 變更方法**：先驗證，不合法回傳 `false` 且不改狀態；合法時更新 → `notifyListeners()` → 寫入 `SettingsStore`。
+  均線以 `id`（`'<type>-<period>'`）去重複並依週期排序。新增設定類型時照同樣模式，並在 `SettingsStore` 加 key；
+  讀取失敗或資料損毀一律回傳 `null`，由 `AppState` 退回預設值。
+- **指標接到圖表的流程**：`ChartScreen._buildChart()` 用收盤價算出指標，
+  主圖疊加線包成 `ChartOverlay`，副圖包成 `SubPane`（sealed：`VolumePane`、`RsiPane`、`MacdPane`），
+  由上到下依序為成交量 → RSI → MACD；`CandleChart` 本身不做指標計算。
+  新增副圖指標時：新增一個 `SubPane` 子類別，並在 `CandleChartPainter` 的 `_range()`、`_drawAxisLabels()`、
+  繪製用的 `switch` 與 `_SubPaneLegend` 補上對應分支（sealed class 會讓解析器提醒漏掉的地方）。
+- **圖表座標**：`visible` = 畫面可見根數（最少 10），`offset` = 最新一根右側被捲出畫面的根數（0 表示貼齊最新）。
+  副圖合計高度依數量：1 個 30%、2 個以上 50%（`subPaneShare()`），各副圖等高；右側價格軸寬 64、底部時間軸高 22。
+  拖曳、縮放、長按十字線的狀態都在 `_CandleChartState`，主圖與副圖共用。
+- **非同步載入**：`ChartScreen` 以 `_requestId` 丟棄過期的回應；`await` 之後一律先檢查 `mounted`。
+- **解析器**：開啟 `strict-casts`，JSON 取值要明確轉型（`as int`、`as String`）；字串用單引號；函式要宣告回傳型別。
+- **測試**：用到設定保存的測試先呼叫 `SharedPreferences.setMockInitialValues({})`；
+  Widget 測試用 `FakeRepository`（正弦波假資料）並以 `Key(...)` 找元件（例如 `Key('indicators-button')`）。
+  測試名稱與 UI 文字使用中文。
+- **註解語言**：早期檔案的註解是中文，新寫或改寫的註解用英文（見 Response Language）。
+- **開發設定檔**：`.claude/` 與 `.vscode/` 是由 `dev_config/` 複製過去的副本（內容相同）；
+  git hooks 則直接使用 `dev_config/git/hooks/`（不複製，修改後立即生效）。
+  要修改 hooks 或 VS Code 設定時，改 `dev_config/` 下的檔案，再執行 `scripts/install_dev_config.sh` 同步。
+- **環境**：`scripts/_env.sh` 會把 `~/development/flutter/bin` 與 `~/Android/Sdk` 加進 PATH，
+  所以腳本在未載入 `~/.bashrc` 的情況下也能跑；直接呼叫 `flutter` 時若找不到指令，改用 `scripts/` 下的腳本。
+  `bootstrap.sh` 是 WSL 一次性安裝腳本（Flutter SDK、Android SDK、產生平台檔），日常開發不需要動它。
 
 ## 行情資料
 
@@ -86,7 +156,7 @@ test/                            與 lib/ 對應的單元測試與 Widget 測試
 ## 後續功能（參考 TradingView，依優先順序）
 
 1. 即時更新：以 WebSocket 更新最後一根 K 線與自選報價。
-2. 更多指標：成交量、布林通道、RSI、MACD（副圖）。
+2. 更多指標：布林通道（成交量、RSI、MACD 副圖已完成）。
 3. 每個商品／週期各自記住指標設定與顯示範圍。
 4. 自選清單排序、分組、漲跌幅顯示。
 5. 畫線工具（趨勢線、水平線）、價格提醒。

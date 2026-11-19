@@ -2,8 +2,13 @@ import 'package:flutter/foundation.dart';
 
 import '../data/settings_store.dart';
 import '../models/indicator_config.dart';
+import '../models/macd_config.dart';
+import '../models/rsi_config.dart';
+import '../models/volume_config.dart';
 
-/// App 狀態：自選商品清單與均線指標設定，變更後自動保存。
+/// App state: watchlist, moving-average indicators and sub-chart settings
+/// (volume, RSI, MACD).
+/// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
 
@@ -17,14 +22,27 @@ class AppState extends ChangeNotifier {
   List<String> get watchlist => List.unmodifiable(_watchlist);
   List<IndicatorConfig> get indicators => List.unmodifiable(_indicators);
 
+  MacdConfig _macd = MacdConfig.defaults;
+  MacdConfig get macd => _macd;
+
+  RsiConfig _rsi = RsiConfig.defaults;
+  RsiConfig get rsi => _rsi;
+
+  VolumeConfig _volume = VolumeConfig.defaults;
+  VolumeConfig get volume => _volume;
+
   Future<void> load() async {
     _watchlist = await _store.loadWatchlist() ?? List.of(defaultWatchlist);
     _indicators =
         await _store.loadIndicators() ?? List.of(IndicatorConfig.defaults);
+    _macd = await _store.loadMacd() ?? MacdConfig.defaults;
+    _rsi = await _store.loadRsi() ?? RsiConfig.defaults;
+    _volume = await _store.loadVolume() ?? VolumeConfig.defaults;
     notifyListeners();
   }
 
-  /// 加入自選商品。代碼會轉成大寫；空白或重複時回傳 false。
+  /// Adds a symbol to the watchlist, upper-cased. Returns false when the
+  /// symbol is blank or already present.
   Future<bool> addSymbol(String symbol) async {
     final s = symbol.trim().toUpperCase();
     if (s.isEmpty || _watchlist.contains(s)) {
@@ -45,7 +63,9 @@ class AppState extends ChangeNotifier {
     await _store.saveWatchlist(_watchlist);
   }
 
-  /// 新增均線。週期超出範圍或同類型同週期已存在時回傳 false。
+  /// Adds a moving average, keeping the list sorted by period. Returns false
+  /// when the period is out of range or the same type and period already
+  /// exists.
   Future<bool> addIndicator(IndicatorConfig config) async {
     if (config.period < IndicatorConfig.minPeriod ||
         config.period > IndicatorConfig.maxPeriod ||
@@ -56,6 +76,51 @@ class AppState extends ChangeNotifier {
       ..sort((a, b) => a.period.compareTo(b.period));
     notifyListeners();
     await _store.saveIndicators(_indicators);
+    return true;
+  }
+
+  /// Replaces the MACD settings. Returns false (and keeps the old settings)
+  /// when [config] is invalid.
+  Future<bool> setMacd(MacdConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _macd) {
+      return true;
+    }
+    _macd = config;
+    notifyListeners();
+    await _store.saveMacd(_macd);
+    return true;
+  }
+
+  /// Replaces the RSI settings. Returns false (and keeps the old settings)
+  /// when [config] is invalid.
+  Future<bool> setRsi(RsiConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _rsi) {
+      return true;
+    }
+    _rsi = config;
+    notifyListeners();
+    await _store.saveRsi(_rsi);
+    return true;
+  }
+
+  /// Replaces the volume settings. Returns false (and keeps the old settings)
+  /// when [config] is invalid.
+  Future<bool> setVolume(VolumeConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    if (config == _volume) {
+      return true;
+    }
+    _volume = config;
+    notifyListeners();
+    await _store.saveVolume(_volume);
     return true;
   }
 
