@@ -223,10 +223,59 @@ void main() {
     // Legends are stacked top to bottom: volume, RSI, MACD.
     final volumeY =
         tester.getTopLeft(find.byKey(const Key('volume-legend-value'))).dy;
-    final rsiY = tester.getTopLeft(find.byKey(const Key('rsi-legend-value'))).dy;
+    final rsiY =
+        tester.getTopLeft(find.byKey(const Key('rsi-legend-value'))).dy;
     final macdY =
         tester.getTopLeft(find.byKey(const Key('macd-legend-histogram'))).dy;
     expect(volumeY, lessThan(rsiY));
     expect(rsiY, lessThan(macdY));
+  });
+
+  testWidgets('Bollinger Bands can be toggled and reconfigured',
+      (tester) async {
+    await openChartAndSheet(tester);
+    const legend = ValueKey('band-legend-BB(20, 2)');
+    expect(find.byKey(legend), findsNothing);
+
+    await tapVisible(tester, const Key('bollinger-switch'));
+    expect(state.bollinger.enabled, isTrue);
+    expect(find.byKey(legend), findsOneWidget);
+    final text = tester.widget<Text>(find.byKey(legend)).data!;
+    expect(text, startsWith('BB(20, 2) 上 '));
+    expect(text, contains('中 '));
+    expect(text, contains('下 '));
+
+    // Out of range multiplier is rejected and the settings stay unchanged.
+    await tester.enterText(
+      find.byKey(const Key('bollinger-multiplier-field')),
+      '11',
+    );
+    await tapVisible(tester, const Key('bollinger-apply'));
+    expect(find.textContaining('倍數需為 0.1–10'), findsOneWidget);
+    expect(state.bollinger.multiplier, 2);
+
+    await tester.enterText(
+      find.byKey(const Key('bollinger-period-field')),
+      '10',
+    );
+    await tester.enterText(
+      find.byKey(const Key('bollinger-multiplier-field')),
+      '2.5',
+    );
+    await tapVisible(tester, const Key('bollinger-apply'));
+    expect(find.textContaining('倍數需為'), findsNothing);
+    expect(state.bollinger.period, 10);
+    expect(state.bollinger.multiplier, 2.5);
+    expect(
+      find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
+      findsOneWidget,
+    );
+
+    await tapVisible(tester, const Key('bollinger-switch'));
+    expect(state.bollinger.enabled, isFalse);
+    expect(
+      find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
+      findsNothing,
+    );
   });
 }

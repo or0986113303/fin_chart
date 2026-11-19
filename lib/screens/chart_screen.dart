@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
+import '../indicators/bollinger.dart';
 import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
 import '../indicators/rsi.dart';
+import '../models/bollinger_config.dart';
 import '../models/candle.dart';
 import '../models/macd_config.dart';
 import '../models/rsi_config.dart';
@@ -162,9 +164,27 @@ class _ChartScreenState extends State<ChartScreen> {
         final volumeConfig = widget.state.volume;
         final rsiConfig = widget.state.rsi;
         final macdConfig = widget.state.macd;
+        final bbConfig = widget.state.bollinger;
+        final bb = bbConfig.enabled
+            ? bollinger(
+                closes,
+                period: bbConfig.period,
+                multiplier: bbConfig.multiplier,
+              )
+            : null;
         return CandleChart(
           candles: candles,
           showTime: withTime,
+          bands: [
+            if (bb != null)
+              ChartBand(
+                label: bbConfig.label,
+                color: const Color(BollingerConfig.color),
+                upper: bb.upper,
+                middle: bb.middle,
+                lower: bb.lower,
+              ),
+          ],
           subPanes: [
             if (volumeConfig.enabled)
               VolumePane(
