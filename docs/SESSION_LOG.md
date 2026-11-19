@@ -130,3 +130,21 @@
 2. 視需要將 `develop` 合併到 `main`，並刪除 `feature/bollinger-bands`。
 3. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）。
 4. 設定 remote 後推送 `main`、`develop`；考慮把開發目錄移到 `~/projects/fin_chart`。
+
+## 2026-11-19　設計先行規則與 UML 設計文件
+
+**完成**
+- `feature/design-docs-rule`（本分支，`e119d09`）：
+  - `CLAUDE.md` 新增「設計先行」：新功能或結構性修改先在 `docs/design/<主題>.md` 寫背景、需求、至少兩個方案的比較與選擇理由、影響、測試計畫，並用 Mermaid 畫元件架構圖、流程圖、類別圖（繼承與相依）；先向使用者摘要設計再實作，不一致時先改文件。開發流程新增第 0 步。
+  - `docs/design/_template.md`（範本）、`docs/design/README.md`（索引）、`docs/design/architecture.md`（目前 `develop` 的整體架構：元件圖、4 張流程圖、3 張類別圖、保存資料）。
+- 另一個分支 `feature/cvd-delta` 已補寫 Delta／CVD 與圖表順序的設計文件，待本分支合併後再更新整體架構。
+
+**現況**
+- 本分支準備合併至 `develop`；只改文件。
+- `scripts/check.sh` 通過：解析器零問題、測試全數通過（`develop` 的 72 個）。
+- Mermaid 圖尚未實際渲染驗證，需在 VS Code 安裝「Markdown Preview Mermaid Support」後預覽確認。
+
+**下一步**
+1. 將 `develop` 合併進 `feature/cvd-delta`，在該分支更新 `architecture.md` 與設計文件索引，寫交接筆記後合併回 `develop`。
+2. 預覽所有 Mermaid 圖，修正無法解析的語法。
+3. 按 F5（Web）實際操作布林通道、Delta／CVD、圖表排序。
