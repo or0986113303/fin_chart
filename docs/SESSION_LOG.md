@@ -87,3 +87,25 @@
 3. 設定 remote 後推送 `main`、`develop`。
 4. 下一個功能候選：WebSocket 即時更新（`CLAUDE.md`「後續功能」第 1 項）或布林通道。
 5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`）。
+
+## 2026-11-19　develop 合併到 main 後自動對齊
+
+**完成**
+- 刪除已合併的 `feature/main-no-ff`；`develop` 合併至 `main`（`3615957`），未加 `--no-ff` 仍產生合併提交，確認 `branch.main.mergeOptions` 生效。
+- `feature/sync-develop-after-main`（本分支，`c68afd5`）：
+  - 問題：合併到 `main` 一律 `--no-ff`，`main` 多一個合併提交，`develop` 落後，graph 上出現兩條分岔的線。
+  - `dev_config/git/hooks/sync_develop.sh`（由新增的 `post-merge`、`post-commit` 呼叫）：在 `main` 完成合併提交後，若 `develop` 是 `main` 的祖先，就把 `develop` 快轉到 `main`（`git update-ref` 並比對舊值），不產生新提交、不刪除分支；`develop` 有尚未發布的提交時不動。
+  - 已在暫存 clone 驗證 4 種情境：一般發布、下一輪功能 → 發布、發布時有衝突（`post-commit`）、hotfix 合併到 `main`（`develop` 不動）。
+  - `CLAUDE.md`、`install_dev_config.sh` 同步說明。
+
+**現況**
+- 本分支準備合併至 `develop`；`develop` 目前落後 `main` 兩個合併提交（先前兩次發布）。
+- `scripts/check.sh` 通過：解析器零問題、59 個測試全數通過。
+- 三種副圖仍未在瀏覽器或 Android 實機上實際操作過。
+
+**下一步**
+1. 將 `develop` 合併到 `main`，確認 hook 會讓 `develop` 與 `main` 指向同一個提交；之後刪除 `feature/sync-develop-after-main`。
+2. 按 F5（Web）實際操作三種副圖。
+3. 設定 remote 後推送 `main`、`develop`。
+4. 下一個功能候選：WebSocket 即時更新或布林通道。
+5. 考慮把開發目錄移到 WSL 檔案系統（`~/projects/fin_chart`）。
