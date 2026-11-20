@@ -4,39 +4,39 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('sma', () {
-    test('資料不足的位置為 null，其餘為視窗平均', () {
+    test('is null where data is insufficient, otherwise the window mean', () {
       expect(sma([1, 2, 3, 4, 5], 3), [null, null, 2.0, 3.0, 4.0]);
     });
 
-    test('週期為 1 時等於原始資料', () {
+    test('equals the input when the period is 1', () {
       expect(sma([3, 5, 7], 1), [3.0, 5.0, 7.0]);
     });
 
-    test('資料筆數少於週期時全部為 null', () {
+    test('is all null when there are fewer values than the period', () {
       expect(sma([1, 2], 200), [null, null]);
     });
 
-    test('空資料回傳空串列', () {
+    test('returns an empty list for empty input', () {
       expect(sma([], 100), isEmpty);
     });
 
-    test('週期不合法時拋出 ArgumentError', () {
+    test('throws ArgumentError for an invalid period', () {
       expect(() => sma([1, 2, 3], 0), throwsArgumentError);
     });
 
-    test('MA200 在第 200 筆開始有值', () {
+    test('MA200 has values from the 200th value on', () {
       final values = [for (var i = 1; i <= 250; i++) i.toDouble()];
       final result = sma(values, 200);
       expect(result[198], isNull);
-      // 1..200 的平均
+      // Mean of 1..200.
       expect(result[199], closeTo(100.5, 1e-9));
-      // 51..250 的平均
+      // Mean of 51..250.
       expect(result[249], closeTo(150.5, 1e-9));
     });
   });
 
   group('ema', () {
-    test('以 SMA 作為起始值並套用平滑係數', () {
+    test('is seeded with the SMA and applies the smoothing factor', () {
       final result = ema([10, 11, 12, 13, 20], 3);
       expect(result[0], isNull);
       expect(result[1], isNull);
@@ -45,16 +45,16 @@ void main() {
       expect(result[4], closeTo(16, 1e-9));
     });
 
-    test('資料筆數少於週期時全部為 null', () {
+    test('is all null when there are fewer values than the period', () {
       expect(ema([1, 2], 5), [null, null]);
     });
 
-    test('週期不合法時拋出 ArgumentError', () {
+    test('throws ArgumentError for an invalid period', () {
       expect(() => ema([1, 2, 3], -1), throwsArgumentError);
     });
   });
 
-  test('movingAverage 依設定選擇演算法', () {
+  test('movingAverage selects the algorithm from the config', () {
     const values = <double>[10, 11, 12, 13, 20];
     const smaConfig =
         IndicatorConfig(type: MaType.sma, period: 3, colorValue: 0xFFFFFFFF);

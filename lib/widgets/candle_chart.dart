@@ -7,7 +7,7 @@ import '../indicators/macd.dart';
 import '../models/candle.dart';
 import '../util/format.dart';
 
-/// 疊加在 K 線圖上的一條線（例如均線）。
+/// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
   const ChartOverlay({
     required this.label,
@@ -18,7 +18,7 @@ class ChartOverlay {
   final String label;
   final Color color;
 
-  /// 與 K 線等長；無值的位置為 null。
+  /// As long as the candles; null where there is no value.
   final List<double?> values;
 }
 
@@ -124,11 +124,11 @@ class MacdPane extends SubPane {
   final Color signalColor;
 }
 
-/// 可拖曳、縮放的 K 線圖。
+/// Candlestick chart that can be dragged and zoomed.
 ///
-/// - 單指拖曳：左右捲動
-/// - 雙指縮放／滑鼠滾輪：調整顯示根數
-/// - 長按：顯示十字線與該根 K 線數值
+/// - One-finger drag: scroll left and right
+/// - Pinch or mouse wheel: change the number of visible candles
+/// - Long press: show the crosshair and the values of that candle
 class CandleChart extends StatefulWidget {
   const CandleChart({
     super.key,
@@ -152,7 +152,8 @@ class CandleChart extends StatefulWidget {
   /// How many of [subPanes] sit above the price chart (0 = price on top).
   final int pricePaneIndex;
 
-  /// 時間軸是否顯示時分（日線以上只顯示日期）。
+  /// Whether the time axis shows hours and minutes (daily and longer intervals
+  /// show only the date).
   final bool showTime;
 
   @override
@@ -522,10 +523,10 @@ class CandleChartPainter extends CustomPainter {
   /// How many of [subPanes] sit above the price pane.
   final int pricePaneIndex;
 
-  /// 畫面上顯示的 K 線根數。
+  /// Number of candles visible on screen.
   final double visible;
 
-  /// 最新一根 K 線右側被捲出畫面的根數。
+  /// Number of candles scrolled out of view to the right of the newest one.
   final double offset;
   final int? selected;
   final bool showTime;
@@ -589,7 +590,7 @@ class CandleChartPainter extends CustomPainter {
       ..color = gridColor
       ..strokeWidth = 0.5;
 
-    // 水平格線與價格刻度。
+    // Horizontal grid lines and price axis labels.
     const gridLines = 5;
     for (var g = 0; g < gridLines; g++) {
       final price = lo + (hi - lo) * g / (gridLines - 1);
@@ -620,7 +621,7 @@ class CandleChartPainter extends CustomPainter {
       _paintBand(canvas, band, bandFrom, bandTo, xOf, yOf);
     }
 
-    // K 線。
+    // Candles.
     final bodyW = math.max(1.0, candleW * 0.7);
     final bullPaint = Paint()
       ..color = bull
@@ -646,7 +647,7 @@ class CandleChartPainter extends CustomPainter {
       );
     }
 
-    // 均線。
+    // Moving averages.
     final from = math.max(0, first - 1);
     final to = math.min(count - 1, last + 1);
     for (final overlay in overlays) {
@@ -674,7 +675,7 @@ class CandleChartPainter extends CustomPainter {
       );
     }
 
-    // 十字線。
+    // Crosshair.
     final sel = selected;
     if (sel != null && sel >= first && sel <= last) {
       final crossPaint = Paint()
@@ -729,7 +730,7 @@ class CandleChartPainter extends CustomPainter {
       canvas.restore();
     }
 
-    // 最新價標籤。
+    // Last price label.
     final lastCandle = candles[count - 1];
     final lastY = yOf(lastCandle.close);
     if (lastY >= mainTop && lastY <= mainBottom) {
@@ -746,7 +747,7 @@ class CandleChartPainter extends CustomPainter {
       );
     }
 
-    // 時間刻度。
+    // Time axis labels.
     final step = math.max(1, (visible / 4).round());
     for (var i = first; i <= last; i++) {
       if (i % step != 0) {

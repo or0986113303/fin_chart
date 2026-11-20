@@ -1,10 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
-/// 搜尋並選擇要加入自選的商品。選定後以商品代碼作為回傳值返回。
+/// Searches for and picks a symbol to add to the watchlist. Pops with the
+/// selected symbol as the result.
 class SymbolSearchScreen extends StatefulWidget {
   const SymbolSearchScreen({super.key, required this.symbols});
 
-  /// 可選的商品代碼（已排序）。為空時仍可手動輸入代碼。
+  /// Selectable symbols (sorted). When empty, a symbol can still be typed in.
   final List<String> symbols;
 
   @override

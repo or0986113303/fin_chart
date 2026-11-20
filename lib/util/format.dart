@@ -1,4 +1,4 @@
-/// 依價格大小決定小數位數。
+/// Formats a price with the number of decimals chosen by its magnitude.
 String formatPrice(double value) {
   final abs = value.abs();
   if (abs >= 100) {
@@ -32,7 +32,7 @@ String formatSignedVolume(double value) =>
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
-/// 時間軸標籤。[withTime] 為 false 時只顯示日期。
+/// Time axis label. Shows only the date when [withTime] is false.
 String formatTime(DateTime time, {required bool withTime}) {
   final t = time.toLocal();
   if (withTime) {

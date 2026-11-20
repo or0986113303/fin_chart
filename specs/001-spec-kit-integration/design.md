@@ -360,7 +360,7 @@ Scope by feature:
 | Feature | Scanned | Excluded |
 | --- | --- | --- |
 | 001 (this) | all tracked files | `lib/`, `test/` |
-| 002 | adds `lib/`, `test/` | UI strings: files listed in an allow list until 003 |
+| 002 | adds `lib/`, `test/` | `scripts/language_allowlist.txt` (the allow list file itself); user-visible lines tolerated line by line through it until 003 (changed from "files listed", see Decision Log) |
 | 003 | everything | `lib/l10n/*.arb` (localized UI text) |
 
 Files generated and upgraded by the `specify` CLI stay excluded in every feature:
@@ -391,3 +391,7 @@ None.
 - 2026-11-20: Spec Kit generated files are excluded from the language check permanently, because
   the upstream `create-new-feature.sh` contains CJK punctuation and those files must not be edited
   (upgrades regenerate them).
+- 2026-11-20 (feature 002): the planned file-level allow list for UI strings became a line-level allow
+  list, `scripts/language_allowlist.txt` (path + trimmed line, stale / malformed / duplicate entries fail),
+  because a file-level one would let a new CJK comment pass in any file that contains UI text. See
+  `specs/002-english-source-text/research.md` Decision 1.

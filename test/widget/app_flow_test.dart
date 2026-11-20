@@ -63,14 +63,14 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('首頁顯示預設自選商品與報價', (tester) async {
+  testWidgets('home shows the default watchlist and prices', (tester) async {
     await pumpApp(tester);
     expect(find.text('BTCUSDT'), findsOneWidget);
     expect(find.text('ETHUSDT'), findsOneWidget);
     expect(find.text('50000.00'), findsOneWidget);
   });
 
-  testWidgets('可搜尋並加入商品，也可移除', (tester) async {
+  testWidgets('symbols can be searched, added and removed', (tester) async {
     await pumpApp(tester);
 
     await tester.tap(find.byKey(const Key('add-symbol')));
@@ -89,7 +89,9 @@ void main() {
     expect(find.text('SOLUSDT'), findsNothing);
   });
 
-  testWidgets('圖表顯示 MA100、MA200，並可新增自訂均線', (tester) async {
+  testWidgets(
+      'chart shows MA100 and MA200, and a custom moving average can be added',
+      (tester) async {
     await pumpApp(tester);
 
     await tester.tap(find.text('BTCUSDT'));
@@ -327,7 +329,9 @@ void main() {
     );
   });
 
-  testWidgets('啟動網址為圖表時直接開啟該商品與週期，返回回到自選清單', (tester) async {
+  testWidgets(
+      'a chart start URL opens that symbol and interval; back returns to the '
+      'watchlist', (tester) async {
     // A browser reload restarts the app with the URL as the initial route.
     tester.binding.platformDispatcher.defaultRouteNameTestValue =
         '/chart/ETHUSDT?interval=4h';
@@ -348,7 +352,7 @@ void main() {
     expect(find.text('自選商品'), findsOneWidget);
   });
 
-  testWidgets('不合法的啟動網址顯示自選清單', (tester) async {
+  testWidgets('an invalid start URL shows the watchlist', (tester) async {
     tester.binding.platformDispatcher.defaultRouteNameTestValue =
         '/chart/BTC-USDT';
     addTearDown(
@@ -359,7 +363,8 @@ void main() {
     expect(find.text('自選商品'), findsOneWidget);
   });
 
-  testWidgets('開啟圖表與切換週期會更新網址', (tester) async {
+  testWidgets('opening a chart and switching the interval update the URL',
+      (tester) async {
     final updates = <Map<Object?, Object?>>[];
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
       SystemChannels.navigation,

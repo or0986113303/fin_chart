@@ -11,7 +11,7 @@ import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
-/// 以 SharedPreferences 保存自選商品與指標設定。
+/// Saves the watchlist and indicator settings with SharedPreferences.
 class SettingsStore {
   static const String _watchlistKey = 'watchlist';
   static const String _indicatorsKey = 'indicators';
@@ -63,7 +63,7 @@ class SettingsStore {
           IndicatorConfig.fromJson(e as Map<String, dynamic>),
       ];
     } catch (_) {
-      // 資料損毀時退回預設值。
+      // Corrupt data falls back to the defaults.
       return null;
     }
   }
