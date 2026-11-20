@@ -1,5 +1,5 @@
 name: fin_chart
-description: "金融看盤 App：自選商品、K 線圖與可自訂均線指標。"
+description: "Market chart app: watchlist, candlestick charts and configurable indicators."
 publish_to: "none"
 version: 0.1.0+1
 

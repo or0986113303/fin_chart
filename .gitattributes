@@ -1,4 +1,5 @@
-# 文字檔一律以 LF 存入與取出，避免 Windows 端 checkout 成 CRLF（bash 腳本會出現 $'\r' 錯誤）
+# Store and check out text files with LF so a Windows checkout does not turn
+# them into CRLF (bash scripts would fail with $'\r' errors).
 * text=auto eol=lf
 
 *.sh   text eol=lf

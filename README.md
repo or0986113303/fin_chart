@@ -1,97 +1,116 @@
 # fin_chart
 
-以 Flutter 開發的金融看盤 App（Android + Web），功能方向參考 TradingView 行動版。
+A Flutter market chart app (Android + Web) whose feature set follows the TradingView mobile app.
 
-- 自選商品：搜尋並加入／移除商品（目前為 Binance 現貨，例如 BTCUSDT）
-- K 線圖：15m / 1h / 4h / 1d / 1w，拖曳捲動、雙指或滾輪縮放、長按顯示十字線
-- 均線指標：預設 MA100、MA200，可自行新增任意週期的 MA / EMA 並選擇顏色
-- 自選與指標設定會保存在裝置上
+- Watchlist: search, add and remove symbols (currently Binance spot, e.g. BTCUSDT)
+- Candlestick chart: 15m / 1h / 4h / 1d / 1w, drag to scroll, pinch or mouse wheel to zoom, long press for the crosshair
+- Indicators: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI, MACD; the pane order can be changed
+- The watchlist and indicator settings are saved on the device
 
-## 一、第一次安裝（在 WSL 內執行一次）
+## 1. First-time setup (run once inside WSL)
 
-開啟 WSL 終端機（Ubuntu），執行：
+Open a WSL terminal (Ubuntu) and run:
 
 ```bash
 bash /mnt/e/SW/Code/flutter/fin_chart/bootstrap.sh
 ```
 
-腳本會安裝 Flutter SDK、Android 指令列工具，把專案複製到 `~/projects/fin_chart`
-（放在 WSL 檔案系統內，建置與測試速度比放在 `E:\` 快很多），執行第一次檢查，
-最後用 VS Code 以 WSL 模式開啟專案。過程中會要求輸入 sudo 密碼。
+The script installs the Flutter SDK, the Android command-line tools, uv and the Spec Kit CLI
+(`specify`), copies the project to `~/projects/fin_chart` (inside the WSL file system, where builds
+and tests are much faster than on `E:\`), runs the first check, and finally opens the project in
+VS Code in WSL mode. It asks for the sudo password.
 
-安裝完成後，再執行一次設定安裝（把 `dev_config/` 內的 VS Code 工作與
-Claude Code hooks 複製到 `.vscode/`、`.claude/`）：
+After that, install the development settings (mirrors the VS Code tasks and the Claude Code hooks
+and skills from `dev_config/` into `.vscode/` and `.claude/`):
 
 ```bash
 cd ~/projects/fin_chart && bash scripts/install_dev_config.sh
 ```
 
-這一步獨立出來，是因為這些設定含有會自動執行的項目（開啟資料夾時執行的工作、
-Claude Code 的 hooks 與指令許可清單），請先看過 `dev_config/` 的內容再安裝。
-沒有執行這一步時，「修改後自動分析」與「自動保存／顯示上次紀錄」不會啟用，
-其餘腳本（`scripts/check.sh` 等）仍可手動使用。
+This step is separate because the settings include items that run automatically (a task run when
+the folder opens, Claude Code hooks and the command allow list); review `dev_config/` before
+installing. The script shows the planned changes first: `.claude/` and `.vscode/` become identical to
+`dev_config/`, so files that exist only in the installed copies are deleted
+(`.claude/settings.local.json` and `.claude/worktrees/` are kept). Without this step, "analyze after
+each edit" and "save / show the previous session" are not active; the other scripts
+(`scripts/check.sh` and so on) still work manually.
 
-> 之後的開發都在 WSL 的 `~/projects/fin_chart` 進行。
-> `E:\SW\Code\flutter\fin_chart` 只是安裝來源，安裝後不會再同步。
+> From then on, develop in `~/projects/fin_chart` inside WSL.
+> `E:\SW\Code\flutter\fin_chart` is only the installation source and is not synced afterwards.
 
-## 二、日常開發
+## 2. Daily development
 
-在 VS Code（左下角顯示「WSL: Ubuntu」）中：
+In VS Code (the lower left corner shows "WSL: Ubuntu"):
 
-| 動作 | 方式 |
+| Action | How |
 | --- | --- |
-| 解析器 + 測試 | `Ctrl+Shift+P` →「Tasks: Run Test Task」，或終端機 `scripts/check.sh` |
-| 只跑測試 | 工作「Test：單元測試」，或 `scripts/test.sh` |
-| 只跑解析器 | 工作「Analyze：程式碼解析器」，或 `scripts/analyze.sh` |
-| 自動修正 lint | 工作「Analyze：自動修正後再分析」，或 `scripts/analyze.sh --fix` |
-| Web 執行 | F5 選「fin_chart：Web」，再用 Windows 瀏覽器開 http://localhost:8080 |
-| Android 執行 | 連上裝置後 F5 選「fin_chart：Android」 |
+| Analyzer + tests + language check | `Ctrl+Shift+P` → "Tasks: Run Test Task", or `scripts/check.sh` in a terminal |
+| Tests only | Task "Test: unit and widget tests", or `scripts/test.sh` |
+| Analyzer only | Task "Analyze: analyzer", or `scripts/analyze.sh` |
+| Auto-fix lints | Task "Analyze: auto-fix, then analyze", or `scripts/analyze.sh --fix` |
+| Run on Web | F5 with "fin_chart: Web (no debugging, reload-safe)", then open http://localhost:8080 in a Windows browser |
+| Run on Android | Connect a device, then F5 with "fin_chart: Android" |
 
-### 自動測試、分析與修正的運作方式
+### Spec-driven workflow
 
-1. `scripts/test.sh`、`scripts/analyze.sh` 會把完整輸出存到 `.dev/logs/`
-   （`test-latest.log`、`analyze-latest.log`，並保留最近 20 份）。
-2. 在 VS Code 開啟 Claude Code 並交代要做的功能。`CLAUDE.md` 規定它每次修改後
-   必須執行 `scripts/check.sh`，失敗時讀取記錄檔、說明原因、提出解法、修改後再跑，
-   直到解析器零問題且測試全數通過。
-3. Claude 每修改一個 `.dart` 檔，hook 會立即排版並對該檔執行 `dart analyze`，
-   有問題時直接回饋給它修正（`.claude/hooks/post_edit_analyze.sh`，需先完成設定安裝）。
+Every change starts with a specification (GitHub Spec Kit). In Claude Code, on `develop`:
 
-### 每次開啟專案時接續上次進度
+1. `/speckit-specify <what to build or fix>`: creates the branch `NNN-slug` and `specs/NNN-slug/spec.md`
+2. `/speckit-clarify` (optional), `/speckit-plan`, `/speckit-tasks`, `/speckit-analyze`
+3. `/speckit-implement`: implements the tasks, running `scripts/check.sh` after every phase
 
-- 結束 Claude Code 工作階段時，`.claude/hooks/session_end.py` 會把最後的互動紀錄、
-  檢查結果與未提交的變更存到 `.dev/session/last_session.md`。
-- `docs/SESSION_LOG.md` 是交接筆記，Claude 會在每個段落結束時寫入「完成 / 現況 / 下一步」。
-- 重新開啟專案時：
-  - VS Code 會自動執行工作「Session：顯示上次工作紀錄」（第一次需允許自動工作）；
-  - Claude Code 啟動時 hook 會把同樣的內容交給它，並要求它先摘要上次進度。
-- 需要完整對話時，使用 `last_session.md` 中列出的 `claude --resume <id>`，
-  或在 Claude Code 中選擇繼續上一個對話。
+The rules are in `.specify/memory/constitution.md` and `CLAUDE.md`; the documents are indexed in
+[specs/README.md](specs/README.md).
 
-## 三、在 Android 裝置上執行
+### How automated testing, analysis and fixing work
 
-WSL 內無法直接使用 Windows 的 Android 模擬器，建議用實機的無線偵錯：
+1. `scripts/test.sh` and `scripts/analyze.sh` save their full output in `.dev/logs/`
+   (`test-latest.log`, `analyze-latest.log`, keeping the latest 20).
+2. Open Claude Code in VS Code and describe the change. `CLAUDE.md` requires it to run
+   `scripts/check.sh` after every change; on failure it reads the logs, explains the cause, proposes
+   a fix, applies it and runs the check again until the analyzer reports zero issues and all tests pass.
+3. Every time Claude edits a `.dart` file, a hook formats it and runs `dart analyze` on it, feeding
+   problems straight back for fixing (`.claude/hooks/post_edit_analyze.sh`; needs the settings installed).
 
-1. 手機：開發人員選項 → 無線偵錯 →「使用配對碼配對裝置」。
-2. WSL：`adb pair <手機IP>:<配對埠>`，輸入配對碼；再 `adb connect <手機IP>:<連線埠>`。
-3. `flutter devices` 看得到手機後，F5 選「fin_chart：Android」或執行 `flutter run`。
+### Continuing where the last session stopped
 
-也可以只建置 APK：`flutter build apk --debug`，
-產物在 `build/app/outputs/flutter-apk/app-debug.apk`。
+- When a Claude Code session ends, `.claude/hooks/session_end.py` saves the last interactions, the
+  check results and the uncommitted changes in `.dev/session/last_session.md`.
+- `docs/SESSION_LOG.md` holds the handoff notes; Claude adds "Done / Status / Next" at the end of
+  each piece of work.
+- When the project is opened again:
+  - VS Code runs the task "Session: show the previous session" (allow automatic tasks the first time);
+  - the Claude Code hook gives it the same content and asks it to summarize the previous progress first.
+- For the full conversation, use the `claude --resume <id>` listed in `last_session.md`, or choose to
+  continue the previous conversation in Claude Code.
 
-## 四、目錄
+## 3. Running on an Android device
+
+WSL cannot use the Windows Android emulator directly; wireless debugging on a real device is recommended:
+
+1. Phone: Developer options → Wireless debugging → "Pair device with pairing code".
+2. WSL: `adb pair <phone IP>:<pairing port>`, enter the code; then `adb connect <phone IP>:<connection port>`.
+3. Once `flutter devices` lists the phone, press F5 with "fin_chart: Android" or run `flutter run`.
+
+To build only the APK: `flutter build apk --debug`; the output is
+`build/app/outputs/flutter-apk/app-debug.apk`.
+
+## 4. Layout
 
 ```
-bootstrap.sh          WSL 一鍵安裝
-CLAUDE.md             給 Claude Code 的專案指引與開發流程
-docs/SESSION_LOG.md   工作交接筆記
-scripts/              check / test / analyze / session_show / install_dev_config
-dev_config/claude/    Claude Code 設定與 hooks（安裝後位於 .claude/）
-dev_config/vscode/    工作、偵錯設定、建議擴充套件（安裝後位於 .vscode/）
-lib/  test/           程式與測試（架構說明見 CLAUDE.md）
+bootstrap.sh          one-time WSL setup
+CLAUDE.md             project guide and development workflow for Claude Code
+.specify/             Spec Kit: constitution, templates (with project overrides), scripts, git extension
+specs/                architecture, feature specifications (NNN-slug/), legacy design documents
+docs/SESSION_LOG.md   handoff notes
+scripts/              check / test / analyze / check_language / session_show / install_dev_config / speckit_sync
+dev_config/claude/    Claude Code settings, hooks and skills (installed into .claude/)
+dev_config/vscode/    tasks, launch configurations, recommended extensions (installed into .vscode/)
+dev_config/git/hooks/ git hooks (used in place through core.hooksPath)
+lib/  test/           code and tests (architecture in CLAUDE.md and specs/architecture.md)
 ```
 
-## 五、已知限制
+## 5. Known limitations
 
-- 行情為 Binance 公開行情（免金鑰），目前以手動重新整理更新，尚未接即時串流。
-- 資料僅供開發與學習使用，不構成投資建議。
+- Market data comes from the public Binance API (no key) and is refreshed manually; live streaming is not implemented yet.
+- For development and learning only; not investment advice.

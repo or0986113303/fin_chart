@@ -23,14 +23,14 @@ head="$(git rev-parse HEAD)"
 [ "$develop" != "$head" ] || exit 0
 
 if ! git merge-base --is-ancestor "$develop" "$head"; then
-  echo "[sync-develop] develop 含有 main 沒有的提交，不自動同步。" >&2
+  echo "[sync-develop] develop has commits that main does not; not syncing automatically." >&2
   exit 0
 fi
 
 if git update-ref -m "sync-develop: fast-forward to main" \
   refs/heads/develop "$head" "$develop"; then
-  echo "[sync-develop] 已將 develop 快轉到 main（$(git rev-parse --short "$head")）。"
+  echo "[sync-develop] Fast-forwarded develop to main ($(git rev-parse --short "$head"))."
 else
-  echo "[sync-develop] develop 同步失敗，請手動執行：git branch -f develop main" >&2
+  echo "[sync-develop] Failed to sync develop; run manually: git branch -f develop main" >&2
 fi
 exit 0

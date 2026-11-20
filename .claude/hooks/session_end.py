@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""SessionEnd hook：把這次工作階段最後的互動紀錄存到 .dev/session/last_session.md。
+"""SessionEnd hook: save the last interactions of this session to .dev/session/last_session.md.
 
-從 stdin 讀取 Claude Code 傳入的 JSON（含 transcript_path），
-擷取對話紀錄檔中最後幾則使用者與 Claude 的文字訊息。
-任何錯誤都不應影響 Claude Code 結束，因此一律以 0 結束。
+Reads the JSON passed by Claude Code on stdin (including transcript_path) and
+extracts the last few text messages of the user and Claude from the transcript.
+Errors must never block Claude Code from exiting, so the hook always exits with 0.
 """
 import datetime
 import json
@@ -16,7 +16,7 @@ MAX_CHARS = 800
 
 
 def text_of(content):
-    """取出訊息中的純文字（略過工具呼叫與工具結果）。"""
+    """Return the plain text of a message (tool calls and tool results are skipped)."""
     if isinstance(content, str):
         return content.strip()
     parts = []
@@ -50,7 +50,7 @@ def read_messages(path):
                 if not text or text.startswith("<"):
                     continue
                 if len(text) > MAX_CHARS:
-                    text = text[:MAX_CHARS] + " …（略）"
+                    text = text[:MAX_CHARS] + " ... (truncated)"
                 messages.append((role, text))
     except OSError:
         pass
@@ -72,7 +72,7 @@ def read_status(path):
         with open(path, encoding="utf-8") as fh:
             return " ".join(fh.read().split())
     except OSError:
-        return "尚未執行"
+        return "not run yet"
 
 
 def main():
@@ -91,23 +91,23 @@ def main():
     messages = read_messages(transcript) if transcript else []
 
     lines = [
-        f"結束時間：{now}",
-        f"結束原因：{data.get('reason', '')}",
-        f"工作階段 ID：{session_id}（可用 `claude --resume {session_id}` 接續完整對話）",
-        f"完整對話紀錄檔：{transcript}",
-        f"analyze：{read_status(os.path.join(log_dir, 'analyze-latest.status'))}",
-        f"test：{read_status(os.path.join(log_dir, 'test-latest.status'))}",
+        f"Ended: {now}",
+        f"Reason: {data.get('reason', '')}",
+        f"Session ID: {session_id} (resume the full conversation with `claude --resume {session_id}`)",
+        f"Transcript: {transcript}",
+        f"analyze: {read_status(os.path.join(log_dir, 'analyze-latest.status'))}",
+        f"test: {read_status(os.path.join(log_dir, 'test-latest.status'))}",
         "",
-        "未提交的變更：",
-        run(["git", "status", "--short"], project) or "（無，或尚未初始化 git）",
+        "Uncommitted changes:",
+        run(["git", "status", "--short"], project) or "(none, or not a git repository)",
         "",
-        f"最後 {len(messages)} 則互動：",
+        f"Last {len(messages)} interactions:",
     ]
     for role, text in messages:
-        who = "使用者" if role == "user" else "Claude"
-        lines.append(f"\n【{who}】\n{text}")
+        who = "User" if role == "user" else "Claude"
+        lines.append(f"\n[{who}]\n{text}")
     if not messages:
-        lines.append("（沒有可擷取的文字訊息）")
+        lines.append("(no text messages to extract)")
 
     with open(os.path.join(session_dir, "last_session.md"), "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")
@@ -118,6 +118,6 @@ def main():
 if __name__ == "__main__":
     try:
         main()
-    except Exception:  # noqa: BLE001 - hook 不可讓結束流程失敗
+    except Exception:  # noqa: BLE001 - the hook must never make exiting fail
         pass
     sys.exit(0)
