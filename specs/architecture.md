@@ -1,34 +1,36 @@
-# 整體架構
+# Architecture
 
-- 對應：`develop`（Delta／CVD、圖表順序、網址路由合併後）
-- 狀態：已實作（補寫）
+- Describes: `develop` (after Delta/CVD, pane order and URL routing were merged)
+- Status: Implemented (written after the fact)
 
-## 背景與目標
+## Background and Goals
 
-Flutter 看盤 App（Android、Web），操作方式參考 TradingView 行動版：自選清單 → 圖表 → 指標。
-行情來自 Binance 公開 REST API。這份文件描述目前的整體結構，供新功能設計時對照；
-功能改到這裡畫出的元件、流程或類別時，要在同一個分支更新本文件。
+A Flutter market chart app (Android, Web) whose interaction model follows the TradingView mobile
+app: watchlist → chart → indicators. Market data comes from the public Binance REST API.
+This document describes the current overall structure and is the reference for every plan's
+Design Delta. When a feature changes a component, flow or class drawn here, update this document
+on the same branch.
 
-## 設計原則
+## Design Principles
 
-| 原則 | 做法 | 理由 |
+| Principle | Approach | Reason |
 | --- | --- | --- |
-| 指標與畫面分離 | 指標是 `lib/indicators/` 的純函式，輸出與輸入等長的 `List<double?>` | 不依賴 Flutter，可直接單元測試；圖表只負責畫 |
-| 行情來源可替換 | 畫面只認得 `MarketRepository` 介面 | 測試用 `FakeRepository`；新增市場只加實作 |
-| 不用狀態管理套件 | `AppState`（`ChangeNotifier`）由建構子往下傳，畫面以 `ListenableBuilder` 監聽 | 相依精簡、資料流一目了然 |
-| 設定變更即保存 | `AppState` 驗證 → 更新 → `notifyListeners()` → `SettingsStore` | 重新開啟 App 時還原；讀到壞資料退回預設值 |
-| 副圖型別封閉 | `SubPane` 是 sealed class；可排序的圖列在 `ChartPane` enum | 新增副圖時，解析器會指出所有漏掉的 `switch` |
-| 版面與繪製分離 | `PaneLayout` 只算各圖位置，`CandleChart`（圖例）與 `CandleChartPainter` 共用 | 圖例與圖不會錯位；可單獨測試 |
+| Indicators separate from UI | Indicators are pure functions in `lib/indicators/` that return a `List<double?>` as long as the input | Independent of Flutter and directly unit-testable; the chart only draws |
+| Replaceable market data source | Screens only know the `MarketRepository` interface | Tests use `FakeRepository`; a new market only adds an implementation |
+| No state management package | `AppState` (`ChangeNotifier`) is passed down through constructors; screens listen with `ListenableBuilder` | Few dependencies, obvious data flow |
+| Settings saved on change | `AppState` validates → updates → `notifyListeners()` → `SettingsStore` | Restored when the app reopens; corrupt data falls back to defaults |
+| Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
+| Layout separate from painting | `PaneLayout` only computes pane positions and is shared by `CandleChart` (legends) and `CandleChartPainter` | Legends and panes cannot drift apart; testable on its own |
 
-## 元件架構圖
+## Component Diagram
 
-箭頭表示「使用／呼叫」，虛線表示「建立並傳入」。
+Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 
 ```mermaid
 flowchart TB
-  subgraph entry["進入點"]
+  subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp<br/>具名路由、初始堆疊"]
+    app["FinChartApp<br/>named routes, initial stack"]
   end
 
   subgraph routingLayer["routing"]
@@ -36,16 +38,16 @@ flowchart TB
   end
 
   subgraph screenLayer["screens"]
-    watch["WatchlistScreen<br/>自選清單與報價"]
-    search["SymbolSearchScreen<br/>搜尋商品"]
-    chart["ChartScreen<br/>週期切換、計算指標、依順序產生副圖"]
+    watch["WatchlistScreen<br/>watchlist and prices"]
+    search["SymbolSearchScreen<br/>symbol search"]
+    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order"]
   end
 
   subgraph widgetLayer["widgets"]
-    cc["CandleChart<br/>手勢、圖例"]
-    layout["PaneLayout<br/>各圖位置"]
-    painter["CandleChartPainter<br/>主圖 + 通道 + 副圖"]
-    sheet["IndicatorSheet<br/>指標設定、圖表順序"]
+    cc["CandleChart<br/>gestures, legends"]
+    layout["PaneLayout<br/>pane positions"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes"]
+    sheet["IndicatorSheet<br/>indicator settings, pane order"]
   end
 
   subgraph stateLayer["state"]
@@ -53,12 +55,12 @@ flowchart TB
   end
 
   subgraph dataLayer["data"]
-    repo["MarketRepository<br/>（介面）"]
+    repo["MarketRepository<br/>(interface)"]
     bin["BinanceRepository"]
     store["SettingsStore"]
   end
 
-  subgraph indicatorLayer["indicators（純函式）"]
+  subgraph indicatorLayer["indicators (pure functions)"]
     ma["sma / ema / movingAverage"]
     bb["bollinger"]
     rsiF["rsi"]
@@ -69,7 +71,7 @@ flowchart TB
   subgraph modelLayer["models"]
     candle["Candle"]
     configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig"]
-    order["ChartPane（圖表順序）"]
+    order["ChartPane (pane order)"]
   end
 
   util["util/format"]
@@ -85,9 +87,9 @@ flowchart TB
   watch --> search
   watch -- "pushNamed(/chart/SYMBOL)" --> routes
   chart --> routes
-  browser[("瀏覽器網址列<br/>/#/chart/SYMBOL?interval=")]
-  browser -- "啟動時 defaultRouteName" --> app
-  chart -- "切換週期時更新" --> browser
+  browser[("browser address bar<br/>/#/chart/SYMBOL?interval=")]
+  browser -- "defaultRouteName at startup" --> app
+  chart -- "updated on interval switch" --> browser
   chart --> sheet
   chart --> cc
   cc --> painter
@@ -121,9 +123,9 @@ flowchart TB
   cc --> util
 ```
 
-## 主要流程
+## Main Flows
 
-### 啟動與自選報價
+### Startup and watchlist prices
 
 ```mermaid
 sequenceDiagram
@@ -138,92 +140,93 @@ sequenceDiagram
   M->>AS: load()
   AS->>SS: loadWatchlist / loadIndicators / loadBollinger / loadVolume / loadDelta / loadCvd / loadRsi / loadMacd / loadPaneOrder
   SS->>P: getString / getStringList
-  P-->>SS: JSON 或 null
-  SS-->>AS: 設定，或 null（缺少、損毀、不合法）
-  Note over AS: null 時使用預設值
+  P-->>SS: JSON or null
+  SS-->>AS: settings, or null (missing, corrupt, invalid)
+  Note over AS: defaults are used for null
   M->>W: runApp(FinChartApp(state, BinanceRepository()))
   W->>R: fetchPrices()
   R-->>W: Map symbol → price
-  W->>AS: 讀取 watchlist（ListenableBuilder）
+  W->>AS: read watchlist (ListenableBuilder)
 ```
 
-### 開啟圖表與載入 K 線
+### Opening a chart and loading candles
 
-`_requestId` 讓快速切換週期時，只採用最後一次請求的結果。
+`_requestId` makes sure that, when the interval is switched quickly, only the result of the last
+request is used.
 
 ```mermaid
 flowchart TD
-  A0["點選自選商品"] --> A1["pushNamed(/chart/SYMBOL?interval=1d)<br/>網址隨之更新"]
-  R0["重新整理或直接開啟圖表網址"] --> R1["AppRoute.parse(defaultRouteName)<br/>初始堆疊：首頁 + 圖表"]
+  A0["Tap a watchlist symbol"] --> A1["pushNamed(/chart/SYMBOL?interval=1d)<br/>the URL follows"]
+  R0["Reload or open a chart URL directly"] --> R1["AppRoute.parse(defaultRouteName)<br/>initial stack: home + chart"]
   A1 --> A["onGenerateRoute → ChartScreen(symbol, initialInterval)"]
   R1 --> A
   A --> B["ChartScreen.initState()"]
-  B --> C["_load()：id = ++_requestId，顯示進度條"]
+  B --> C["_load(): id = ++_requestId, show progress bar"]
   C --> D["repository.fetchCandles(symbol, interval)"]
-  D --> E{"成功?"}
-  E -- 是 --> F{"mounted 且 id == _requestId?"}
-  E -- 否 --> G{"mounted 且 id == _requestId?"}
-  F -- 否 --> X["丟棄結果"]
-  G -- 否 --> X
-  F -- 是 --> H["setState：_candles = 結果"]
-  G -- 是 --> I["setState：_error = 訊息，顯示重試按鈕"]
+  D --> E{"Succeeded?"}
+  E -- yes --> F{"mounted and id == _requestId?"}
+  E -- no --> G{"mounted and id == _requestId?"}
+  F -- no --> X["Discard the result"]
+  G -- no --> X
+  F -- yes --> H["setState: _candles = result"]
+  G -- yes --> I["setState: _error = message, show retry button"]
   H --> J["_buildChart()"]
-  J --> K["收盤價 → 均線、布林通道<br/>成交量與主動買量 → Delta"]
-  K --> K2["依 paneOrder 走訪：已開啟的副圖依序加入<br/>遇到主圖時記下 pricePaneIndex"]
+  J --> K["Close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
+  K --> K2["Walk paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
   K2 --> L["CandleChart(overlays, bands, subPanes, pricePaneIndex)"]
-  M["切換週期 ChoiceChip"] --> M2["routeInformationUpdated(replace)<br/>網址改為新週期"]
+  M["Interval ChoiceChip"] --> M2["routeInformationUpdated(replace)<br/>URL changes to the new interval"]
   M2 --> C
 ```
 
-### 變更指標設定
+### Changing indicator settings
 
 ```mermaid
 sequenceDiagram
-  actor U as 使用者
+  actor U as User
   participant S as IndicatorSheet
   participant AS as AppState
   participant SS as SettingsStore
-  participant C as ChartScreen（ListenableBuilder）
+  participant C as ChartScreen (ListenableBuilder)
   participant CC as CandleChart
 
-  U->>S: 開關或輸入參數後按「套用」
+  U->>S: toggle or enter parameters, then tap Apply
   S->>AS: setRsi(config.copyWith(...))
-  alt 參數不合法
+  alt invalid parameters
     AS-->>S: false
-    S->>S: 顯示錯誤文字，設定不變
-  else 與目前相同
-    AS-->>S: true（不通知）
-  else 合法且有變更
-    AS->>AS: 更新欄位
+    S->>S: show error text, settings unchanged
+  else same as current
+    AS-->>S: true (no notification)
+  else valid and changed
+    AS->>AS: update field
     AS-->>C: notifyListeners()
-    C->>C: 重新計算指標
-    C->>CC: 新的 overlays / bands / subPanes
+    C->>C: recalculate indicators
+    C->>CC: new overlays / bands / subPanes
     AS->>SS: saveRsi(config)
     AS-->>S: true
   end
 ```
 
-### 圖表繪製
+### Painting the chart
 
 ```mermaid
 flowchart TD
-  A["CandleChartPainter.paint()"] --> B["由 visible、offset 算出可見範圍 first..last"]
-  B --> B2["PaneLayout：主圖 priceTop..priceBottom、各副圖上緣、分隔線"]
-  B2 --> C["價格範圍：K 線高低 + 均線 + 通道上下軌，加 6% 邊距"]
-  C --> D["格線、價格刻度、各圖分隔線"]
-  D --> E["主圖（裁切）：通道填色 → K 線 → 均線 → 十字線"]
-  E --> F{"還有副圖?"}
-  F -- 是 --> G["_PaneFrame：位置來自 PaneLayout.subPaneTop()"]
+  A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset"]
+  B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
+  B2 --> C["Price range: candle highs/lows + moving averages + band edges, plus 6% margin"]
+  C --> D["Grid, price labels, pane separators"]
+  D --> E["Price pane (clipped): band fill → candles → moving averages → crosshair"]
+  E --> F{"More sub-panes?"}
+  F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane)：_paintVolume / _paintDelta / _paintRsi / _paintMacd"]
-  I --> J["十字線延伸到副圖"]
+  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd"]
+  I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- 否 --> K["最新價標籤、時間刻度"]
+  F -- no --> K["Last price label, time labels"]
 ```
 
-## 類別圖
+## Class Diagrams
 
-### 繼承
+### Inheritance
 
 ```mermaid
 classDiagram
@@ -284,7 +287,7 @@ classDiagram
   SubPane <|-- MacdPane
 ```
 
-### 相依（狀態、資料、設定）
+### Dependencies (state, data, settings)
 
 ```mermaid
 classDiagram
@@ -369,7 +372,7 @@ classDiagram
     +int signal
   }
 
-  AppState --> SettingsStore : 保存與載入
+  AppState --> SettingsStore : save and load
   AppState *-- IndicatorConfig
   AppState *-- BollingerConfig
   AppState *-- VolumeConfig
@@ -392,7 +395,7 @@ classDiagram
   BinanceRepository ..> MarketDataException : throws
 ```
 
-### 相依（畫面與圖表）
+### Dependencies (screens and chart)
 
 ```mermaid
 classDiagram
@@ -469,13 +472,13 @@ classDiagram
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
   WatchlistScreen ..> ChartRoute : pushNamed(location)
   FinChartApp ..> AppRoute : parse()
-  FinChartApp ..> WatchlistScreen : 建立
-  FinChartApp ..> ChartScreen : 建立
-  ChartScreen ..> ChartRoute : 切換週期時更新網址
+  FinChartApp ..> WatchlistScreen : creates
+  FinChartApp ..> ChartScreen : creates
+  ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
   ChartScreen --> MarketRepository
   ChartScreen ..> IndicatorSheet : showModalBottomSheet
-  ChartScreen ..> CandleChart : 建立
+  ChartScreen ..> CandleChart : creates
   ChartScreen ..> BollingerResult : bollinger()
   ChartScreen ..> MacdResult : macd()
   ChartScreen ..> DeltaPane : volumeDelta() / cumulativeDelta()
@@ -483,27 +486,33 @@ classDiagram
   CandleChart *-- ChartOverlay
   CandleChart *-- ChartBand
   CandleChart *-- SubPane
-  CandleChart ..> CandleChartPainter : 建立
-  CandleChart ..> PaneLayout : 圖例位置
-  CandleChartPainter ..> PaneLayout : 繪製位置
+  CandleChart ..> CandleChartPainter : creates
+  CandleChart ..> PaneLayout : legend positions
+  CandleChartPainter ..> PaneLayout : paint positions
   MacdPane --> MacdResult
 ```
 
-圖中 `List~double~` 實際型別是 `List<double?>`（資料不足處為 `null`）；`DeltaPane.deltas`／`cvd` 為 `List<double?>?`（`null` 表示該系列關閉）；
-`CandleChartPainter.selected` 為 `int?`；`Candle.takerBuyVolume` 為 `double?`。
-Delta／CVD 與圖表順序的細節見 [volume-delta-cvd.md](volume-delta-cvd.md)、[pane-order.md](pane-order.md)。
+In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
+`DeltaPane.deltas` / `cvd` are `List<double?>?` (`null` means the series is off);
+`CandleChartPainter.selected` is `int?`; `Candle.takerBuyVolume` is `double?`.
+Details of Delta/CVD and the pane order are in [legacy/volume-delta-cvd.md](legacy/volume-delta-cvd.md)
+and [legacy/pane-order.md](legacy/pane-order.md).
 
-## 保存資料
+## Stored Data
 
-| key | 型別 | 內容 |
+| Key | Type | Content |
 | --- | --- | --- |
-| `watchlist` | `List<String>` | 自選商品代碼 |
-| `indicators` | JSON 陣列 | 均線清單（`IndicatorConfig`） |
-| `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON 物件 | 各指標設定；缺少、損毀或不合法時退回預設值 |
-| `paneOrder` | `List<String>` | 圖表上下順序（`ChartPane.name`）；缺少的類型補在最後 |
+| `watchlist` | `List<String>` | Watchlist symbols |
+| `indicators` | JSON array | Moving averages (`IndicatorConfig`) |
+| `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Indicator settings; missing, corrupt or invalid values fall back to defaults |
+| `paneOrder` | `List<String>` | Vertical pane order (`ChartPane.name`); missing types are appended at the end |
 
-## 決策紀錄
+## Decision Log
 
-- 本文件於 2026-11-19 依現有程式補寫，往後隨功能分支更新。
-- 2026-11-19：加入 Delta／CVD（`DeltaPane`、`volume_delta.dart`、`DeltaConfig`／`CvdConfig`）與圖表順序（`ChartPane`、`PaneLayout`、`pricePaneIndex`）。
-- 2026-11-19：網址路由（`lib/routing/app_routes.dart`），網頁重新整理後還原圖表頁，見 [web-route-restore.md](web-route-restore.md)。
+- Written on 2026-11-19 from the existing code; updated by feature branches from then on.
+- 2026-11-19: added Delta/CVD (`DeltaPane`, `volume_delta.dart`, `DeltaConfig` / `CvdConfig`) and the
+  pane order (`ChartPane`, `PaneLayout`, `pricePaneIndex`).
+- 2026-11-19: URL routing (`lib/routing/app_routes.dart`) restores the chart page after a web reload,
+  see [legacy/web-route-restore.md](legacy/web-route-restore.md).
+- 2026-11-20: moved from `docs/design/architecture.md` to `specs/architecture.md` and translated to
+  English (`001-spec-kit-integration`); it is now the reference for every plan's Design Delta.
