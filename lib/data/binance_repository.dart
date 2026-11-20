@@ -5,8 +5,8 @@ import 'package:http/http.dart' as http;
 import '../models/candle.dart';
 import 'market_repository.dart';
 
-/// Binance 公開行情（免金鑰）。
-/// 文件：https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only
+/// Binance public market data (no API key).
+/// Docs: https://developers.binance.com/docs/binance-spot-api-docs/faqs/market_data_only
 class BinanceRepository implements MarketRepository {
   BinanceRepository({
     http.Client? client,
@@ -53,13 +53,13 @@ class BinanceRepository implements MarketRepository {
   }
 }
 
-/// 解析 `/api/v3/klines` 的回應內容。
+/// Parses the body of a `/api/v3/klines` response.
 List<Candle> parseKlines(String body) {
   final data = jsonDecode(body) as List<dynamic>;
   return [for (final row in data) Candle.fromBinance(row as List<dynamic>)];
 }
 
-/// 解析 `/api/v3/ticker/price` 的回應內容。
+/// Parses the body of a `/api/v3/ticker/price` response.
 Map<String, double> parsePrices(String body) {
   final data = jsonDecode(body) as List<dynamic>;
   final out = <String, double>{};

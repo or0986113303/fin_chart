@@ -1,4 +1,4 @@
-/// 一根 K 線（OHLCV）。
+/// One candle (OHLCV).
 class Candle {
   const Candle({
     required this.time,
@@ -10,8 +10,8 @@ class Candle {
     this.takerBuyVolume,
   });
 
-  /// 由 Binance `/api/v3/klines` 的單列資料建立。
-  /// 格式：[openTime, open, high, low, close, volume, closeTime,
+  /// Creates a candle from one row of the Binance `/api/v3/klines` response.
+  /// Format: [openTime, open, high, low, close, volume, closeTime,
   /// quoteVolume, trades, takerBuyBaseVolume, takerBuyQuoteVolume, ignore]
   factory Candle.fromBinance(List<dynamic> row) {
     double parse(dynamic v) {

@@ -6,7 +6,7 @@ import '../routing/app_routes.dart';
 import '../util/format.dart';
 import 'symbol_search_screen.dart';
 
-/// 首頁：自選商品清單。
+/// Home screen: the watchlist.
 class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({
     super.key,

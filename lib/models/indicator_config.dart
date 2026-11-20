@@ -1,7 +1,7 @@
-/// 均線種類：簡單移動平均（SMA）與指數移動平均（EMA）。
+/// Moving average type: simple (SMA) or exponential (EMA).
 enum MaType { sma, ema }
 
-/// 使用者自訂的一條均線指標設定。
+/// Settings of one user-defined moving average.
 class IndicatorConfig {
   const IndicatorConfig({
     required this.type,
@@ -17,13 +17,13 @@ class IndicatorConfig {
     );
   }
 
-  /// 預設指標：MA100 與 MA200。
+  /// Default moving averages: MA100 and MA200.
   static const List<IndicatorConfig> defaults = [
     IndicatorConfig(type: MaType.sma, period: 100, colorValue: 0xFFFF9800),
     IndicatorConfig(type: MaType.sma, period: 200, colorValue: 0xFF2196F3),
   ];
 
-  /// 可選的線條顏色（ARGB）。
+  /// Selectable line colors (ARGB).
   static const List<int> palette = [
     0xFFFF9800,
     0xFF2196F3,
@@ -41,7 +41,7 @@ class IndicatorConfig {
   final MaType type;
   final int period;
 
-  /// ARGB 顏色值，例如 0xFFFF9800。
+  /// ARGB color value, e.g. 0xFFFF9800.
   final int colorValue;
 
   String get id => '${type.name}-$period';

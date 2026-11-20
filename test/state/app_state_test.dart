@@ -25,13 +25,13 @@ void main() {
     return state;
   }
 
-  test('首次啟動使用預設自選與 MA100、MA200', () async {
+  test('first launch uses the default watchlist and MA100, MA200', () async {
     final state = await loadState();
     expect(state.watchlist, AppState.defaultWatchlist);
     expect(state.indicators.map((i) => i.label), ['MA100', 'MA200']);
   });
 
-  test('加入商品：轉大寫、去重複、可持久化', () async {
+  test('adding a symbol upper-cases, deduplicates and persists it', () async {
     final state = await loadState();
     expect(await state.addSymbol(' solusdt '), isTrue);
     expect(await state.addSymbol('SOLUSDT'), isFalse);
@@ -42,14 +42,16 @@ void main() {
     expect(reloaded.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
   });
 
-  test('移除商品後持久化', () async {
+  test('removing a symbol is persisted', () async {
     final state = await loadState();
     await state.removeSymbol('BTCUSDT');
     expect(state.watchlist, ['ETHUSDT']);
     expect((await loadState()).watchlist, ['ETHUSDT']);
   });
 
-  test('新增均線：依週期排序、拒絕重複與不合法週期', () async {
+  test(
+      'adding a moving average sorts by period and rejects duplicates '
+      'and invalid periods', () async {
     final state = await loadState();
     const ma50 =
         IndicatorConfig(type: MaType.sma, period: 50, colorValue: 0xFFE91E63);
@@ -71,7 +73,7 @@ void main() {
     expect(reloaded.indicators, state.indicators);
   });
 
-  test('移除均線後持久化', () async {
+  test('removing a moving average is persisted', () async {
     final state = await loadState();
     await state.removeIndicator('sma-100');
     expect(state.indicators.map((i) => i.label), ['MA200']);
@@ -347,7 +349,7 @@ void main() {
     });
   });
 
-  test('變更時通知監聽者', () async {
+  test('notifies listeners on change', () async {
     final state = await loadState();
     var notified = 0;
     state.addListener(() => notified++);
