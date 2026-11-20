@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# 共用環境設定：由其他腳本以 source 載入。
-# 確保即使 VS Code / hook 沒有載入 ~/.bashrc，也找得到 WSL 內的 Flutter 與 Android SDK。
+# Shared environment, sourced by the other scripts.
+# Makes the WSL Flutter and Android SDKs available even when VS Code or a hook
+# did not load ~/.bashrc.
 
 PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 export PROJECT_DIR
@@ -19,7 +20,7 @@ SESSION_DIR="$PROJECT_DIR/.dev/session"
 export LOG_DIR SESSION_DIR
 mkdir -p "$LOG_DIR" "$SESSION_DIR"
 
-# 將記錄檔中的 ANSI 色碼移除，方便後續分析。
+# Remove ANSI color codes so the logs are easy to read and search.
 strip_ansi() {
   sed -E 's/\x1B\[[0-9;]*[A-Za-z]//g'
 }

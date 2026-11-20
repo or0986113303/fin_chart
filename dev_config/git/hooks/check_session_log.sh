@@ -33,8 +33,8 @@ fi
 if [ "${#heads[@]}" -eq 0 ]; then
   cat >&2 <<EOF
 
-[session-log] 無法判斷這次合併到 develop 的來源分支（GIT_REFLOG_ACTION=${GIT_REFLOG_ACTION:-}）。
-請改用 git merge <分支名稱> 合併，或先確認該分支已寫好 $log_file 的交接筆記。
+[session-log] Cannot tell which branch is being merged into develop (GIT_REFLOG_ACTION=${GIT_REFLOG_ACTION:-}).
+Merge with \`git merge <branch>\`, after making sure the branch has a handoff note in $log_file.
 EOF
   exit 1
 fi
@@ -48,15 +48,15 @@ for head in "${heads[@]}"; do
 done
 
 if [ "${#missing[@]}" -eq 0 ]; then
-  echo "[session-log] 已找到被合併分支的交接筆記（$log_file）。"
+  echo "[session-log] Found the handoff note of the merged branch ($log_file)."
   exit 0
 fi
 
 cat >&2 <<EOF
 
-[session-log] 合併到 develop 前，必須先在被合併的分支寫好交接筆記。
-  分支 ${missing[*]} 自分岔點以來沒有修改 $log_file。
-請先取消這次合併（git merge --abort），切回該分支，
-在 $log_file 最下方新增「完成 / 現況 / 下一步」一段並 commit，再重新合併。
+[session-log] A branch needs a handoff note before it is merged into develop.
+  Branch ${missing[*]} has not changed $log_file since it forked.
+Abort this merge (git merge --abort), switch to that branch, add a
+"Done / Status / Next" section at the end of $log_file, commit it, and merge again.
 EOF
 exit 1

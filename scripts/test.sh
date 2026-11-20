@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# 執行單元／Widget 測試，並把完整輸出存到 .dev/logs/ 供分析。
-# 用法：scripts/test.sh [flutter test 的其他參數，例如 test/indicators]
+# Run the unit and widget tests and save the full output in .dev/logs/.
+# Usage: scripts/test.sh [extra flutter test arguments, e.g. test/indicators]
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_env.sh"
 cd "$PROJECT_DIR"
@@ -18,16 +18,16 @@ cp "$log" "$LOG_DIR/test-latest.log"
   echo "log=.dev/logs/test-$stamp.log"
 } > "$LOG_DIR/test-latest.status"
 
-# 只保留最近 20 份記錄。
+# Keep only the 20 most recent logs.
 ls -1t "$LOG_DIR"/test-2*.log 2>/dev/null | tail -n +21 | xargs -r rm -f
 
 echo
 if [ "$status" -eq 0 ]; then
-  echo "[test] 全部通過。記錄：.dev/logs/test-latest.log"
+  echo "[test] All tests passed. Log: .dev/logs/test-latest.log"
 else
-  echo "[test] 有測試失敗（exit=$status）。失敗摘要："
+  echo "[test] Some tests failed (exit=$status). Failure summary:"
   grep -nE '\[E\]|Some tests failed|Expected:|Actual:|Which:|══╡|The following|Error:' \
     "$LOG_DIR/test-latest.log" | head -n 60
-  echo "[test] 完整記錄：.dev/logs/test-latest.log"
+  echo "[test] Full log: .dev/logs/test-latest.log"
 fi
 exit "$status"

@@ -1,0 +1,34 @@
+# Specifications and Design Documents
+
+The workflow is defined in `.specify/memory/constitution.md` and `CLAUDE.md` ("Spec-Driven Workflow").
+Each feature lives in `specs/NNN-slug/`, created by `/speckit-specify` together with the `NNN-slug`
+branch. Add a row to the feature table when a feature directory is created.
+
+## Project-wide
+
+| Document | Content | Status |
+| --- | --- | --- |
+| [architecture.md](architecture.md) | Overall architecture: components, main flows, class dependencies and inheritance; the reference for every plan's Design Delta | Describes `develop` |
+
+## Features
+
+| Feature | Content | Status |
+| --- | --- | --- |
+| [001-spec-kit-integration](001-spec-kit-integration/design.md) | Spec Kit adoption, rule consolidation, English-only repository (legacy format; predates Spec Kit) | Implemented |
+
+## Legacy (before Spec Kit)
+
+Written in the legacy design format; unnumbered so the Spec Kit numbering ignores them.
+
+| Document | Content | Status |
+| --- | --- | --- |
+| [legacy/volume-delta-cvd.md](legacy/volume-delta-cvd.md) | Volume Delta and CVD (one sub-pane) | Implemented (written after the fact) |
+| [legacy/pane-order.md](legacy/pane-order.md) | Vertical order of the price pane and sub-panes | Implemented (written after the fact) |
+| [legacy/web-route-restore.md](legacy/web-route-restore.md) | Restoring the chart page after a web reload (URL routing) | Implemented |
+
+## Templates
+
+Spec Kit templates resolve from `.specify/templates/overrides/` first:
+
+- `plan-template.md`, `tasks-template.md`: project overrides of the built-in templates
+- `legacy-design-template.md`, `format-comparison-template.md`: transition period documents

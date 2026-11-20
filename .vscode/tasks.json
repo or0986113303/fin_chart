@@ -2,7 +2,7 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Check：解析器 + 測試",
+      "label": "Check: analyzer + tests + language",
       "type": "shell",
       "command": "bash scripts/check.sh",
       "group": { "kind": "test", "isDefault": true },
@@ -10,7 +10,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Test：單元測試（輸出存到 .dev/logs）",
+      "label": "Test: unit and widget tests (log in .dev/logs)",
       "type": "shell",
       "command": "bash scripts/test.sh",
       "group": "test",
@@ -18,21 +18,21 @@
       "problemMatcher": []
     },
     {
-      "label": "Analyze：程式碼解析器（輸出存到 .dev/logs）",
+      "label": "Analyze: analyzer (log in .dev/logs)",
       "type": "shell",
       "command": "bash scripts/analyze.sh",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "problemMatcher": []
     },
     {
-      "label": "Analyze：自動修正後再分析（dart fix + format）",
+      "label": "Analyze: auto-fix, then analyze (dart fix + format)",
       "type": "shell",
       "command": "bash scripts/analyze.sh --fix",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "problemMatcher": []
     },
     {
-      "label": "Session：顯示上次工作紀錄",
+      "label": "Session: show the previous session",
       "type": "shell",
       "command": "bash scripts/session_show.sh",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
@@ -40,7 +40,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Run：Web（http://localhost:8080）",
+      "label": "Run: Web (http://localhost:8080)",
       "type": "shell",
       "command": "source scripts/_env.sh && flutter run -d web-server --web-hostname 0.0.0.0 --web-port 8080",
       "isBackground": true,
@@ -48,7 +48,7 @@
       "problemMatcher": []
     },
     {
-      "label": "Build：Android APK（debug）",
+      "label": "Build: Android APK (debug)",
       "type": "shell",
       "command": "source scripts/_env.sh && flutter build apk --debug",
       "group": "build",

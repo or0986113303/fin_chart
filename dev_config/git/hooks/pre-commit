@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Git pre-commit hook: run the full check (analyzer + all tests) before every commit.
+# Git pre-commit hook: run the full check (analyzer + all tests + language check)
+# before every commit.
 # Enabled by scripts/install_dev_config.sh (git config core.hooksPath dev_config/git/hooks).
 # Note: the check runs against the working tree, not only the staged changes.
 set -uo pipefail
@@ -14,17 +15,18 @@ if [[ "${GIT_REFLOG_ACTION:-}" == merge* ]] ||
   bash "$root/dev_config/git/hooks/check_session_log.sh" || exit 1
 fi
 
-echo "[pre-commit] 執行 scripts/check.sh（解析器 + 全部測試）…"
+echo "[pre-commit] Running scripts/check.sh (analyzer + all tests + language check)..."
 if bash "$root/scripts/check.sh"; then
-  echo "[pre-commit] 檢查通過，繼續提交。"
+  echo "[pre-commit] Checks passed; continuing with the commit."
   exit 0
 fi
 
 cat >&2 <<'EOF'
 
-[pre-commit] 檢查未通過，已取消這次提交。
-  解析器記錄：.dev/logs/analyze-latest.log
-  測試記錄：  .dev/logs/test-latest.log
-修正後再提交一次。
+[pre-commit] Checks failed; the commit was cancelled.
+  Analyzer log: .dev/logs/analyze-latest.log
+  Test log:     .dev/logs/test-latest.log
+  Language log: .dev/logs/language-latest.log
+Fix the problems and commit again.
 EOF
 exit 1

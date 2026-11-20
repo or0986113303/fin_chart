@@ -16,11 +16,15 @@ android/key.properties
 *.jks
 *.keystore
 
-# 開發流程產生的記錄（測試／解析器輸出、互動紀錄）
+# Development workflow output (test / analyzer logs, interaction excerpts)
 .dev/
 
-# Claude Code 個人設定
+# Claude Code personal settings and worktrees
 .claude/settings.local.json
+.claude/worktrees/
 
-# 安裝標記
+# Spec Kit extension catalog cache (machine-local)
+.specify/extensions/.cache/
+
+# Install marker
 .kit-installed
