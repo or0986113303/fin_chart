@@ -15,6 +15,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | Feature | Content | Status |
 | --- | --- | --- |
 | [001-spec-kit-integration](001-spec-kit-integration/design.md) | Spec Kit adoption, rule consolidation, English-only repository (legacy format; predates Spec Kit) | Implemented |
+| [002-english-source-text](002-english-source-text/spec.md) | English comments, test names and developer messages in `lib/` and `test/`; language check covers them (transition feature 1 of 3) | Implemented |
 
 ## Legacy (before Spec Kit)
 

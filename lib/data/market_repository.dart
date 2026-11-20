@@ -1,6 +1,6 @@
 import '../models/candle.dart';
 
-/// 行情資料取得失敗。
+/// Fetching market data failed.
 class MarketDataException implements Exception {
   const MarketDataException(this.message);
 
@@ -10,15 +10,15 @@ class MarketDataException implements Exception {
   String toString() => message;
 }
 
-/// 行情資料來源介面。更換或新增市場時實作此介面即可。
+/// Market data source. Implement this interface to replace or add a market.
 abstract class MarketRepository {
-  /// 取得 [symbol] 在 [interval]（例如 `1h`、`1d`）週期的 K 線，由舊到新排序。
+  /// Fetches the candles of [symbol] for [interval] (e.g. `1h`, `1d`), oldest first.
   Future<List<Candle>> fetchCandles(
     String symbol,
     String interval, {
     int limit = 1000,
   });
 
-  /// 取得所有可交易商品的最新價格（商品代碼 → 價格）。
+  /// Fetches the latest price of every tradable symbol (symbol → price).
   Future<Map<String, double>> fetchPrices();
 }

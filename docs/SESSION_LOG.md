@@ -215,3 +215,25 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Preview the Mermaid diagrams in `specs/` in VS Code.
 3. `002-english-source-text` via `/speckit-specify` (first transition feature: write `legacy-design.md` and `format-comparison.md` too); then narrow the language check to include `lib/` and `test/`.
 4. `003-i18n-language-setting`: `flutter_localizations` + `intl`, zh-Hant default and en, in-app selector in the watchlist app bar menu.
+
+## 2026-11-20 English source text (feature 002, first Spec Kit feature)
+
+**Done**
+- `002-english-source-text` (this branch), the first feature run through the full Spec Kit flow (specify → plan → transition documents → tasks → analyze → implement), 42 tasks:
+  - US1: 44 Chinese comment lines in 12 files (11 in `lib/`, `test/indicators/moving_average_test.dart`) translated to English, following the glossary in `specs/002-english-source-text/research.md` (Decision 6).
+  - US2: 29 test names in 4 test files and the two `ArgumentError` messages in `lib/indicators/moving_average.dart` translated.
+  - US3: `scripts/check_language.sh` now scans `lib/` and `test/`; the 81 user-visible Chinese lines are tolerated through the line-level allow list `scripts/language_allowlist.txt` (78 entries, `path<TAB>trimmed line`); unlisted, edited, stale, malformed and duplicate entries fail. New `scripts/test_check_language.sh` (11 cases in throwaway repositories) runs in `scripts/check.sh`.
+  - Documents: `CLAUDE.md` (language check scope, allow list rules, commands, conventions, roadmap), decision log entry in `specs/001-spec-kit-integration/design.md` (file-level allow list replaced by line-level), `specs/README.md`. `specs/architecture.md`: no change (no app component, flow, class or stored data change).
+  - Transition period (feature 1 of 3): `legacy-design.md` and a detailed `format-comparison.md`. Verdict: Spec Kit predicted all 20 changed files and needed decisions; the legacy format found the malformed-entry test case and questioned the spec's UI-text premise; `/speckit-analyze` found 9 issues (1 HIGH), all fixed before implementation, none caught by the legacy document.
+- Verification: user-visible lines compared with a baseline after US1 and US2 (identical, 81 lines); diffs contain only comments, test names and the two messages; the guard tests failed 11/11 against the old script and pass 11/11 now; quickstart steps 1–6 pass; the language check plus its tests take about 0.5 s.
+
+**Status**
+- Branch `002-english-source-text`, not committed yet; `develop` and `main` at `9484f02`.
+- `scripts/check.sh` passes: zero analyzer issues, all 117 tests pass, language check (81 tolerated lines / 78 entries) and the 11 language-check tests pass.
+- The only Chinese left in `lib/` and `test/` is the user-visible text in the allow list.
+
+**Next**
+1. Commit this branch and merge it into `develop` (then `main` if wanted).
+2. `003-i18n-language-setting` via `/speckit-specify` (transition feature 2 of 3): `flutter_localizations` + `intl` ARB files, zh-Hant default and en, in-app language selector in the watchlist app bar menu; it removes every allow list entry and deletes `scripts/language_allowlist.txt`.
+3. At the end of the transition, decide on the candidate plan template changes listed in `specs/002-english-source-text/format-comparison.md` (carry spec edge cases into the design, counts in one place, flow diagrams for non-trivial algorithms).
+4. Preview the Mermaid diagrams in `specs/` in VS Code.

@@ -1,9 +1,10 @@
 import '../models/indicator_config.dart';
 
-/// 簡單移動平均。回傳與 [values] 等長的串列，資料不足 [period] 筆的位置為 null。
+/// Simple moving average. Returns a list as long as [values]; positions with
+/// fewer than [period] values are null.
 List<double?> sma(List<double> values, int period) {
   if (period <= 0) {
-    throw ArgumentError.value(period, 'period', '必須大於 0');
+    throw ArgumentError.value(period, 'period', 'must be greater than 0');
   }
   final out = List<double?>.filled(values.length, null);
   var sum = 0.0;
@@ -19,10 +20,11 @@ List<double?> sma(List<double> values, int period) {
   return out;
 }
 
-/// 指數移動平均。以前 [period] 筆的 SMA 作為起始值，平滑係數 2 / (period + 1)。
+/// Exponential moving average. Seeded with the SMA of the first [period]
+/// values, smoothing factor 2 / (period + 1).
 List<double?> ema(List<double> values, int period) {
   if (period <= 0) {
-    throw ArgumentError.value(period, 'period', '必須大於 0');
+    throw ArgumentError.value(period, 'period', 'must be greater than 0');
   }
   final out = List<double?>.filled(values.length, null);
   if (values.length < period) {
@@ -42,7 +44,7 @@ List<double?> ema(List<double> values, int period) {
   return out;
 }
 
-/// 依設定計算對應的均線。
+/// Computes the moving average selected by [config].
 List<double?> movingAverage(List<double> values, IndicatorConfig config) {
   switch (config.type) {
     case MaType.sma:

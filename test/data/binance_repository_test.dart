@@ -19,7 +19,7 @@ const _pricesBody = '''
 ''';
 
 void main() {
-  test('parseKlines 解析 OHLCV 與時間', () {
+  test('parseKlines parses OHLCV and time', () {
     final candles = parseKlines(_klinesBody);
     expect(candles, hasLength(2));
     expect(candles[0].time.millisecondsSinceEpoch, 1700000000000);
@@ -32,13 +32,13 @@ void main() {
     expect(candles[1].isBull, isFalse);
   });
 
-  test('parseKlines 解析主動買入量（第 10 欄）', () {
+  test('parseKlines parses the taker buy volume (column 10)', () {
     final candles = parseKlines(_klinesBody);
     expect(candles[0].takerBuyVolume, 7.5);
     expect(candles[1].takerBuyVolume, 0);
   });
 
-  test('欄位不足時主動買入量為 null', () {
+  test('taker buy volume is null when the row has too few columns', () {
     final candles = parseKlines(
       '[[1700000000000,"1","2","0.5","1.5","3",1700003599999]]',
     );
@@ -46,11 +46,11 @@ void main() {
     expect(candles.single.takerBuyVolume, isNull);
   });
 
-  test('parsePrices 解析商品代碼與價格', () {
+  test('parsePrices parses symbols and prices', () {
     expect(parsePrices(_pricesBody), {'BTCUSDT': 50000.10, 'ETHUSDT': 2500.5});
   });
 
-  test('fetchCandles 帶入正確的查詢參數', () async {
+  test('fetchCandles sends the expected query parameters', () async {
     late Uri requested;
     final repo = BinanceRepository(
       client: MockClient((request) async {
@@ -71,7 +71,7 @@ void main() {
     });
   });
 
-  test('fetchPrices 取得所有報價', () async {
+  test('fetchPrices fetches all prices', () async {
     final repo = BinanceRepository(
       client: MockClient((request) async {
         expect(request.url.path, '/api/v3/ticker/price');
@@ -81,7 +81,7 @@ void main() {
     expect(await repo.fetchPrices(), containsPair('BTCUSDT', 50000.10));
   });
 
-  test('非 200 回應拋出 MarketDataException', () async {
+  test('a non-200 response throws MarketDataException', () async {
     final repo = BinanceRepository(
       client: MockClient(
         (request) async => http.Response('{"msg":"Invalid symbol."}', 400),

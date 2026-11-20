@@ -13,19 +13,24 @@ details and the architecture conventions; it does not repeat the principles.
 - Everything written to a file is English: code, comments, test names, documents, specs, commit
   messages, PR descriptions, script output. Only the conversation with the user is in Chinese.
 - Keep code, identifiers, commands, file paths and error messages as-is in replies (do not translate).
-- `scripts/check_language.sh` (part of `scripts/check.sh`) rejects CJK text in repository files.
-  `lib/` and `test/` are still excluded: their comments and test names are translated in feature
-  `002-english-source-text`, and UI text moves into ARB files with i18n in `003-i18n-language-setting`.
+- `scripts/check_language.sh` (part of `scripts/check.sh`) rejects CJK text in repository files,
+  `lib/` and `test/` included. The only tolerated CJK text is the user-visible UI text listed line by line
+  in `scripts/language_allowlist.txt` (`path<TAB>trimmed line`); it stays Chinese until
+  `003-i18n-language-setting` moves it into ARB files and deletes the list. Editing a tolerated line breaks
+  its match, so update the entry in the same change; entries may only be removed, and adding one needs the
+  user's approval (Constitution III). Stale, malformed and duplicate entries fail the check.
+  Format and rules: `specs/002-english-source-text/data-model.md`.
 
 ## Common Commands
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |
+| Tests of the language check (throwaway repositories) | `scripts/test_check_language.sh` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -41,8 +46,8 @@ details and the architecture conventions; it does not repeat the principles.
   This is tool behavior that app code cannot fix (`main()` never runs).
 
 All test, analyzer and language check output is saved in `.dev/logs/`:
-`test-latest.log`, `analyze-latest.log`, `language-latest.log`, plus `*-latest.status` (with the exit code)
-for tests and the analyzer.
+`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, plus
+`*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
 
@@ -97,8 +102,8 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    and the language check pass. After three rounds on the same problem, stop and tell the user what was tried
    and where it is stuck.
 5. **Never weaken checks to pass** (Constitution III): no deleting or skipping failing tests, loosening
-   assertions, `// ignore:`, editing `analysis_options.yaml`, or widening the language check exclusions without
-   the user's approval.
+   assertions, `// ignore:`, editing `analysis_options.yaml`, or widening the language check exclusions or
+   adding allow list entries without the user's approval.
 6. **Change `.dart` files only with the Edit / Write tools**, never with Bash (`sed`, heredocs, Python and so on).
    Reason: the project is on `/mnt/e` (a 9p mount); the VS Code Dart analysis server does not see changes written by
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
@@ -236,8 +241,8 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Analyzer**: `strict-casts` is on, so JSON values need explicit casts (`as int`, `as String`); single quotes for strings; functions declare return types.
 - **Tests**: tests that use settings persistence call `SharedPreferences.setMockInitialValues({})` first;
   widget tests use `FakeRepository` (sine-wave fake data) and find widgets by `Key(...)` (e.g. `Key('indicators-button')`).
-  New test names are English (existing Chinese test names and UI text are translated / localized in features 002 and 003).
-- **Comment language**: English. Early files still have Chinese comments until feature 002.
+  Test and group names are English; assertions that match Chinese UI text keep that text until feature 003.
+- **Comment language**: English, including documentation comments; developer-only messages (e.g. `ArgumentError`) too.
 - **Dev config files**: `.claude/` and `.vscode/` are mirrors of `dev_config/claude/` and `dev_config/vscode/`.
   `scripts/install_dev_config.sh` shows the planned add / update / delete list and then makes them identical (files that exist only in the
   installed copy are deleted; `.claude/settings.local.json` and `.claude/worktrees/` are preserved). Change hooks, skills or VS Code
@@ -260,8 +265,8 @@ Principles (architecture conventions; the general principles are in the constitu
 
 ## Roadmap (following TradingView, by priority)
 
-Planned next: `002-english-source-text` (translate comments and test names), `003-i18n-language-setting`
-(UI text via `flutter_localizations` + `intl` ARB files, zh-Hant default and en, in-app language selector in the watchlist app bar menu).
+Planned next: `003-i18n-language-setting` (UI text via `flutter_localizations` + `intl` ARB files, zh-Hant default
+and en, in-app language selector in the watchlist app bar menu; empties and deletes `scripts/language_allowlist.txt`).
 
 1. Live updates: update the last candle and the watchlist prices over WebSocket.
 2. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).

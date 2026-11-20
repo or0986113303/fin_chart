@@ -19,7 +19,7 @@ import '../state/app_state.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/indicator_sheet.dart';
 
-/// 單一商品的 K 線圖畫面。
+/// Candlestick chart screen of one symbol.
 class ChartScreen extends StatefulWidget {
   const ChartScreen({
     super.key,
