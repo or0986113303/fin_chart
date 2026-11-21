@@ -30,9 +30,11 @@ Added next to the existing `SessionStart`, `SessionEnd` and `PostToolUse` entrie
 
 - Input on stdin: the Claude Code Stop hook JSON; used fields: `stop_hook_active` (bool),
   `last_assistant_message` (string). Other fields are ignored.
-- Both hook wrappers find the project as `post_edit_analyze.sh` does:
-  `project="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"`, which resolves to
-  the repository root from `dev_config/claude/hooks/` and from the installed `.claude/hooks/` alike.
+- The Stop wrapper finds the project from `CLAUDE_PROJECT_DIR`, or else by walking up from its own
+  directory to the first directory that contains `scripts/_env.sh`. A fixed `../..` (as in
+  `post_edit_analyze.sh`) resolves to the root only from the installed `.claude/hooks/`, but to `dev_config/`
+  from `dev_config/claude/hooks/`, where the tests run it (found during implementation, T005). The reminder
+  wrapper needs no project path.
 - The Stop wrapper sources `"$project/scripts/_env.sh"`, exits 0 without output when `dart` is not on `PATH`, otherwise runs
   `dart "$PROJECT_DIR/tool/reply_language.dart"` with the same stdin, forwards its stdout, and exits 0 whatever
   the program's exit code.
