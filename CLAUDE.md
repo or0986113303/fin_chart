@@ -25,7 +25,7 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests, then the assertion report) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
@@ -33,6 +33,8 @@ details and the architecture conventions; it does not repeat the principles.
 | Tests of the language check (throwaway repositories) | `scripts/test_check_language.sh` |
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
+| Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
+| Judge a reply text like the Stop hook (`pass` or `send back`) | `dart tool/reply_language.dart --file <path>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -48,7 +50,7 @@ details and the architecture conventions; it does not repeat the principles.
   This is tool behavior that app code cannot fix (`main()` never runs).
 
 All test, analyzer and language check output is saved in `.dev/logs/`:
-`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, plus
+`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `assertions-latest.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -97,7 +99,9 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 
 0. Complete the spec-driven steps above up to the user's confirmation.
 1. **Tests first**: new logic (indicator calculations, parsing, state changes) comes with unit tests in `test/`.
-2. **Run `scripts/check.sh`**; do not judge correctness by reading alone.
+2. **Run `scripts/check.sh`**; do not judge correctness by reading alone. A task or step that says to run it is done
+   only after its own run, even when an earlier run passed and nothing seems to have changed.
+   Reason: the state changes between tasks; in 003 (T002) a step was marked done on the strength of an earlier run.
 3. **On failure read the logs**: the full `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
    `.dev/logs/language-latest.log`; explain the root cause and propose the fix before changing code.
 4. **Rerun `scripts/check.sh` after the fix**, repeating 3–4 until the analyzer reports zero issues and all tests
@@ -111,6 +115,10 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
    The PostToolUse hook below also only runs for Edit / Write, so files changed by Bash skip the immediate analysis.
    Split large changes into several Edits, or rewrite the whole file with Write.
+   **Every Edit / Write leaves the Dart file analyzable**: add an import together with its first use, write definitions
+   before or together with their uses, and make a change that cannot be split that way as one Write. An analyzer
+   error reported by the hook is fixed before the next edit.
+   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them.
    If the Problems panel disagrees with `scripts/analyze.sh`, ask the user to run "Dart: Restart Analysis Server".
 
 (The hooks below are active after `scripts/install_dev_config.sh` has run; without them, run `scripts/check.sh` after
@@ -118,6 +126,17 @@ every change yourself and `scripts/session_show.sh` at the start.)
 
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
 errors or warnings are reported back immediately. Fix them before continuing.
+
+Two hooks guard the reply language (`004-dev-guardrails`, contract `specs/004-dev-guardrails/contracts/guardrails.md`):
+- `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
+- `Stop` (`stop_reply_language.sh` → `tool/reply_language.dart`) checks the final reply: when its prose (code, paths and
+  identifiers removed) has no Han ideograph and at least 30 Latin letters, the turn is sent back once to be rewritten in
+  Traditional Chinese. A turn already sent back, unreadable input or a missing `dart` always passes, so the hook never blocks
+  the session. Messages between tool calls and sub-agent reports are covered only by the reminder.
+
+`scripts/check.sh` ends with the assertion report (`scripts/assertion_report.sh` → `tool/assertion_report.dart`): assertions and
+test cases under `test/` changed or removed since the branch forked from `develop`, and added `skip:` markers, with the old
+content. It is for review only and never changes the result; whether an item weakens a check is the owner's judgment.
 
 ## Git Branches
 
@@ -206,10 +225,13 @@ test/
   data/                          Binance response parsing (with http MockClient)
   state/                         AppState behavior and persistence
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
-  tool/                          tool/language_scan.dart (scanner rules, command line)
+  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
+                                 both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
   widget/app_flow_test.dart      main user flows incl. language switching; contains FakeRepository (pricesError to simulate failures)
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
+  reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
+  assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```
@@ -279,6 +301,10 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Environment**: `scripts/_env.sh` adds `~/development/flutter/bin` and `~/Android/Sdk` to PATH, so the scripts run without `~/.bashrc`;
   when `flutter` is not found when called directly, use the scripts in `scripts/`.
   `bootstrap.sh` is the one-time WSL setup (Flutter SDK, Android SDK, uv + Spec Kit CLI, platform files); daily work does not touch it.
+- **Temporary files**: files the assistant writes by hand (intermediate results, throwaway scripts, worktrees, outputs that do not
+  belong in the project) go to the session scratchpad named in the system prompt or to `.dev/`, never to `/tmp` or other system folders.
+  Fixtures that tests create and delete themselves (e.g. the throwaway git repositories in `test/tool/`) are not covered.
+  Reason: files outside the scratchpad are not cleaned up and are not visible to the owner.
 
 ## Market Data
 

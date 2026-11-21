@@ -86,6 +86,10 @@ flowchart TB
   subgraph devChecks["development checks (not part of the app)"]
     scan["tool/language_scan.dart<br/>CJK as comment / text / code"]
     checkLang["scripts/check_language.sh"]
+    check["scripts/check.sh<br/>analyzer + tests + language check"]
+    assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
+    assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
+    replyTool["tool/reply_language.dart<br/>Stop hook: reply in Chinese?"]
   end
 
   util["util/format"]
@@ -151,6 +155,11 @@ flowchart TB
   store --> lang
   checkLang --> scan
   scan -. "text allowed only in" .-> zhHant
+  check --> checkLang
+  check -- "last, exit code ignored" --> assertSh
+  assertSh --> assertTool
+  assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
+  stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] --> replyTool
 ```
 
 ## Main Flows
@@ -630,3 +639,9 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   app bar menu; `ChartPane.label` and `CvdConfig.label` removed; `MarketDataException` carries
   `kind` / `detail` / `statusCode`; the language check classifies CJK with `tool/language_scan.dart`
   and the allow list of `002` is gone. See [003-i18n-language-setting](003-i18n-language-setting/plan.md).
+- 2026-11-21: development guardrails (`004-dev-guardrails`), no app changes: a `UserPromptSubmit` hook adds
+  a reply-language reminder to every turn and a `Stop` hook (`tool/reply_language.dart`) sends a final reply
+  without Chinese prose back once, never blocking otherwise; `scripts/check.sh` ends with the assertion
+  report (`tool/assertion_report.dart`, `.dev/logs/assertions-latest.log`), which lists assertions and test
+  cases changed or removed and `skip:` markers added since the branch forked from `develop`, for review only,
+  never failing the check. See [004-dev-guardrails](004-dev-guardrails/plan.md).

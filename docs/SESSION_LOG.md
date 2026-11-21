@@ -264,3 +264,24 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Third and last transition feature (Constitution "Transition Period"); after it, decide on the legacy format and the plan template candidates (Mermaid flow diagram for each state change or non-trivial algorithm; carry spec edge cases into the design; counts in one place).
 3. Roadmap item 1: live updates over WebSocket.
 4. Optional: reconsider ARB files once `flutter gen-l10n` supports `material_ui` (research Decision 1).
+
+## 2026-11-21 Development guardrails (feature 004)
+
+**Done**
+- `004-dev-guardrails` (this branch), transition feature 3 of 3, full Spec Kit flow: specify → plan (owner decisions: report added `skip:` markers too; keep the 30-letter threshold) → transition documents → tasks → analyze (7 findings, 2 MEDIUM; second round 2 LOW; all fixed or recorded) → implement, 27 tasks: `2c0aaed` + `a67a02e` US1, `671882a` US2, `405f788` US3, plus documentation.
+  - US1: `UserPromptSubmit` hook `prompt_language_reminder.sh` adds a one-line "Response Language" reminder to every turn; `Stop` hook `stop_reply_language.sh` → `tool/reply_language.dart` sends a final reply whose prose (code, paths, identifiers removed) has no Han ideograph and at least 30 Latin letters back once; already sent back, unreadable input or missing `dart` always pass. 21 tests (verdicts, Stop hook I/O, both wrappers). Installed into `.claude/` by `scripts/install_dev_config.sh`.
+  - US2: `tool/assertion_report.dart` + `scripts/assertion_report.sh`: assertions and test cases under `test/` changed or removed since the merge-base with `develop` (working tree included), and added `skip:` markers, with old content; `scripts/check.sh` prints it last with a report-only result line, its exit code unchanged; log `.dev/logs/assertions-latest.log`. 30 tests, 10 of them end to end in throwaway git repositories.
+  - US3: `CLAUDE.md` rules with reasons: every Edit / Write leaves a Dart file analyzable (workflow step 6); a check task is done only after its own run (step 2); temporary files only in the session scratchpad or `.dev/` (Implementation Conventions).
+  - Documents: `specs/architecture.md` (development checks subgraph, decision log), `CLAUDE.md` (hooks paragraph, commands, logs, architecture tree), `specs/README.md` row Implemented; `format-comparison.md` filled in with the verdict and the end-of-transition recommendation; `legacy-design.md` decision log.
+- Verification: quickstart section 2 (four Stop hook outputs), section 4 (a temporary assertion change and `skip: true` in `test/util/format_test.dart` were listed as 2 items while `check.sh` exited 0, then reverted; report in 0.44 s; on `develop`, checked in a temporary worktree in the scratchpad, "no feature branch to compare") and section 5 (the three rules found by `grep`). The reminder line appears in every turn of the resumed session.
+  - Implementation surprises: the Stop wrapper's fixed `../..` pointed to `dev_config/` in the tests (contract corrected first, the wrapper now walks up to `scripts/_env.sh`); git hunk alignment can label a deleted test case `changed` (fixture adjusted without changing the expected items, recorded as a known limitation); `tee | head` in `check.sh` risked truncating the report (now reads the log); one edit used `utf8` before its import, the lapse the US3 rule addresses.
+
+**Status**
+- Branch `004-dev-guardrails`; feature commits on the branch, this note and the documentation in the final commit; not merged yet. `develop` at `3931c2f` (003 merged), `main` at `34709a5`.
+- `scripts/check.sh` passes: zero analyzer issues, all 228 tests pass (177 before the feature), language check and the 12 language-check tests pass; assertion report: none changed, removed or skipped.
+- Quickstart section 3 passed, run by the owner in a new session: `/hooks` lists both hooks; an English-only reply was sent back once, rewritten in Traditional Chinese, and the turn ended. All 27 tasks are done.
+
+**Next**
+1. Merge `004-dev-guardrails` into `develop` (and `main` if wanted).
+2. End of the transition period: the constitution amendment proposed in the 004 `format-comparison.md` Verdict (stop writing `legacy-design.md` / `format-comparison.md`; require a Mermaid flow diagram in `plan.md` for each state change or non-trivial algorithm; update `CLAUDE.md`). Needs the owner's approval through `/speckit-constitution`. Also fix the "narrow" / "widen" wording of Constitution III noticed during the 003 analysis.
+3. Roadmap item 1: live updates over WebSocket.
