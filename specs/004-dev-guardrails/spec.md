@@ -42,15 +42,16 @@ code block, and confirm only the English prose reply is sent back.
 
 The project owner runs the full project check (or commits, which runs it). Besides pass or fail, the
 output lists every test assertion and every test case that the current branch removed or changed
-compared with where it started, with file and line. The owner can review whether a change made a check
-weaker instead of relying on the assistant's word that it is equivalent.
+compared with where it started, and every test case or group it marked as skipped, with file and line.
+The owner can review whether a change made a check weaker instead of relying on the assistant's word
+that it is equivalent.
 
 **Why this priority**: it protects the rule "never weaken checks" with evidence; less urgent than the
 reply language because it only matters when tests change.
 
-**Independent Test**: On a branch, change one assertion, delete another, delete a whole test case and
-add a new assertion; run the full check; the report lists exactly the changed, deleted and removed
-items, not the added one, and the check result is unchanged.
+**Independent Test**: On a branch, change one assertion, delete another, delete a whole test case, mark
+a test case as skipped and add a new assertion; run the full check; the report lists exactly the
+changed, deleted, removed and skipped items, not the added assertion, and the check result is unchanged.
 
 **Acceptance Scenarios**:
 
@@ -60,6 +61,7 @@ items, not the added one, and the check result is unchanged.
 4. **Given** uncommitted changes to test files, **When** the full check runs, **Then** they are included in the report.
 5. **Given** any report content, **When** the full check finishes, **Then** the pass or fail result is decided only by the analyzer, the tests and the language check, exactly as before; the report never fails the check.
 6. **Given** the branch is `develop` or `main` itself, **When** the full check runs, **Then** the report states that there is no feature branch to compare and lists nothing.
+7. **Given** a branch that added a skip marker to an existing or new test case or group, **When** the full check runs, **Then** the report lists it as skipped, with the file, the new line number and the new line.
 
 ---
 
@@ -96,6 +98,9 @@ the language check and the full check pass.
 - An assertion spans several lines and only one line changes: the changed line is listed with its file and line number.
 - A test file is renamed without content changes: it is not reported as removed.
 - A changed line in a test file that is not an assertion (a comment, a variable): it is not listed.
+- The word "skip" in a comment or a test description: it is not a skip marker and is not listed.
+- A skip marker that already existed at the starting point and is unchanged: it is not listed (only
+  what the branch added).
 - The repository has no `develop` branch (for example a fresh clone with only `main`): the report states that it cannot find the starting point and lists nothing; the check is not affected.
 
 ## Requirements *(mandatory)*
@@ -106,7 +111,7 @@ the language check and the full check pass.
 - **FR-002**: Before the assistant ends a turn, its final reply MUST be checked: when the prose outside code spans and code blocks contains no Chinese character and at least a minimum amount of Latin-letter text, the turn MUST be sent back once with an instruction to rewrite the reply in Traditional Chinese.
 - **FR-003**: The end-of-reply check MUST pass replies with any Chinese prose, replies below the minimum amount of prose, and replies that cannot be read; it MUST NOT send back the same turn twice.
 - **FR-004**: The reply-language decision MUST be a function that can be tested on its own with sample replies (Chinese, English, code only, mixed, empty, unreadable input).
-- **FR-005**: The full project check MUST print a report of test assertions and test cases that the current branch changed or removed compared with its starting point on `develop`, including uncommitted changes, with file, line and old content.
+- **FR-005**: The full project check MUST print a report of test assertions and test cases that the current branch changed or removed compared with its starting point on `develop`, including uncommitted changes, with file, line and old content, and of skip markers the branch added to test cases or groups, with file, line and new content.
 - **FR-006**: The report MUST NOT change the pass or fail result of the full check; it is information for review, saved to the development logs with the other check output.
 - **FR-007**: The report MUST state clearly when nothing was changed or removed, and when there is no starting point to compare against.
 - **FR-008**: The assertion report MUST be testable without the project's own history (for example in a throwaway repository), like the existing language check tests.
@@ -119,7 +124,7 @@ the language check and the full check pass.
 ### Key Entities
 
 - **Reply-language decision**: input is the final reply text; output is pass or send back, with a reason; parameters are the minimum amount of prose and the character ranges that count as Chinese.
-- **Assertion change report**: the list of changed or removed assertions and test cases on the current branch, each with file, line and old content, plus a summary line (count, or "none", or "no starting point").
+- **Assertion change report**: the list of changed or removed assertions and test cases on the current branch, each with file, line and old content, and of added skip markers, each with file, line and new content, plus a summary line (count, or "none", or "no starting point").
 
 ## Success Criteria *(mandatory)*
 
@@ -127,7 +132,7 @@ the language check and the full check pass.
 
 - **SC-001**: In the sample set of the reply check, 100% of English-prose replies are sent back and 0% of Chinese, mixed, code-only or very short replies are sent back.
 - **SC-002**: No turn is sent back more than once (0 loops in the tests).
-- **SC-003**: For a branch with a known set of changes, the assertion report lists 100% of the changed and removed assertions and test cases, and 0 added ones or non-assertion lines.
+- **SC-003**: For a branch with a known set of changes, the assertion report lists 100% of the changed and removed assertions and test cases and of the added skip markers, and 0 added assertions or test cases, non-assertion lines, or mentions of "skip" in comments and strings.
 - **SC-004**: The full check result (pass or fail) is identical with and without assertion changes in every test case.
 - **SC-005**: The full check takes no more than 2 seconds longer than before.
 - **SC-006**: Each of the three conventions (valid intermediate edits, own check run, temporary file locations) can be found in the project guidance, with its reason.
@@ -138,7 +143,7 @@ the language check and the full check pass.
 - The end-of-reply check judges only the final reply of a turn; short messages between tool calls are covered by the reminder only.
 - The minimum amount of prose is a small fixed number of Latin letters outside code (the plan chooses the value with the sample set); it exists so that one-line commands and acknowledgements are not judged.
 - The starting point of a feature branch is where it forked from `develop`; feature branches are always created from `develop` (project workflow).
-- "Assertion" means a call of the test framework's `expect` family; "test case" means a `test` or `testWidgets` declaration; the plan confirms the exact patterns.
+- "Assertion" means a call of the test framework's `expect` family; "test case" means a `test` or `testWidgets` declaration; "skip marker" means the `skip` argument of a `test`, `testWidgets` or `group` call; the plan confirms the exact patterns. Added skip markers were added to the scope after planning, at the owner's request, because skipping a test weakens it without removing a line.
 - The report does not judge whether a change made a check weaker; it shows the evidence, and the owner judges.
 - This is transition feature 3 of 3 (Constitution "Transition Period"): `legacy-design.md` and `format-comparison.md` are written alongside the plan; after this feature, the comparisons decide whether the legacy format is dropped.
 - Item "re-run the full check for every check task" needs no tooling; it is a written rule (FR-010), followed from now on.
