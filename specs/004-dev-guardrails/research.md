@@ -159,6 +159,11 @@ for the installed version 2.1.325.
 
 ## Known limitations (accepted)
 
+- `changed` versus `removed` follows git's hunk alignment: a deleted assertion next to an unrelated added
+  line can land in the same hunk and is then reported as `changed` (found during implementation, T012: git
+  paired a deleted test case with an assertion added two lines above it). The item is still listed with its
+  old content; only the label differs.
+
 - A new `return` before an assertion or a weaker matcher on an added line weakens a test without a removed
   assertion line; the report shows the evidence it can find, and the owner reviews the rest in the diff.
 - Test cases in shell test scripts (`run_case` in `scripts/test_check_language.sh`) are not covered; the spec
