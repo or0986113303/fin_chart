@@ -147,13 +147,13 @@ check must accept it without a temporary exclusion. US3 then only deletes the al
 
 ### Tests for User Story 3
 
-- [ ] T035 [US3] Rewrite scripts/test_check_language.sh for the final rules (contracts/language-selector.md "Language check"): remove the allow list cases; keep the text-resource cases from T007; add "CJK in a test file fails", "CJK in `lib/l10n/app_strings_en.dart` fails", "re-created `scripts/language_allowlist.txt` with CJK fails", "non-Dart file with CJK fails"; run it and confirm the new cases fail against the current script
+- [X] T035 [US3] Rewrite scripts/test_check_language.sh for the final rules (contracts/language-selector.md "Language check"): remove the allow list cases; keep the text-resource cases from T007; add "CJK in a test file fails", "CJK in `lib/l10n/app_strings_en.dart` fails", "re-created `scripts/language_allowlist.txt` with CJK fails", "non-Dart file with CJK fails"; run it and confirm the new cases fail against the current script
 
 ### Implementation for User Story 3
 
-- [ ] T036 [US3] Delete scripts/language_allowlist.txt and remove the allow list logic (validation, stale / malformed / duplicate rules, the `scripts/language_allowlist.txt` exclusion) from scripts/check_language.sh; the success line matches contracts/language-selector.md exactly
-- [ ] T037 [US3] Verify quickstart steps 2 and 3: remove one member from lib/l10n/app_strings_en.dart with the Edit tool, confirm `scripts/analyze.sh` reports the missing implementation, restore it; run the `lib/language_probe.txt` probe and delete the probe
-- [ ] T038 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T036 [US3] Delete scripts/language_allowlist.txt and remove the allow list logic (validation, stale / malformed / duplicate rules, the `scripts/language_allowlist.txt` exclusion) from scripts/check_language.sh; the success line matches contracts/language-selector.md exactly
+- [X] T037 [US3] Verify quickstart steps 2 and 3: remove one member from lib/l10n/app_strings_en.dart with the Edit tool, confirm `scripts/analyze.sh` reports the missing implementation, restore it; run the `lib/language_probe.txt` probe and delete the probe
+- [X] T038 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All user stories are independently functional
 
