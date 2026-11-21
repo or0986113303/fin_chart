@@ -14,23 +14,27 @@ details and the architecture conventions; it does not repeat the principles.
   messages, PR descriptions, script output. Only the conversation with the user is in Chinese.
 - Keep code, identifiers, commands, file paths and error messages as-is in replies (do not translate).
 - `scripts/check_language.sh` (part of `scripts/check.sh`) rejects CJK text in repository files,
-  `lib/` and `test/` included. The only tolerated CJK text is the user-visible UI text listed line by line
-  in `scripts/language_allowlist.txt` (`path<TAB>trimmed line`); it stays Chinese until
-  `003-i18n-language-setting` moves it into ARB files and deletes the list. Editing a tolerated line breaks
-  its match, so update the entry in the same change; entries may only be removed, and adding one needs the
-  user's approval (Constitution III). Stale, malformed and duplicate entries fail the check.
-  Format and rules: `specs/002-english-source-text/data-model.md`.
+  `lib/` and `test/` included. Dart files are classified by `tool/language_scan.dart` (CJK in a comment,
+  in text = string literal content, or in code). The only place where CJK is accepted is the **text** of
+  the text resource `lib/l10n/app_strings_zh_hant.dart` (the Traditional Chinese UI texts); its comments
+  and code (including `${ }` expressions) stay English. Failures name the file, the line and the kind.
+  There is no allow list; adding another text resource or exclusion needs the user's approval
+  (Constitution III). Contract: `specs/003-i18n-language-setting/contracts/language-selector.md`.
 
 ## Common Commands
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests, then the assertion report) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |
 | Tests of the language check (throwaway repositories) | `scripts/test_check_language.sh` |
+| Unit tests of the language scanner | `scripts/test.sh test/tool` |
+| Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
+| Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
+| Judge a reply text like the Stop hook (`pass` or `send back`) | `dart tool/reply_language.dart --file <path>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -46,7 +50,7 @@ details and the architecture conventions; it does not repeat the principles.
   This is tool behavior that app code cannot fix (`main()` never runs).
 
 All test, analyzer and language check output is saved in `.dev/logs/`:
-`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, plus
+`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `assertions-latest.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -95,7 +99,9 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 
 0. Complete the spec-driven steps above up to the user's confirmation.
 1. **Tests first**: new logic (indicator calculations, parsing, state changes) comes with unit tests in `test/`.
-2. **Run `scripts/check.sh`**; do not judge correctness by reading alone.
+2. **Run `scripts/check.sh`**; do not judge correctness by reading alone. A task or step that says to run it is done
+   only after its own run, even when an earlier run passed and nothing seems to have changed.
+   Reason: the state changes between tasks; in 003 (T002) a step was marked done on the strength of an earlier run.
 3. **On failure read the logs**: the full `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
    `.dev/logs/language-latest.log`; explain the root cause and propose the fix before changing code.
 4. **Rerun `scripts/check.sh` after the fix**, repeating 3–4 until the analyzer reports zero issues and all tests
@@ -103,12 +109,16 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    and where it is stuck.
 5. **Never weaken checks to pass** (Constitution III): no deleting or skipping failing tests, loosening
    assertions, `// ignore:`, editing `analysis_options.yaml`, or widening the language check exclusions or
-   adding allow list entries without the user's approval.
+   adding text resources without the user's approval.
 6. **Change `.dart` files only with the Edit / Write tools**, never with Bash (`sed`, heredocs, Python and so on).
    Reason: the project is on `/mnt/e` (a 9p mount); the VS Code Dart analysis server does not see changes written by
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
    The PostToolUse hook below also only runs for Edit / Write, so files changed by Bash skip the immediate analysis.
    Split large changes into several Edits, or rewrite the whole file with Write.
+   **Every Edit / Write leaves the Dart file analyzable**: add an import together with its first use, write definitions
+   before or together with their uses, and make a change that cannot be split that way as one Write. An analyzer
+   error reported by the hook is fixed before the next edit.
+   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them.
    If the Problems panel disagrees with `scripts/analyze.sh`, ask the user to run "Dart: Restart Analysis Server".
 
 (The hooks below are active after `scripts/install_dev_config.sh` has run; without them, run `scripts/check.sh` after
@@ -116,6 +126,17 @@ every change yourself and `scripts/session_show.sh` at the start.)
 
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
 errors or warnings are reported back immediately. Fix them before continuing.
+
+Two hooks guard the reply language (`004-dev-guardrails`, contract `specs/004-dev-guardrails/contracts/guardrails.md`):
+- `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
+- `Stop` (`stop_reply_language.sh` → `tool/reply_language.dart`) checks the final reply: when its prose (code, paths and
+  identifiers removed) has no Han ideograph and at least 30 Latin letters, the turn is sent back once to be rewritten in
+  Traditional Chinese. A turn already sent back, unreadable input or a missing `dart` always passes, so the hook never blocks
+  the session. Messages between tool calls and sub-agent reports are covered only by the reminder.
+
+`scripts/check.sh` ends with the assertion report (`scripts/assertion_report.sh` → `tool/assertion_report.dart`): assertions and
+test cases under `test/` changed or removed since the branch forked from `develop`, and added `skip:` markers, with the old
+content. It is for review only and never changes the result; whether an item weakens a check is the owner's judgment.
 
 ## Git Branches
 
@@ -162,9 +183,15 @@ errors or warnings are reported back immediately. Fix them before continuing.
 ```
 lib/
   main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository
-  app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute
+  app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute;
+                                 rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates
+  l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / errorText(), of(context), forLanguage(),
+                                 delegate, appLocale() (zh + script Hant, en)
+  l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
+  l10n/app_strings_en.dart       AppStringsEn
   routing/app_routes.dart        AppRoute (sealed): HomeRoute `/`, ChartRoute `/chart/<SYMBOL>?interval=<iv>`; parse() / location.
                                  On the web the URL is the route name, so a reload restores the chart page; ChartRoute.intervals lists the intervals
+  models/app_language.dart       AppLanguage (zhHant / en): tag (`zh-Hant` / `en`, the stored value), defaultLanguage zhHant, fromTag()
   models/candle.dart             candle (OHLCV + takerBuyVolume, the taker buy volume, nullable), Candle.fromBinance()
   models/indicator_config.dart   moving average settings (MaType sma/ema, period 2–999, ARGB color, palette)
   models/macd_config.dart        MACD settings (enabled, fast/slow/signal, isValid)
@@ -173,19 +200,21 @@ lib/
   models/bollinger_config.dart   Bollinger Bands settings (enabled, period 2–999 default 20, multiplier 0.1–10 default 2)
   models/delta_config.dart       volume Delta settings (enabled)
   models/cvd_config.dart         cumulative volume Delta (CVD) settings (enabled, reset: CvdReset none/daily/weekly, UTC)
-  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd) vertical order; parsePaneOrder(), movePane()
+  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
   indicators/bollinger.dart      bollinger() → BollingerResult (middle / upper / lower), population standard deviation, pure function
   indicators/volume_delta.dart   volumeDelta() (2·taker buy volume − volume), cumulativeDelta() (running sum, drawn as a line),
                                  reset per UTC day / week by CvdReset; estimated from candle-level taker buy volume, not a per-trade footprint
-  data/market_repository.dart    market data interface + MarketDataException
+  data/market_repository.dart    market data interface + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
   data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() are testable top-level functions
-  data/settings_store.dart       SharedPreferences: watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd (JSON), paneOrder (string list)
-  state/app_state.dart           ChangeNotifier: watchlist, moving averages, Bollinger Bands, volume / Delta / CVD / RSI / MACD settings, pane order; saved on change
+  data/settings_store.dart       SharedPreferences: watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd (JSON), paneOrder (string list),
+                                 language (tag string)
+  state/app_state.dart           ChangeNotifier: watchlist, moving averages, Bollinger Bands, volume / Delta / CVD / RSI / MACD settings, pane order,
+                                 language; saved on change
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime()
-  screens/watchlist_screen.dart  home: watchlist and prices (pull to refresh)
+  screens/watchlist_screen.dart  home: watchlist and prices (pull to refresh); app bar menu → language dialog
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), loads candles, computes indicators and passes them to CandleChart
   widgets/candle_chart.dart      CandleChart (gesture state) + CandleChartPainter (price pane + bands + sub-panes)
@@ -195,7 +224,14 @@ test/
   util/                          formatting functions
   data/                          Binance response parsing (with http MockClient)
   state/                         AppState behavior and persistence
-  widget/app_flow_test.dart      main user flows; contains FakeRepository
+  l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
+  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
+                                 both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
+  widget/app_flow_test.dart      main user flows incl. language switching; contains FakeRepository (pricesError to simulate failures)
+tool/
+  language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
+  reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
+  assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```
@@ -238,10 +274,20 @@ Principles (architecture conventions; the general principles are in the constitu
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
   Temporary pickers (e.g. symbol search) may keep anonymous routes. URLs use the default hash form (`/#/chart/...`).
 - **Async loading**: `ChartScreen` drops stale responses with `_requestId`; always check `mounted` after an `await`.
+- **User-visible text**: never a string literal in a widget. Add a member to `AppStrings` (`lib/l10n/app_strings.dart`; a getter, or a
+  method with parameters for texts with values), then implement it in both `AppStringsZhHant` and `AppStringsEn` (the analyzer reports a
+  missing one). Pass values already formatted (`formatPrice()`), so each language only places them. Read texts with
+  `AppStrings.of(context)` in `build()`; store errors and validation states as values (error objects, enums, booleans) and turn them into
+  text in `build()`, so they follow a language change. Models and data carry no display text: labels of enums go through helpers such as
+  `paneName()` / `cvdLabel()`, `MarketDataException` is rendered with `errorText()`. Symbols, numbers, intervals and indicator
+  abbreviations (MA, EMA, BB, RSI, MACD, Delta, CVD) are not translated. The language follows only `AppState.language`
+  (default `zh-Hant`), never the device; it is changed only in the watchlist app bar menu.
 - **Analyzer**: `strict-casts` is on, so JSON values need explicit casts (`as int`, `as String`); single quotes for strings; functions declare return types.
 - **Tests**: tests that use settings persistence call `SharedPreferences.setMockInitialValues({})` first;
   widget tests use `FakeRepository` (sine-wave fake data) and find widgets by `Key(...)` (e.g. `Key('indicators-button')`).
-  Test and group names are English; assertions that match Chinese UI text keep that text until feature 003.
+  Test and group names are English. Tests contain no CJK: Traditional Chinese expectations come from `AppStringsZhHant()`
+  (e.g. `find.text(zh.watchlistTitle)`), English flows assert English literals. `tester.pageBack()` only knows the English back
+  tooltip; use the `tapBack()` helper in `app_flow_test.dart`, which reads the tooltip from `MaterialLocalizations`.
 - **Comment language**: English, including documentation comments; developer-only messages (e.g. `ArgumentError`) too.
 - **Dev config files**: `.claude/` and `.vscode/` are mirrors of `dev_config/claude/` and `dev_config/vscode/`.
   `scripts/install_dev_config.sh` shows the planned add / update / delete list and then makes them identical (files that exist only in the
@@ -255,6 +301,10 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Environment**: `scripts/_env.sh` adds `~/development/flutter/bin` and `~/Android/Sdk` to PATH, so the scripts run without `~/.bashrc`;
   when `flutter` is not found when called directly, use the scripts in `scripts/`.
   `bootstrap.sh` is the one-time WSL setup (Flutter SDK, Android SDK, uv + Spec Kit CLI, platform files); daily work does not touch it.
+- **Temporary files**: files the assistant writes by hand (intermediate results, throwaway scripts, worktrees, outputs that do not
+  belong in the project) go to the session scratchpad named in the system prompt or to `.dev/`, never to `/tmp` or other system folders.
+  Fixtures that tests create and delete themselves (e.g. the throwaway git repositories in `test/tool/`) are not covered.
+  Reason: files outside the scratchpad are not cleaned up and are not visible to the owner.
 
 ## Market Data
 
@@ -265,8 +315,11 @@ Principles (architecture conventions; the general principles are in the constitu
 
 ## Roadmap (following TradingView, by priority)
 
-Planned next: `003-i18n-language-setting` (UI text via `flutter_localizations` + `intl` ARB files, zh-Hant default
-and en, in-app language selector in the watchlist app bar menu; empties and deletes `scripts/language_allowlist.txt`).
+Done: `003-i18n-language-setting` (Traditional Chinese default and English through hand-written `AppStrings`, in-app
+language selector, allow list removed). ARB files with `flutter gen-l10n` were rejected because the generated code has
+analyzer issues with `material_ui` (flutter/flutter#196770, #191072); once `gen-l10n` supports `material_ui`, moving to
+ARB can be reconsidered (`AppStrings` member names already follow ARB key style). See
+`specs/003-i18n-language-setting/research.md` Decision 1.
 
 1. Live updates: update the last candle and the watchlist prices over WebSocket.
 2. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).

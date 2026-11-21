@@ -7,6 +7,7 @@ import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
 import '../indicators/rsi.dart';
 import '../indicators/volume_delta.dart';
+import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
 import '../models/candle.dart';
 import '../models/cvd_config.dart';
@@ -47,7 +48,9 @@ class _ChartScreenState extends State<ChartScreen> {
       ? widget.initialInterval
       : ChartRoute.defaultInterval;
   List<Candle>? _candles;
-  String? _error;
+
+  /// The caught error, rendered in the current language at build time.
+  Object? _error;
   bool _loading = false;
   int _requestId = 0;
 
@@ -78,7 +81,7 @@ class _ChartScreenState extends State<ChartScreen> {
         return;
       }
       setState(() {
-        _error = e.toString();
+        _error = e;
         _loading = false;
       });
     }
@@ -109,18 +112,19 @@ class _ChartScreenState extends State<ChartScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(widget.symbol),
         actions: [
           IconButton(
             key: const Key('indicators-button'),
-            tooltip: '指標',
+            tooltip: strings.indicators,
             icon: const Icon(Icons.show_chart),
             onPressed: _openIndicators,
           ),
           IconButton(
-            tooltip: '重新整理',
+            tooltip: strings.refresh,
             icon: const Icon(Icons.refresh),
             onPressed: _load,
           ),
@@ -184,7 +188,7 @@ class _ChartScreenState extends State<ChartScreen> {
         return DeltaPane(
           deltaLabel: delta.label,
           deltas: delta.enabled ? deltas : null,
-          cvdLabel: cvd.label,
+          cvdLabel: AppStrings.of(context).cvdLabel(cvd.reset),
           cvd: cvd.enabled
               ? cumulativeDelta(
                   deltas,
@@ -228,15 +232,16 @@ class _ChartScreenState extends State<ChartScreen> {
   Widget _buildChart() {
     final error = _error;
     if (error != null) {
+      final strings = AppStrings.of(context);
       return Center(
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(error, textAlign: TextAlign.center),
+              Text(strings.errorText(error), textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton(onPressed: _load, child: const Text('重試')),
+              FilledButton(onPressed: _load, child: Text(strings.retry)),
             ],
           ),
         ),

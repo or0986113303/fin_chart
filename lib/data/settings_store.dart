@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../models/app_language.dart';
 import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
@@ -22,6 +23,21 @@ class SettingsStore {
   static const String _deltaKey = 'delta';
   static const String _cvdKey = 'cvd';
   static const String _paneOrderKey = 'paneOrder';
+  static const String _languageKey = 'language';
+
+  /// Returns null when nothing is saved, or the saved value is not a known
+  /// language tag (or not a string at all).
+  Future<AppLanguage?> loadLanguage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final Object? raw = prefs.get(_languageKey);
+    return raw is String ? AppLanguage.fromTag(raw) : null;
+  }
+
+  /// Stores the language tag of [language].
+  Future<void> saveLanguage(AppLanguage language) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_languageKey, language.tag);
+  }
 
   /// Returns null when nothing is saved or the saved order is unreadable.
   Future<List<ChartPane>?> loadPaneOrder() async {

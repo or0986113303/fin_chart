@@ -1,5 +1,6 @@
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/cvd_config.dart';
 import 'package:fin_chart/models/delta_config.dart';
@@ -264,8 +265,9 @@ void main() {
       expect(state.delta.enabled, isFalse);
       expect(state.cvd, CvdConfig.defaults);
       expect(state.cvd.enabled, isFalse);
+      // The label of each reset mode is tested with AppStrings.cvdLabel()
+      // in test/l10n/app_strings_test.dart.
       expect(state.cvd.reset, CvdReset.none);
-      expect(state.cvd.label, 'CVD');
     });
 
     test('enabling and changing the CVD reset is persisted', () async {
@@ -273,7 +275,7 @@ void main() {
       expect(await state.setDelta(const DeltaConfig(enabled: true)), isTrue);
       const custom = CvdConfig(enabled: true, reset: CvdReset.weekly);
       expect(await state.setCvd(custom), isTrue);
-      expect(state.cvd.label, 'CVD（每週）');
+      expect(state.cvd.reset, CvdReset.weekly);
 
       final reloaded = await loadState();
       expect(reloaded.delta.enabled, isTrue);
@@ -346,6 +348,54 @@ void main() {
 
       SharedPreferences.setMockInitialValues({'paneOrder': 'price'});
       expect((await loadState()).paneOrder, ChartPane.defaultOrder);
+    });
+  });
+
+  group('Language', () {
+    test('defaults to Traditional Chinese', () async {
+      final state = await loadState();
+      expect(state.language, AppLanguage.defaultLanguage);
+      expect(state.language, AppLanguage.zhHant);
+    });
+
+    test('changing the language notifies once and is persisted', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setLanguage(AppLanguage.en), isTrue);
+      expect(state.language, AppLanguage.en);
+      expect(notified, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('language'), AppLanguage.en.tag);
+
+      expect((await loadState()).language, AppLanguage.en);
+    });
+
+    test('setting the same language neither notifies nor writes', () async {
+      final state = await loadState();
+      await state.setLanguage(AppLanguage.en);
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setLanguage writes again.
+      await prefs.setString('language', 'marker');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setLanguage(AppLanguage.en), isTrue);
+      expect(notified, 0);
+      expect(prefs.getString('language'), 'marker');
+    });
+
+    test('an unknown or corrupt stored value falls back to the default',
+        () async {
+      for (final Object stored in ['fr', '', 'EN', 42, true]) {
+        SharedPreferences.setMockInitialValues({'language': stored});
+        expect(
+          (await loadState()).language,
+          AppLanguage.defaultLanguage,
+          reason: 'stored $stored',
+        );
+      }
     });
   });
 

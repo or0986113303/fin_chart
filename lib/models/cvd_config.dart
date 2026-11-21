@@ -1,6 +1,7 @@
 import '../indicators/volume_delta.dart';
 
-/// User settings for the cumulative volume delta (CVD) sub-chart.
+/// User settings for the cumulative volume delta (CVD) sub-chart. The
+/// display label of each reset mode comes from `AppStrings.cvdLabel()`.
 class CvdConfig {
   const CvdConfig({this.enabled = false, this.reset = CvdReset.none});
 
@@ -25,12 +26,6 @@ class CvdConfig {
 
   bool get isValid => true;
 
-  String get label => switch (reset) {
-        CvdReset.none => 'CVD',
-        CvdReset.daily => 'CVD（每日）',
-        CvdReset.weekly => 'CVD（每週）',
-      };
-
   CvdConfig copyWith({bool? enabled, CvdReset? reset}) {
     return CvdConfig(
       enabled: enabled ?? this.enabled,
@@ -48,5 +43,5 @@ class CvdConfig {
   int get hashCode => Object.hash(enabled, reset);
 
   @override
-  String toString() => 'CvdConfig($label, enabled: $enabled)';
+  String toString() => 'CvdConfig(${reset.name}, enabled: $enabled)';
 }

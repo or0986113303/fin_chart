@@ -44,10 +44,10 @@ class BinanceRepository implements MarketRepository {
     try {
       res = await _client.get(uri);
     } on http.ClientException catch (e) {
-      throw MarketDataException('無法連線到行情伺服器：${e.message}');
+      throw MarketDataException.network(e.message);
     }
     if (res.statusCode != 200) {
-      throw MarketDataException('行情伺服器回應 ${res.statusCode}：${res.body}');
+      throw MarketDataException.status(res.statusCode, res.body);
     }
     return res.body;
   }

@@ -4,6 +4,7 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../indicators/macd.dart';
+import '../l10n/app_strings.dart';
 import '../models/candle.dart';
 import '../util/format.dart';
 
@@ -226,7 +227,7 @@ class _CandleChartState extends State<CandleChart> {
   @override
   Widget build(BuildContext context) {
     if (widget.candles.isEmpty) {
-      return const Center(child: Text('沒有資料'));
+      return Center(child: Text(AppStrings.of(context).noData));
     }
     final scheme = Theme.of(context).colorScheme;
     return LayoutBuilder(
@@ -330,6 +331,7 @@ class _Legend extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final base = Theme.of(context).textTheme.labelSmall;
     final priceColor =
         candle.isBull ? CandleChartPainter.bull : CandleChartPainter.bear;
@@ -339,8 +341,12 @@ class _Legend extends StatelessWidget {
       children: [
         Text(formatTime(candle.time, withTime: showTime), style: base),
         Text(
-          '開 ${formatPrice(candle.open)}  高 ${formatPrice(candle.high)}  '
-          '低 ${formatPrice(candle.low)}  收 ${formatPrice(candle.close)}',
+          strings.ohlcLegend(
+            formatPrice(candle.open),
+            formatPrice(candle.high),
+            formatPrice(candle.low),
+            formatPrice(candle.close),
+          ),
           key: const Key('price-legend'),
           style: base?.copyWith(color: priceColor),
         ),
@@ -351,8 +357,12 @@ class _Legend extends StatelessWidget {
           ),
         for (final band in bands)
           Text(
-            '${band.label} 上 ${_valueText(band.upper)}  '
-            '中 ${_valueText(band.middle)}  下 ${_valueText(band.lower)}',
+            strings.bandLegend(
+              band.label,
+              _valueText(band.upper),
+              _valueText(band.middle),
+              _valueText(band.lower),
+            ),
             key: ValueKey('band-legend-${band.label}'),
             style: base?.copyWith(color: band.color),
           ),
