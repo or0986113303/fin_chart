@@ -42,6 +42,8 @@ issues on this Flutter version (research Decision 1).
 
 **Constraints**: `.dart` files change only through Edit/Write; Traditional Chinese wording unchanged (FR-003); no analyzer exclusions or `// ignore:` (Constitution III)
 
+**Wording changes (FR-003)**: none. Every Traditional Chinese text keeps its current wording; texts with values keep the same Chinese order through parameters (for example `pricesError(errorText(error))` gives the same text as today's prices banner, which appends `$error` to the Chinese prefix). Any change found necessary during implementation is added here first.
+
 **Scale/Scope**: 10 files with tolerated text (8 in `lib/`, 2 in `test/`), about 60 strings; 4 new `lib/` files; 3 screens, 2 widgets, 2 models, 2 data files, `AppState`, `FinChartApp`; 1 new `tool/` script (about 150 lines) with its unit tests
 
 **Language check cost**: one `dart` process per check run when `.dart` files contain CJK; estimated 1–2 seconds
@@ -52,12 +54,12 @@ issues on this Flutter version (research Decision 1).
 
 | Principle | Gate | Status |
 | --- | --- | --- |
-| I. Design First | Spec exists on branch `003-i18n-language-setting`; Design Delta below is complete; design confirmed by the user before implementation | pending: user confirmation of the full design. Already confirmed on 2026-11-20: hand-written `AppStrings` instead of ARB (research Decision 1) and the Dart-aware language scan (Decisions 10, 12) |
+| I. Design First | Spec exists on branch `003-i18n-language-setting`; Design Delta below is complete; design confirmed by the user before implementation | pass: full design confirmed by the user on 2026-11-21 (research Decisions 1–12, Design Delta, text inventory, implementation order, no Traditional Chinese wording changes). Confirmed earlier on 2026-11-20: hand-written `AppStrings` instead of ARB (Decision 1) and the Dart-aware language scan (Decisions 10, 12) |
 | II. Testability First | Every change has a planned verification; logic is testable without UI or network | pass: `AppLanguage`, `AppStrings` helpers, `MarketDataException`, `SettingsStore` and `AppState` are unit-tested; key parity is enforced by the analyzer; the UI switch and persistence have widget tests (research Decision 11) |
 | III. Never Weaken Checks | No planned test removal, assertion loosening, `// ignore:`, analyzer or language-check relaxation | pass (approved by the user on 2026-11-20): no file is excluded; CJK is allowed only in string literal content of `lib/l10n/app_strings_zh_hant.dart`, replacing the allow list (research Decisions 10, 12). Its comments and code stay checked, so the check is stricter than both the allow list and a file exclusion (81 tolerated lines in 10 files → text content of one resource). Assertions on Chinese text are rewritten to read the same text from `AppStringsZhHant()`, not loosened; assertions on `CvdConfig.label` / `ChartPane.label` move to `test/l10n/app_strings_test.dart` with the members they test |
 | IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | pass: no new packages (ARB/`gen-l10n` would have added `intl` and `flutter_localizations` as direct dependencies) |
 
-Post-design re-check (after Phase 1): unchanged; I waits for the user's confirmation of the full design.
+Post-design re-check (after Phase 1): all gates pass; I was confirmed by the user on 2026-11-21.
 
 ## Design Delta
 
@@ -81,8 +83,8 @@ Post-design re-check (after Phase 1): unchanged; I waits for the user's confirma
 **Conflicts with the current design**:
 
 - `CLAUDE.md` roadmap says "`flutter_localizations` + `intl` ARB files"; this plan uses hand-written
-  `AppStrings` (research Decision 1). The roadmap entry is rewritten in this feature; the user confirms the
-  change at design confirmation.
+  `AppStrings` (research Decision 1). The roadmap entry is rewritten in this feature; the user confirmed the
+  change on 2026-11-21.
 - `specs/002-english-source-text/` describes the allow list as the mechanism until 003; that was its
   stated end, no conflict. The 002 documents stay as the historical record.
 - `specs/legacy/pane-order.md` and `specs/legacy/volume-delta-cvd.md` mention the model labels; they are

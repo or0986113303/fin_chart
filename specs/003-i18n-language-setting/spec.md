@@ -88,7 +88,7 @@ translation resource; the check still passes.
 - Texts with values or plurals (for example "symbol already in the watchlist", period range errors, "N tolerated"): every language places the values correctly; English uses natural word order rather than the Chinese order.
 - Error messages from the market data source: the app's own wording is translated, while details that come from the server or the network library (status codes, server text) are shown as received.
 - Longer English text in narrow places (legend lines, segmented buttons for the CVD reset mode, tooltips): text stays readable at phone width without overlapping the chart or breaking the layout.
-- The language is switched while the indicator sheet shows a validation error or while a chart is loading: open texts switch on the next display and no state is lost (entered periods, loaded candles).
+- The language is switched from the watchlist (the only place with the selector) while it shows a price error or after symbols were added or removed: the error text switches language, and the watchlist content and the navigation stack are kept. Errors on the chart page and validation errors in the indicator sheet are stored as values, not texts, so they appear in the current language whenever they are built.
 - Symbols, numbers, prices, intervals (`15m`, `1h`, ...) and indicator names (MA, EMA, BB, RSI, MACD, Delta, CVD) are not translated.
 - Number and date formats stay as they are today in both languages (this feature does not localize number or time formatting).
 
@@ -108,15 +108,15 @@ translation resource; the check still passes.
 - **FR-010**: Both languages MUST define the same set of texts; a text missing in either language MUST fail the full project check.
 - **FR-011**: Application code and tests MUST contain no CJK text; the text content of the Traditional Chinese translation resource MUST be the only place in the application source where Chinese is allowed.
 - **FR-012**: The language check allow list and the rules that serve only it MUST be removed; the language check MUST keep failing on any CJK text outside its exclusions.
-- **FR-016**: The language check MUST distinguish, inside source files, comments, text content (string values) and other code. In the Traditional Chinese translation resource only text content may contain CJK; CJK in its comments or code (including expressions embedded in a text) MUST fail. A failure MUST name the file, the line and the kind (comment, text, code).
 - **FR-013**: Tests MUST verify interface text in both languages without writing Chinese in test files (for example by reading the expected text from the translation resources), and MUST cover the language switch, its persistence and the fallback for invalid stored values.
 - **FR-014**: Existing behavior other than the interface language MUST be unchanged: the analyzer reports zero issues and every existing test passes (renamed or rewritten only where it matched Chinese text).
 - **FR-015**: Project guidance (`CLAUDE.md`, `specs/architecture.md`) MUST describe how to add a new user-visible text in both languages and the new language check scope.
+- **FR-016**: The language check MUST distinguish, inside Dart source files, comments, text content (string values) and other code. In the Traditional Chinese translation resource only text content may contain CJK; CJK in its comments or code (including expressions embedded in a text) MUST fail. A failure in a Dart file MUST name the file, the line and the kind (comment, text, code); a failure in any other file names the file and the line. (Added during planning, hence after FR-015.)
 
 ### Key Entities
 
 - **Language setting**: the user's chosen interface language (Traditional Chinese or English); stored with the other settings; default Traditional Chinese.
-- **Translation resource**: the complete set of interface texts for one language, each identified by a stable key, optionally with named values; the two resources have the same keys.
+- **Translation resource**: the complete set of interface texts for one language, each identified by a stable key, optionally with named values; the two resources have the same keys. The plan calls the Traditional Chinese resource the *text resource* (the one file where the language check accepts CJK text) and the code around the resources the *strings layer*; all three names refer to this entity.
 - **Display label**: a text that a setting or model offers for display (for example a pane name); it becomes a key resolved in the current language instead of a fixed Chinese string.
 
 ## Success Criteria *(mandatory)*
