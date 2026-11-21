@@ -1,13 +1,42 @@
 import '../models/candle.dart';
 
+/// Why fetching market data failed.
+enum MarketDataErrorKind {
+  /// The server could not be reached.
+  network,
+
+  /// The server answered with a status other than 200.
+  status,
+}
+
 /// Fetching market data failed.
+///
+/// Carries no user-facing message: screens keep the error and build the text
+/// in the current language with `AppStrings.errorText()`.
 class MarketDataException implements Exception {
-  const MarketDataException(this.message);
+  const MarketDataException.network(this.detail)
+      : kind = MarketDataErrorKind.network,
+        statusCode = null;
 
-  final String message;
+  const MarketDataException.status(int this.statusCode, this.detail)
+      : kind = MarketDataErrorKind.status;
 
+  final MarketDataErrorKind kind;
+
+  /// The network library message or the server body, unmodified.
+  final String detail;
+
+  /// The HTTP status for [MarketDataErrorKind.status], otherwise null.
+  final int? statusCode;
+
+  /// English description for logs and debugging only.
   @override
-  String toString() => message;
+  String toString() => switch (kind) {
+        MarketDataErrorKind.network =>
+          'MarketDataException: network error: $detail',
+        MarketDataErrorKind.status =>
+          'MarketDataException: status $statusCode: $detail',
+      };
 }
 
 /// Market data source. Implement this interface to replace or add a market.

@@ -1,0 +1,203 @@
+import 'package:fin_chart/data/market_repository.dart';
+import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/l10n/app_strings.dart';
+import 'package:fin_chart/l10n/app_strings_en.dart';
+import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
+import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/pane_order.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// How often [needle] occurs in [text].
+int occurrences(String text, String needle) => needle.allMatches(text).length;
+
+void main() {
+  final zh = AppStringsZhHant();
+  final en = AppStringsEn();
+
+  group('AppLanguage', () {
+    test('tags are the BCP 47 language tags', () {
+      expect(AppLanguage.zhHant.tag, 'zh-Hant');
+      expect(AppLanguage.en.tag, 'en');
+      expect(AppLanguage.values, [AppLanguage.zhHant, AppLanguage.en]);
+    });
+
+    test('Traditional Chinese is the default', () {
+      expect(AppLanguage.defaultLanguage, AppLanguage.zhHant);
+    });
+
+    test('fromTag matches tags exactly', () {
+      expect(AppLanguage.fromTag('zh-Hant'), AppLanguage.zhHant);
+      expect(AppLanguage.fromTag('en'), AppLanguage.en);
+      expect(AppLanguage.fromTag('zh'), isNull);
+      expect(AppLanguage.fromTag('EN'), isNull);
+      expect(AppLanguage.fromTag(''), isNull);
+    });
+  });
+
+  group('appLocale', () {
+    test('Traditional Chinese uses the Hant script', () {
+      final locale = appLocale(AppLanguage.zhHant);
+      expect(locale.languageCode, 'zh');
+      expect(locale.scriptCode, 'Hant');
+      expect(locale.countryCode, isNull);
+    });
+
+    test('English is plain en', () {
+      expect(appLocale(AppLanguage.en), const Locale('en'));
+    });
+  });
+
+  group('AppStrings.forLanguage', () {
+    test('returns the strings class of each language', () {
+      expect(
+          AppStrings.forLanguage(AppLanguage.zhHant), isA<AppStringsZhHant>());
+      expect(AppStrings.forLanguage(AppLanguage.en), isA<AppStringsEn>());
+    });
+
+    test('each language is named in its own language', () {
+      expect(en.languageName, 'English');
+      expect(zh.languageName, isNotEmpty);
+      expect(zh.languageName, isNot(en.languageName));
+    });
+  });
+
+  group('paneName', () {
+    test('Traditional Chinese maps every pane to its member', () {
+      expect(zh.paneName(ChartPane.price), zh.panePrice);
+      expect(zh.paneName(ChartPane.volume), zh.paneVolume);
+      expect(zh.paneName(ChartPane.delta), zh.paneDelta);
+      expect(zh.paneName(ChartPane.rsi), zh.paneRsi);
+      expect(zh.paneName(ChartPane.macd), zh.paneMacd);
+    });
+
+    test('English pane names', () {
+      expect(en.paneName(ChartPane.price), 'Price chart (candles)');
+      expect(en.paneName(ChartPane.volume), 'Volume');
+      expect(en.paneName(ChartPane.delta), 'Delta/CVD');
+      expect(en.paneName(ChartPane.rsi), 'RSI');
+      expect(en.paneName(ChartPane.macd), 'MACD');
+    });
+
+    test('indicator abbreviations are not translated', () {
+      expect(zh.paneRsi, 'RSI');
+      expect(zh.paneMacd, 'MACD');
+    });
+
+    test('pane names differ from each other in both languages', () {
+      for (final strings in [zh, en]) {
+        final names = ChartPane.values.map(strings.paneName).toSet();
+        expect(names, hasLength(ChartPane.values.length));
+      }
+    });
+  });
+
+  group('cvdLabel', () {
+    test('Traditional Chinese maps every reset mode to its member', () {
+      expect(zh.cvdLabel(CvdReset.none), zh.cvdLabelNone);
+      expect(zh.cvdLabel(CvdReset.daily), zh.cvdLabelDaily);
+      expect(zh.cvdLabel(CvdReset.weekly), zh.cvdLabelWeekly);
+    });
+
+    test('English labels', () {
+      expect(en.cvdLabel(CvdReset.none), 'CVD');
+      expect(en.cvdLabel(CvdReset.daily), 'CVD (daily)');
+      expect(en.cvdLabel(CvdReset.weekly), 'CVD (weekly)');
+    });
+
+    test('labels without reset are the plain abbreviation', () {
+      expect(zh.cvdLabelNone, 'CVD');
+      expect(zh.cvdLabelDaily, startsWith('CVD'));
+      expect(zh.cvdLabelWeekly, startsWith('CVD'));
+    });
+  });
+
+  group('errorText', () {
+    test('network errors show the library message', () {
+      const error = MarketDataException.network('Connection refused');
+      expect(en.errorText(error), en.networkError('Connection refused'));
+      expect(zh.errorText(error), zh.networkError('Connection refused'));
+      expect(en.errorText(error), contains('Connection refused'));
+      expect(zh.errorText(error), contains('Connection refused'));
+    });
+
+    test('status errors show the status and the server body', () {
+      const error = MarketDataException.status(503, 'busy');
+      for (final strings in [zh, en]) {
+        final text = strings.errorText(error);
+        expect(text, strings.serverError(503, 'busy'));
+        expect(text, contains('503'));
+        expect(text, contains('busy'));
+      }
+    });
+
+    test('other errors use toString()', () {
+      final error = StateError('boom');
+      expect(en.errorText(error), error.toString());
+      expect(zh.errorText(error), error.toString());
+    });
+  });
+
+  group('texts with values', () {
+    test('every value appears exactly once in both languages', () {
+      for (final strings in [zh, en]) {
+        final symbol = strings.symbolAlreadyInWatchlist('XYZUSDT');
+        expect(occurrences(symbol, 'XYZUSDT'), 1);
+
+        final ohlc = strings.ohlcLegend('V1', 'V2', 'V3', 'V4');
+        for (final v in ['V1', 'V2', 'V3', 'V4']) {
+          expect(occurrences(ohlc, v), 1, reason: '$v in $ohlc');
+        }
+
+        final band = strings.bandLegend('BB(20, 2)', 'V1', 'V2', 'V3');
+        expect(band, startsWith('BB(20, 2) '));
+        for (final v in ['V1', 'V2', 'V3']) {
+          expect(occurrences(band, v), 1, reason: '$v in $band');
+        }
+
+        final ma = strings.maPeriodError(2, 999);
+        expect(occurrences(ma, '2'), 1);
+        expect(occurrences(ma, '999'), 1);
+
+        expect(strings.paneOff('MACD'), startsWith('MACD'));
+        expect(strings.pricesError('detail'), contains('detail'));
+      }
+    });
+
+    test('English wording of texts with values', () {
+      expect(
+        en.symbolAlreadyInWatchlist('BTCUSDT'),
+        'BTCUSDT is already in the watchlist',
+      );
+      expect(en.ohlcLegend('1', '2', '3', '4'), 'O 1  H 2  L 3  C 4');
+      expect(en.bandLegend('BB', '1', '2', '3'), 'BB U 1  M 2  L 3');
+      expect(en.periodRangeError(2, 999), 'Period must be 2–999');
+      expect(
+        en.bollingerError(2, 999, '0.1', '10'),
+        'Period must be 2–999, multiplier 0.1–10',
+      );
+      expect(en.paneOff('MACD'), 'MACD (off)');
+    });
+  });
+
+  group('delegate', () {
+    test('supports exactly the two app locales', () {
+      expect(AppStrings.delegate.isSupported(appLocale(AppLanguage.zhHant)),
+          isTrue);
+      expect(
+          AppStrings.delegate.isSupported(appLocale(AppLanguage.en)), isTrue);
+      expect(AppStrings.delegate.isSupported(const Locale('fr')), isFalse);
+    });
+
+    test('loads the strings of the locale', () async {
+      expect(
+        await AppStrings.delegate.load(appLocale(AppLanguage.zhHant)),
+        isA<AppStringsZhHant>(),
+      );
+      expect(
+        await AppStrings.delegate.load(appLocale(AppLanguage.en)),
+        isA<AppStringsEn>(),
+      );
+    });
+  });
+}

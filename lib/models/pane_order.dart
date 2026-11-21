@@ -1,15 +1,12 @@
 /// The panes of the chart screen that can be reordered: the price chart and
 /// one entry per sub-chart (the delta histogram and CVD line share a pane).
+/// Display names come from `AppStrings.paneName()`.
 enum ChartPane {
-  price('主圖（K 線）'),
-  volume('成交量'),
-  delta('Delta／CVD'),
-  rsi('RSI'),
-  macd('MACD');
-
-  const ChartPane(this.label);
-
-  final String label;
+  price,
+  volume,
+  delta,
+  rsi,
+  macd;
 
   /// Top-to-bottom order used until the user changes it.
   static const List<ChartPane> defaultOrder = [

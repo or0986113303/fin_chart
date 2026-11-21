@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 
 import '../indicators/volume_delta.dart';
+import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
 import '../models/macd_config.dart';
@@ -21,11 +22,16 @@ class IndicatorSheet extends StatefulWidget {
   State<IndicatorSheet> createState() => _IndicatorSheetState();
 }
 
+/// Why adding a moving average was rejected.
+enum _MaError { invalidPeriod, duplicate }
+
+/// Validation errors are stored as values and turned into text in `build`,
+/// so they always appear in the current language.
 class _IndicatorSheetState extends State<IndicatorSheet> {
   final TextEditingController _period = TextEditingController();
   MaType _type = MaType.sma;
   int _color = IndicatorConfig.palette.first;
-  String? _error;
+  _MaError? _maError;
 
   late final TextEditingController _macdFast =
       TextEditingController(text: '${widget.state.macd.fast}');
@@ -33,22 +39,22 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       TextEditingController(text: '${widget.state.macd.slow}');
   late final TextEditingController _macdSignal =
       TextEditingController(text: '${widget.state.macd.signal}');
-  String? _macdError;
+  bool _macdInvalid = false;
 
   late final TextEditingController _volumeMa =
       TextEditingController(text: '${widget.state.volume.maPeriod}');
-  String? _volumeError;
+  bool _volumeInvalid = false;
 
   late final TextEditingController _rsiPeriod =
       TextEditingController(text: '${widget.state.rsi.period}');
-  String? _rsiError;
+  bool _rsiInvalid = false;
 
   late final TextEditingController _bbPeriod =
       TextEditingController(text: '${widget.state.bollinger.period}');
   late final TextEditingController _bbMultiplier = TextEditingController(
     text: BollingerConfig.formatMultiplier(widget.state.bollinger.multiplier),
   );
-  String? _bbError;
+  bool _bbInvalid = false;
 
   @override
   void dispose() {
@@ -76,12 +82,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     if (!mounted) {
       return;
     }
-    setState(() {
-      _macdError = ok
-          ? null
-          : '週期需為 ${MacdConfig.minPeriod}–${MacdConfig.maxPeriod}，'
-              '且快線小於慢線';
-    });
+    setState(() => _macdInvalid = !ok);
   }
 
   Future<void> _applyVolume() async {
@@ -93,11 +94,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     if (!mounted) {
       return;
     }
-    setState(() {
-      _volumeError = ok
-          ? null
-          : '週期需為 ${VolumeConfig.minPeriod}–${VolumeConfig.maxPeriod}';
-    });
+    setState(() => _volumeInvalid = !ok);
   }
 
   Future<void> _applyBollinger() async {
@@ -114,13 +111,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     if (!mounted) {
       return;
     }
-    setState(() {
-      _bbError = ok
-          ? null
-          : '週期需為 ${BollingerConfig.minPeriod}–${BollingerConfig.maxPeriod}，'
-              '倍數需為 ${BollingerConfig.formatMultiplier(BollingerConfig.minMultiplier)}–'
-              '${BollingerConfig.formatMultiplier(BollingerConfig.maxMultiplier)}';
-    });
+    setState(() => _bbInvalid = !ok);
   }
 
   Future<void> _applyRsi() async {
@@ -130,10 +121,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     if (!mounted) {
       return;
     }
-    setState(() {
-      _rsiError =
-          ok ? null : '週期需為 ${RsiConfig.minPeriod}–${RsiConfig.maxPeriod}';
-    });
+    setState(() => _rsiInvalid = !ok);
   }
 
   /// Title row with an on/off switch for one sub-chart.
@@ -177,7 +165,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
   }
 
   /// One row per pane in the current order, with move up / down buttons.
-  List<Widget> _paneOrderRows() {
+  List<Widget> _paneOrderRows(AppStrings strings) {
     final order = widget.state.paneOrder;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return [
@@ -188,21 +176,21 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
             Expanded(
               child: Text(
                 _paneShown(order[i])
-                    ? order[i].label
-                    : '${order[i].label}（未開啟）',
+                    ? strings.paneName(order[i])
+                    : strings.paneOff(strings.paneName(order[i])),
                 style: _paneShown(order[i]) ? null : TextStyle(color: muted),
               ),
             ),
             IconButton(
               key: ValueKey('pane-up-${order[i].name}'),
-              tooltip: '上移',
+              tooltip: strings.moveUp,
               icon: const Icon(Icons.arrow_upward),
               onPressed:
                   i == 0 ? null : () => widget.state.movePaneBy(order[i], -1),
             ),
             IconButton(
               key: ValueKey('pane-down-${order[i].name}'),
-              tooltip: '下移',
+              tooltip: strings.moveDown,
               icon: const Icon(Icons.arrow_downward),
               onPressed: i == order.length - 1
                   ? null
@@ -246,6 +234,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
   /// A single period field with an apply button.
   Widget _periodRow({
     required String label,
+    required String applyLabel,
     required TextEditingController controller,
     required Key fieldKey,
     required Key applyKey,
@@ -271,7 +260,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
           child: OutlinedButton(
             key: applyKey,
             onPressed: onApply,
-            child: const Text('套用'),
+            child: Text(applyLabel),
           ),
         ),
       ],
@@ -296,10 +285,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     if (period == null ||
         period < IndicatorConfig.minPeriod ||
         period > IndicatorConfig.maxPeriod) {
-      setState(() {
-        _error = '週期需為 ${IndicatorConfig.minPeriod}–'
-            '${IndicatorConfig.maxPeriod} 的整數';
-      });
+      setState(() => _maError = _MaError.invalidPeriod);
       return;
     }
     final added = await widget.state.addIndicator(
@@ -309,15 +295,36 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       return;
     }
     setState(() {
-      _error = added ? null : '相同的均線已存在';
+      _maError = added ? null : _MaError.duplicate;
       if (added) {
         _period.clear();
       }
     });
   }
 
+  String? _maErrorText(AppStrings strings) => switch (_maError) {
+        null => null,
+        _MaError.invalidPeriod => strings.maPeriodError(
+            IndicatorConfig.minPeriod,
+            IndicatorConfig.maxPeriod,
+          ),
+        _MaError.duplicate => strings.maDuplicate,
+      };
+
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final bbError = _bbInvalid
+        ? strings.bollingerError(
+            BollingerConfig.minPeriod,
+            BollingerConfig.maxPeriod,
+            BollingerConfig.formatMultiplier(BollingerConfig.minMultiplier),
+            BollingerConfig.formatMultiplier(BollingerConfig.maxMultiplier),
+          )
+        : null;
+    final macdError = _macdInvalid
+        ? strings.macdError(MacdConfig.minPeriod, MacdConfig.maxPeriod)
+        : null;
     final bottomInset = MediaQuery.of(context).viewInsets.bottom;
     return SafeArea(
       child: SingleChildScrollView(
@@ -330,12 +337,15 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('均線指標', style: Theme.of(context).textTheme.titleMedium),
+                Text(
+                  strings.maSectionTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
                 const SizedBox(height: 8),
                 if (indicators.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 8),
-                    child: Text('尚未加入任何指標'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(strings.noIndicators),
                   ),
                 for (final indicator in indicators)
                   Row(
@@ -345,7 +355,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                       Expanded(child: Text(indicator.label)),
                       IconButton(
                         key: ValueKey('remove-indicator-${indicator.id}'),
-                        tooltip: '移除',
+                        tooltip: strings.remove,
                         icon: const Icon(Icons.delete_outline),
                         onPressed: () =>
                             widget.state.removeIndicator(indicator.id),
@@ -364,8 +374,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                           FilteringTextInputFormatter.digitsOnly,
                         ],
                         decoration: InputDecoration(
-                          labelText: '週期（例如 50、100、200）',
-                          errorText: _error,
+                          labelText: strings.maPeriodLabel,
+                          errorText: _maErrorText(strings),
                         ),
                         onSubmitted: (_) => _add(),
                       ),
@@ -407,12 +417,12 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     key: const Key('add-indicator'),
                     onPressed: _add,
                     icon: const Icon(Icons.add),
-                    label: const Text('新增均線'),
+                    label: Text(strings.addMovingAverage),
                   ),
                 ),
                 const Divider(height: 32),
                 _subChartHeader(
-                  '布林通道（主圖）',
+                  strings.bollingerTitle,
                   const Key('bollinger-switch'),
                   widget.state.bollinger.enabled,
                   (value) => widget.state.setBollinger(
@@ -430,7 +440,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                         inputFormatters: [
                           FilteringTextInputFormatter.digitsOnly,
                         ],
-                        decoration: const InputDecoration(labelText: '週期'),
+                        decoration: InputDecoration(labelText: strings.period),
                         onSubmitted: (_) => _applyBollinger(),
                       ),
                     ),
@@ -447,8 +457,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                             RegExp(r'^\d*\.?\d{0,2}'),
                           ),
                         ],
-                        decoration: const InputDecoration(
-                          labelText: '標準差倍數',
+                        decoration: InputDecoration(
+                          labelText: strings.bollingerMultiplier,
                         ),
                         onSubmitted: (_) => _applyBollinger(),
                       ),
@@ -459,16 +469,16 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                       child: OutlinedButton(
                         key: const Key('bollinger-apply'),
                         onPressed: _applyBollinger,
-                        child: const Text('套用'),
+                        child: Text(strings.apply),
                       ),
                     ),
                   ],
                 ),
-                if (_bbError != null)
+                if (bbError != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      _bbError!,
+                      bbError,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
@@ -476,7 +486,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 const Divider(height: 32),
                 _subChartHeader(
-                  '成交量（副圖）',
+                  strings.volumeTitle,
                   const Key('volume-switch'),
                   widget.state.volume.enabled,
                   (value) => widget.state.setVolume(
@@ -484,21 +494,27 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 ),
                 _periodRow(
-                  label: '成交量均線週期',
+                  label: strings.volumeMaPeriod,
+                  applyLabel: strings.apply,
                   controller: _volumeMa,
                   fieldKey: const Key('volume-ma-field'),
                   applyKey: const Key('volume-apply'),
-                  error: _volumeError,
+                  error: _volumeInvalid
+                      ? strings.periodRangeError(
+                          VolumeConfig.minPeriod,
+                          VolumeConfig.maxPeriod,
+                        )
+                      : null,
                   onApply: _applyVolume,
                 ),
                 const Divider(height: 32),
                 Text(
-                  '成交量差 Delta／CVD（同一副圖）',
+                  strings.deltaSectionTitle,
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 _switchRow(
-                  'Delta 柱狀圖',
-                  '每根 K 線的主動買量減主動賣量',
+                  strings.deltaHistogram,
+                  strings.deltaHistogramHint,
                   const Key('delta-switch'),
                   widget.state.delta.enabled,
                   (value) => widget.state.setDelta(
@@ -506,8 +522,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 ),
                 _switchRow(
-                  'CVD 累積線',
-                  'Delta 的累計，從載入的第一根 K 線或每個時段（UTC）開始',
+                  strings.cvdLine,
+                  strings.cvdLineHint,
                   const Key('cvd-switch'),
                   widget.state.cvd.enabled,
                   (value) => widget.state.setCvd(
@@ -517,18 +533,27 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 const SizedBox(height: 8),
                 SegmentedButton<CvdReset>(
                   key: const Key('cvd-reset'),
-                  segments: const [
+                  segments: [
                     ButtonSegment(
                       value: CvdReset.none,
-                      label: Text('不重置', key: Key('cvd-reset-none')),
+                      label: Text(
+                        strings.cvdResetNone,
+                        key: const Key('cvd-reset-none'),
+                      ),
                     ),
                     ButtonSegment(
                       value: CvdReset.daily,
-                      label: Text('每日', key: Key('cvd-reset-daily')),
+                      label: Text(
+                        strings.cvdResetDaily,
+                        key: const Key('cvd-reset-daily'),
+                      ),
                     ),
                     ButtonSegment(
                       value: CvdReset.weekly,
-                      label: Text('每週', key: Key('cvd-reset-weekly')),
+                      label: Text(
+                        strings.cvdResetWeekly,
+                        key: const Key('cvd-reset-weekly'),
+                      ),
                     ),
                   ],
                   selected: {widget.state.cvd.reset},
@@ -538,7 +563,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 ),
                 const Divider(height: 32),
                 _subChartHeader(
-                  'RSI（副圖）',
+                  strings.rsiTitle,
                   const Key('rsi-switch'),
                   widget.state.rsi.enabled,
                   (value) => widget.state.setRsi(
@@ -546,16 +571,22 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 ),
                 _periodRow(
-                  label: 'RSI 週期',
+                  label: strings.rsiPeriod,
+                  applyLabel: strings.apply,
                   controller: _rsiPeriod,
                   fieldKey: const Key('rsi-period-field'),
                   applyKey: const Key('rsi-apply'),
-                  error: _rsiError,
+                  error: _rsiInvalid
+                      ? strings.periodRangeError(
+                          RsiConfig.minPeriod,
+                          RsiConfig.maxPeriod,
+                        )
+                      : null,
                   onApply: _applyRsi,
                 ),
                 const Divider(height: 32),
                 _subChartHeader(
-                  'MACD（副圖）',
+                  strings.macdTitle,
                   const Key('macd-switch'),
                   widget.state.macd.enabled,
                   (value) => widget.state.setMacd(
@@ -564,18 +595,30 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 ),
                 Row(
                   children: [
-                    _macdField('快線', _macdFast, const Key('macd-fast')),
+                    _macdField(
+                      strings.macdFast,
+                      _macdFast,
+                      const Key('macd-fast'),
+                    ),
                     const SizedBox(width: 12),
-                    _macdField('慢線', _macdSlow, const Key('macd-slow')),
+                    _macdField(
+                      strings.macdSlow,
+                      _macdSlow,
+                      const Key('macd-slow'),
+                    ),
                     const SizedBox(width: 12),
-                    _macdField('訊號', _macdSignal, const Key('macd-signal')),
+                    _macdField(
+                      strings.macdSignal,
+                      _macdSignal,
+                      const Key('macd-signal'),
+                    ),
                   ],
                 ),
-                if (_macdError != null)
+                if (macdError != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 8),
                     child: Text(
-                      _macdError!,
+                      macdError,
                       style: TextStyle(
                         color: Theme.of(context).colorScheme.error,
                       ),
@@ -587,14 +630,17 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   child: OutlinedButton(
                     key: const Key('macd-apply'),
                     onPressed: _applyMacd,
-                    child: const Text('套用 MACD 參數'),
+                    child: Text(strings.applyMacd),
                   ),
                 ),
                 const Divider(height: 32),
-                Text('圖表順序', style: Theme.of(context).textTheme.titleMedium),
-                _hint('由上到下排列；未開啟的副圖不會顯示，但會保留位置'),
+                Text(
+                  strings.paneOrderTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                _hint(strings.paneOrderHint),
                 const SizedBox(height: 4),
-                ..._paneOrderRows(),
+                ..._paneOrderRows(strings),
               ],
             );
           },

@@ -87,9 +87,31 @@ void main() {
         (request) async => http.Response('{"msg":"Invalid symbol."}', 400),
       ),
     );
-    expect(
+    await expectLater(
       repo.fetchCandles('NOPE', '1d'),
-      throwsA(isA<MarketDataException>()),
+      throwsA(
+        isA<MarketDataException>()
+            .having((e) => e.kind, 'kind', MarketDataErrorKind.status)
+            .having((e) => e.statusCode, 'statusCode', 400)
+            .having((e) => e.detail, 'detail', '{"msg":"Invalid symbol."}'),
+      ),
+    );
+  });
+
+  test('a connection failure throws a network MarketDataException', () async {
+    final repo = BinanceRepository(
+      client: MockClient(
+        (request) async => throw http.ClientException('Connection refused'),
+      ),
+    );
+    await expectLater(
+      repo.fetchPrices(),
+      throwsA(
+        isA<MarketDataException>()
+            .having((e) => e.kind, 'kind', MarketDataErrorKind.network)
+            .having((e) => e.statusCode, 'statusCode', isNull)
+            .having((e) => e.detail, 'detail', 'Connection refused'),
+      ),
     );
   });
 }
