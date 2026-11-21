@@ -18,10 +18,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../tool/language_scan.dart' show isCjk;
+
 class FakeRepository implements MarketRepository {
   FakeRepository({this.candleCount = 300});
 
   final int candleCount;
+
+  /// When set, [fetchPrices] throws it.
+  Object? pricesError;
 
   @override
   Future<List<Candle>> fetchCandles(
@@ -47,6 +52,10 @@ class FakeRepository implements MarketRepository {
 
   @override
   Future<Map<String, double>> fetchPrices() async {
+    final error = pricesError;
+    if (error != null) {
+      throw error;
+    }
     return {'BTCUSDT': 50000, 'ETHUSDT': 2500, 'SOLUSDT': 150};
   }
 }
@@ -487,5 +496,214 @@ void main() {
       find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
       findsNothing,
     );
+  });
+
+  group('Language', () {
+    Future<void> openLanguageDialog(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('app-menu')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('menu-language')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseLanguage(WidgetTester tester, AppLanguage lang) async {
+      await openLanguageDialog(tester);
+      await tester.tap(find.byKey(Key('language-${lang.tag}')));
+      await tester.pumpAndSettle();
+    }
+
+    /// Fails when a visible text or tooltip contains a CJK character.
+    void expectNoCjk(WidgetTester tester) {
+      bool hasCjk(String text) => text.runes.any(isCjk);
+      for (final element in find.byType(Text).evaluate()) {
+        final text = element.widget as Text;
+        final value = text.data ?? text.textSpan?.toPlainText() ?? '';
+        expect(hasCjk(value), isFalse, reason: 'text "$value"');
+      }
+      for (final element in find.byType(Tooltip).evaluate()) {
+        final message = (element.widget as Tooltip).message ?? '';
+        expect(hasCjk(message), isFalse, reason: 'tooltip "$message"');
+      }
+    }
+
+    Future<AppState> reloadedState() async {
+      final reloaded = AppState(SettingsStore());
+      await reloaded.load();
+      return reloaded;
+    }
+
+    testWidgets('the dialog names each language in its own language',
+        (tester) async {
+      await pumpApp(tester);
+      await openLanguageDialog(tester);
+
+      final dialog = find.byKey(const Key('language-dialog'));
+      expect(dialog, findsOneWidget);
+      for (final lang in AppLanguage.values) {
+        final option = find.byKey(Key('language-${lang.tag}'));
+        expect(
+          find.descendant(
+            of: option,
+            matching: find.text(AppStrings.forLanguage(lang).languageName),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: option, matching: find.byIcon(Icons.check)),
+          lang == AppLanguage.zhHant ? findsOneWidget : findsNothing,
+        );
+      }
+    });
+
+    testWidgets('choosing English switches every page without a restart',
+        (tester) async {
+      await pumpApp(tester);
+      await chooseLanguage(tester, AppLanguage.en);
+
+      expect(state.language, AppLanguage.en);
+      expect(find.byKey(const Key('language-dialog')), findsNothing);
+      expect(find.text('Watchlist'), findsOneWidget);
+      expectNoCjk(tester);
+
+      await tester.tap(find.byKey(const Key('add-symbol')));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a symbol, e.g. BTCUSDT'), findsOneWidget);
+      expectNoCjk(tester);
+      await tapBack(tester);
+
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Indicators'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expectNoCjk(tester);
+
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      expect(find.text('Moving averages'), findsOneWidget);
+      expect(find.text('Chart order'), findsOneWidget);
+      expectNoCjk(tester);
+    });
+
+    testWidgets('choosing Traditional Chinese restores the original wording',
+        (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await pumpApp(tester);
+      expect(find.text('Watchlist'), findsOneWidget);
+
+      await chooseLanguage(tester, AppLanguage.zhHant);
+      expect(state.language, AppLanguage.zhHant);
+      expect(find.text(zh.watchlistTitle), findsOneWidget);
+      expect(find.text('Watchlist'), findsNothing);
+    });
+
+    testWidgets('the chosen language survives a restart', (tester) async {
+      await pumpApp(tester);
+      await chooseLanguage(tester, AppLanguage.en);
+
+      await tester.pumpWidget(
+        FinChartApp(state: await reloadedState(), repository: FakeRepository()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Watchlist'), findsOneWidget);
+    });
+
+    testWidgets('a reload on a chart page keeps English', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      tester.binding.platformDispatcher.defaultRouteNameTestValue =
+          '/chart/ETHUSDT?interval=4h';
+      addTearDown(
+        tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+      );
+      await tester.pumpWidget(
+        FinChartApp(state: await reloadedState(), repository: FakeRepository()),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(ChartScreen), findsOneWidget);
+      expect(find.byTooltip('Indicators'), findsOneWidget);
+      expect(find.byTooltip('Back'), findsOneWidget);
+      expectNoCjk(tester);
+    });
+
+    testWidgets('switching keeps the watchlist and translates a shown error',
+        (tester) async {
+      final repository = FakeRepository()
+        ..pricesError = const MarketDataException.network('offline');
+      await state.addSymbol('SOLUSDT');
+      await tester.pumpWidget(
+        FinChartApp(state: state, repository: repository),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(zh.pricesError(zh.networkError('offline'))),
+        findsOneWidget,
+      );
+
+      await chooseLanguage(tester, AppLanguage.en);
+      expect(
+        find.text(
+          'Could not load prices: '
+          'Cannot reach the market data server: offline',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('SOLUSDT'), findsOneWidget);
+      expect(state.watchlist, contains('SOLUSDT'));
+      // Still the single watchlist page: the stack was not rebuilt.
+      final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+      expect(navigator.canPop(), isFalse);
+      expect(find.byType(ChartScreen), findsNothing);
+    });
+
+    testWidgets('English pages fit a 360 px wide phone', (tester) async {
+      tester.view.devicePixelRatio = 3;
+      tester.view.physicalSize = const Size(360 * 3, 760 * 3);
+      addTearDown(tester.view.reset);
+      await state.setLanguage(AppLanguage.en);
+      await state.setBollinger(state.bollinger.copyWith(enabled: true));
+      await state.setVolume(state.volume.copyWith(enabled: true));
+      await state.setDelta(state.delta.copyWith(enabled: true));
+      await state.setCvd(
+        state.cvd.copyWith(enabled: true, reset: CvdReset.weekly),
+      );
+      await state.setRsi(state.rsi.copyWith(enabled: true));
+      await state.setMacd(state.macd.copyWith(enabled: true));
+      await pumpApp(tester);
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.text('CVD (weekly)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Long press shows the crosshair legend of one candle.
+      await tester.longPress(find.byType(CandleChart));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      for (final key in [
+        const Key('cvd-reset'),
+        const Key('macd-apply'),
+        const ValueKey('pane-row-macd'),
+      ]) {
+        await tester.ensureVisible(find.byKey(key));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+      }
+
+      // Validation errors are the longest English texts of the sheet.
+      await tester.enterText(find.byKey(const Key('macd-fast')), '30');
+      await tapVisible(tester, const Key('macd-apply'));
+      await tester.enterText(
+        find.byKey(const Key('bollinger-multiplier-field')),
+        '11',
+      );
+      await tapVisible(tester, const Key('bollinger-apply'));
+      expect(find.text('Periods must be 1–999 and fast below slow'),
+          findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   });
 }

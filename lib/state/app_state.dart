@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 
 import '../data/settings_store.dart';
+import '../models/app_language.dart';
 import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
@@ -11,7 +12,8 @@ import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
 /// App state: watchlist, price-chart indicators (moving averages, Bollinger
-/// Bands) and sub-chart settings (volume, delta, CVD, RSI, MACD).
+/// Bands), sub-chart settings (volume, delta, CVD, RSI, MACD), pane order
+/// and the interface language.
 /// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
@@ -43,6 +45,23 @@ class AppState extends ChangeNotifier {
 
   CvdConfig _cvd = CvdConfig.defaults;
   CvdConfig get cvd => _cvd;
+
+  AppLanguage _language = AppLanguage.defaultLanguage;
+
+  /// The interface language; follows only this setting, never the device.
+  AppLanguage get language => _language;
+
+  /// Always returns true: every [AppLanguage] is valid. An unchanged value
+  /// neither notifies nor writes.
+  Future<bool> setLanguage(AppLanguage language) async {
+    if (language == _language) {
+      return true;
+    }
+    _language = language;
+    notifyListeners();
+    await _store.saveLanguage(_language);
+    return true;
+  }
 
   List<ChartPane> _paneOrder = ChartPane.defaultOrder;
 
@@ -85,6 +104,7 @@ class AppState extends ChangeNotifier {
     _delta = await _store.loadDelta() ?? DeltaConfig.defaults;
     _cvd = await _store.loadCvd() ?? CvdConfig.defaults;
     _paneOrder = await _store.loadPaneOrder() ?? ChartPane.defaultOrder;
+    _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
     notifyListeners();
   }
 

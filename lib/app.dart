@@ -44,25 +44,32 @@ class FinChartApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'FinChart',
-      debugShowCheckedModeBanner: false,
-      // The language follows only the in-app setting, never the device.
-      locale: appLocale(AppLanguage.defaultLanguage),
-      supportedLocales: [for (final l in AppLanguage.values) appLocale(l)],
-      localizationsDelegates: const [
-        AppStrings.delegate,
-        ...GlobalMaterialLocalizations.delegates,
-      ],
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF2962FF),
-          brightness: Brightness.dark,
+    // Rebuilding MaterialApp with a new locale keeps the navigator and its
+    // pages (the initial routes are generated once), so a language change
+    // keeps the open page and its state.
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) => MaterialApp(
+        title: 'FinChart',
+        debugShowCheckedModeBanner: false,
+        // The language follows only the in-app setting, never the device.
+        locale: appLocale(state.language),
+        supportedLocales: [for (final l in AppLanguage.values) appLocale(l)],
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(
+            seedColor: const Color(0xFF2962FF),
+            brightness: Brightness.dark,
+          ),
         ),
+        onGenerateInitialRoutes: _initialRoutes,
+        onGenerateRoute: (settings) =>
+            _buildRoute(AppRoute.parse(settings.name)),
       ),
-      onGenerateInitialRoutes: _initialRoutes,
-      onGenerateRoute: (settings) => _buildRoute(AppRoute.parse(settings.name)),
     );
   }
 }

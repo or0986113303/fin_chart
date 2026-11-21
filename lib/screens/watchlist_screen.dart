@@ -2,10 +2,14 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
 import '../l10n/app_strings.dart';
+import '../models/app_language.dart';
 import '../state/app_state.dart';
 import '../routing/app_routes.dart';
 import '../util/format.dart';
 import 'symbol_search_screen.dart';
+
+/// Entries of the app bar menu.
+enum _MenuAction { language }
 
 /// Home screen: the watchlist.
 class WatchlistScreen extends StatefulWidget {
@@ -75,6 +79,32 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     );
   }
 
+  /// Lets the user pick the interface language; each language is named in
+  /// its own language and the current one is checked.
+  Future<void> _chooseLanguage() async {
+    final strings = AppStrings.of(context);
+    final current = widget.state.language;
+    final chosen = await showDialog<AppLanguage>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        key: const Key('language-dialog'),
+        title: Text(strings.language),
+        children: [
+          for (final language in AppLanguage.values)
+            ListTile(
+              key: Key('language-${language.tag}'),
+              title: Text(AppStrings.forLanguage(language).languageName),
+              trailing: language == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.of(context).pop(language),
+            ),
+        ],
+      ),
+    );
+    if (chosen != null) {
+      await widget.state.setLanguage(chosen);
+    }
+  }
+
   /// Opens the chart by route name so the browser URL identifies it and a
   /// page reload can restore it.
   void _openChart(String symbol) {
@@ -93,6 +123,20 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             tooltip: strings.refresh,
             icon: const Icon(Icons.refresh),
             onPressed: _refresh,
+          ),
+          PopupMenuButton<_MenuAction>(
+            key: const Key('app-menu'),
+            tooltip: strings.menuTooltip,
+            onSelected: (action) => switch (action) {
+              _MenuAction.language => _chooseLanguage(),
+            },
+            itemBuilder: (context) => [
+              PopupMenuItem(
+                key: const Key('menu-language'),
+                value: _MenuAction.language,
+                child: Text(strings.language),
+              ),
+            ],
           ),
         ],
       ),
