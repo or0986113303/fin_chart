@@ -213,4 +213,10 @@ No settings keys. The report log `.dev/logs/assertions-latest.log` is overwritte
 - 2026-11-21 (plan review): the owner decided that added `skip:` arguments of test cases and groups are
   reported too (previously an open item). The report flow gains a second pass over the new file versions:
   added lines with a `skip:` marker inside a test or group call are listed as "skip added".
-- (implementation differences are added after implementation)
+- 2026-11-21 (implementation): the Stop wrapper finds the project from `CLAUDE_PROJECT_DIR`, or else by
+  walking up to the directory that contains `scripts/_env.sh`; a fixed two levels up pointed to
+  `dev_config/` when the wrapper runs from `dev_config/claude/hooks/` in the tests.
+- 2026-11-21 (implementation): "changed" versus "removed" follows git's hunk alignment; a deleted test case
+  next to an unrelated added line can be labeled "changed". The item is still listed with its old content.
+- 2026-11-21 (implementation): the report flow above does not show the skip pass added at plan review
+  (second `/speckit-analyze` round, L1); it is described in the first entry of this log.

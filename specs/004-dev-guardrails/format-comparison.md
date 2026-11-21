@@ -6,8 +6,9 @@
 - Legacy document: `legacy-design.md`
 - Transition feature: 3 of 3 (Constitution "Transition Period")
 
-> Written after both formats are complete and before `/speckit-implement`; the
-> "Implementation Scope" actual column and the Verdict are filled in after implementation.
+> Written after both formats were complete and before `/speckit-implement`; the
+> "Implementation Scope" actual column, the effort and the Verdict were filled in after implementation
+> (2026-11-21).
 
 ## Requirements
 
@@ -50,17 +51,19 @@ tables (3 + 3 + 2 options).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `tool/reply_language.dart` | yes | yes | (after implementation) |
-| `tool/assertion_report.dart` | yes | yes | |
-| `test/tool/reply_language_test.dart` | yes | yes (test plan, no file name) | |
-| `test/tool/assertion_report_test.dart` | yes | yes (test plan, no file name) | |
-| `dev_config/claude/hooks/prompt_language_reminder.sh` | yes | yes | |
-| `dev_config/claude/hooks/stop_reply_language.sh` | yes | yes | |
-| `dev_config/claude/settings.json` | yes | yes | |
-| `scripts/assertion_report.sh` | yes | yes | |
-| `scripts/check.sh` | yes | yes | |
-| `CLAUDE.md` | yes | yes | |
-| `specs/architecture.md` | yes | yes | |
+| `tool/reply_language.dart` | yes | yes | yes (226 lines) |
+| `tool/assertion_report.dart` | yes | yes | yes (661 lines) |
+| `test/tool/reply_language_test.dart` | yes | yes (test plan, no file name) | yes (21 tests, also runs both hook wrappers) |
+| `test/tool/assertion_report_test.dart` | yes | yes (test plan, no file name) | yes (30 tests, 10 in throwaway git repositories) |
+| `dev_config/claude/hooks/prompt_language_reminder.sh` | yes | yes | yes |
+| `dev_config/claude/hooks/stop_reply_language.sh` | yes | yes | yes (project lookup changed, see Verdict) |
+| `dev_config/claude/settings.json` | yes | yes | yes |
+| `scripts/assertion_report.sh` | yes | yes | yes |
+| `scripts/check.sh` | yes | yes | yes |
+| `CLAUDE.md` | yes | yes | yes |
+| `specs/architecture.md` | yes | yes | yes |
+| `.claude/hooks/*.sh`, `.claude/settings.json` (installed mirror) | implicit (install step in tasks) | implicit | yes (separate commit) |
+| `specs/README.md` | yes (Phase 6) | no | yes |
 
 Diagrams: the legacy flow diagrams show both decision sequences in one view, including the order of the
 reply checks; Spec Kit has a state diagram of the turn in `data-model.md` but the report algorithm only as
@@ -68,10 +71,49 @@ prose in `research.md` Decision 8–9.
 
 ## Effort
 
-- Time or size of each format: (after implementation)
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Size: Spec Kit documents about 1,020 lines (spec 150, plan 151, research 171, data model 148,
+  contract 129, quickstart 69, tasks 206) against 216 lines for the legacy document, about 4.7 times,
+  the same ratio as in 003.
+- Issues found by `/speckit-analyze`: first round 7 (2 MEDIUM: functions and signatures named only in
+  `tasks.md`, not in `data-model.md`; SC-004 verifiable only by reading `check.sh`; 5 LOW: how the
+  wrappers find the project, detached `HEAD`, "Chinese character" vs Han ideographs, sub-agents without an
+  automated test, unclear wording), second round 2 LOW (D1: two tables describing the report outcomes;
+  L1: the legacy report flow lacks the skip pass). The legacy document caught none of the first round in
+  substance; L1 is a finding about the legacy document itself: it was not updated after the plan review
+  except in its Decision Log.
+- Implementation: 27 tasks in 4 commits (US1, the `.claude` mirror, US2, US3) plus documentation;
+  9 code, test, script and hook files (+1,900 lines, without the mirror); tests 177 → 228.
+- Manual verification: quickstart section 2 (four Stop hook outputs), section 4 (SC-004 end to end,
+  report in 0.44 s, `develop` checked in a temporary worktree) and section 5 done. Section 3, run by the
+  owner in a new session on 2026-11-21: passed (`/hooks` lists both hooks; an English-only reply was sent
+  back once, rewritten in Traditional Chinese, and the turn ended without a second send-back).
 
 ## Verdict
 
-(filled in after implementation; this is the last transition feature, so the verdict also proposes the
-constitution amendment for the end of the transition)
+- Which document predicted the implementation better, and why: Spec Kit. All 11 predicted files were
+  changed and no unpredicted code file appeared; the function and class names of `data-model.md` (after
+  analysis finding F1) were implemented unchanged, and the contract fixed the exact reminder line, the
+  Stop hook output and the report format the tests assert. The legacy document predicted the same files
+  but not their interfaces, and its report flow went stale when the scope grew at plan review (L1).
+- What the other format caught that this one missed: before the plan review, the legacy "Open Items"
+  raised the skip-marker gap in the same way as the Spec Kit known limitation; neither caught anything the
+  other missed after that. Neither format predicted the implementation surprises:
+  1. The Stop wrapper's fixed `../..` (copied from `post_edit_analyze.sh`, and written into the contract by
+     analysis finding U1) resolves to `dev_config/` where the tests run it; the contract was corrected
+     first, then the script walks up to `scripts/_env.sh`.
+  2. git aligned a deleted test case with an unrelated added assertion in one hunk, so it is labeled
+     `changed`; recorded as a known limitation in `research.md`, the item is still listed.
+  3. `tee | head -n 1` in `check.sh` could truncate the report by SIGPIPE; the summary is read from the log.
+  4. A null-aware map element needs a newer SDK than the project's constraint.
+  5. One edit used `utf8` before its import, so the hook reported an error: the very lapse the US3 rule
+     now addresses.
+- Recommendation for the end of the transition (third of three features: 002, 003, 004): in all three
+  comparisons Spec Kit predicted the implementation better, while the legacy document added value only
+  through its diagrams (002, 003) or an open item that Spec Kit also listed (004), at about a fifth of the
+  size but also without upkeep after review. Proposed constitution amendment, which needs the owner's
+  approval through `/speckit-constitution`:
+  1. End the transition period: `legacy-design.md` and `format-comparison.md` are no longer written, and
+     their templates in `.specify/templates/overrides/` are removed or kept only as history.
+  2. Keep what the legacy format did well: `plan.md` must contain a Mermaid flow diagram for each state
+     change or non-trivial algorithm (the candidate from 002 and 003), next to the Design Delta.
+  3. Update the "Transition period" paragraph of `CLAUDE.md` accordingly.

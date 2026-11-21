@@ -82,7 +82,7 @@ section 2 gives the expected outputs by hand; quickstart section 3 in a new sess
 - [X] T006 [US1] Add the `UserPromptSubmit` and `Stop` entries of contracts/guardrails.md "Hook configuration" to `dev_config/claude/settings.json`
 - [X] T007 [US1] Run `scripts/install_dev_config.sh` (review the planned add / update list: only the two new hooks and `settings.json` are expected), then `scripts/install_dev_config.sh -y`; verify `.claude/settings.json` has both entries (quickstart prerequisites)
 - [X] T008 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
-- [X] T009 [US1] Manual verification: quickstart section 2 by hand (record the four outputs); quickstart section 3 needs a new session, so ask the owner to run it after this phase and record the result in `format-comparison.md` later (T024) [section 2 done 2026-11-21: all four outputs as expected; section 3 pending in a new session]; the sub-agent edge case (spec: sub-agent reports are not checked) has no automated test because Claude Code fires the settings-level `Stop` hook only for the main agent (research Decision 1); note in the same record whether a sub-agent run in that session was left alone
+- [X] T009 [US1] Manual verification: quickstart section 2 by hand (record the four outputs); quickstart section 3 needs a new session, so ask the owner to run it after this phase and record the result in `format-comparison.md` later (T024) [section 2 done 2026-11-21: all four outputs as expected; section 3 passed in a new session, run by the owner]; the sub-agent edge case (spec: sub-agent reports are not checked) has no automated test because Claude Code fires the settings-level `Stop` hook only for the main agent (research Decision 1); note in the same record whether a sub-agent run in that session was left alone
 
 **Checkpoint**: the Stop hook is installed and active from the next session; report to the user
 
@@ -150,11 +150,11 @@ automatically (documentation); verified by reading (SC-006).
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T023 Update `specs/architecture.md` as listed in plan.md Design Delta: the "development checks" subgraph (`tool/reply_language.dart`, `tool/assertion_report.dart`, `scripts/check.sh`, `scripts/assertion_report.sh`) and a Decision Log entry
-- [ ] T024 Transition period: update `format-comparison.md` (actual column, effort, `/speckit-analyze` findings, the result of quickstart section 3, the Verdict with the recommendation for the end of the transition) and the Decision Log of `legacy-design.md`
-- [ ] T025 Update `CLAUDE.md` for FR-012: the hooks paragraph (reminder and Stop hooks, never blocking), the commands table (`scripts/assertion_report.sh`, `dart tool/reply_language.dart --file <path>`), the logs list (`assertions-latest.log`), the Architecture tree (`tool/`, `test/tool/`); set the 004 row of `specs/README.md` to Implemented
-- [ ] T026 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including that the constitution amendment ending the transition period is the next step (needs the owner's approval, `/speckit-constitution`)
-- [ ] T027 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T023 Update `specs/architecture.md` as listed in plan.md Design Delta: the "development checks" subgraph (`tool/reply_language.dart`, `tool/assertion_report.dart`, `scripts/check.sh`, `scripts/assertion_report.sh`) and a Decision Log entry
+- [X] T024 Transition period: update `format-comparison.md` (actual column, effort, `/speckit-analyze` findings, the result of quickstart section 3, the Verdict with the recommendation for the end of the transition) and the Decision Log of `legacy-design.md` [quickstart section 3 passed, run by the owner on 2026-11-21]
+- [X] T025 Update `CLAUDE.md` for FR-012: the hooks paragraph (reminder and Stop hooks, never blocking), the commands table (`scripts/assertion_report.sh`, `dart tool/reply_language.dart --file <path>`), the logs list (`assertions-latest.log`), the Architecture tree (`tool/`, `test/tool/`); set the 004 row of `specs/README.md` to Implemented
+- [X] T026 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including that the constitution amendment ending the transition period is the next step (needs the owner's approval, `/speckit-constitution`)
+- [X] T027 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 

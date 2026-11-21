@@ -25,7 +25,7 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests, then the assertion report) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
@@ -33,6 +33,8 @@ details and the architecture conventions; it does not repeat the principles.
 | Tests of the language check (throwaway repositories) | `scripts/test_check_language.sh` |
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
+| Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
+| Judge a reply text like the Stop hook (`pass` or `send back`) | `dart tool/reply_language.dart --file <path>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -48,7 +50,7 @@ details and the architecture conventions; it does not repeat the principles.
   This is tool behavior that app code cannot fix (`main()` never runs).
 
 All test, analyzer and language check output is saved in `.dev/logs/`:
-`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, plus
+`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `assertions-latest.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -124,6 +126,17 @@ every change yourself and `scripts/session_show.sh` at the start.)
 
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
 errors or warnings are reported back immediately. Fix them before continuing.
+
+Two hooks guard the reply language (`004-dev-guardrails`, contract `specs/004-dev-guardrails/contracts/guardrails.md`):
+- `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
+- `Stop` (`stop_reply_language.sh` → `tool/reply_language.dart`) checks the final reply: when its prose (code, paths and
+  identifiers removed) has no Han ideograph and at least 30 Latin letters, the turn is sent back once to be rewritten in
+  Traditional Chinese. A turn already sent back, unreadable input or a missing `dart` always passes, so the hook never blocks
+  the session. Messages between tool calls and sub-agent reports are covered only by the reminder.
+
+`scripts/check.sh` ends with the assertion report (`scripts/assertion_report.sh` → `tool/assertion_report.dart`): assertions and
+test cases under `test/` changed or removed since the branch forked from `develop`, and added `skip:` markers, with the old
+content. It is for review only and never changes the result; whether an item weakens a check is the owner's judgment.
 
 ## Git Branches
 
@@ -212,10 +225,13 @@ test/
   data/                          Binance response parsing (with http MockClient)
   state/                         AppState behavior and persistence
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
-  tool/                          tool/language_scan.dart (scanner rules, command line)
+  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
+                                 both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
   widget/app_flow_test.dart      main user flows incl. language switching; contains FakeRepository (pricesError to simulate failures)
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
+  reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
+  assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```
