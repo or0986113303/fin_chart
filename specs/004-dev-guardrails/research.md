@@ -89,6 +89,8 @@ for the installed version 2.1.325.
   and uncommitted changes of tracked files are included (FR-005, acceptance scenario 4); only `.dart` files are
   considered; added skip markers come from the same diff (Decision 11). On `develop` or `main` the report says there is no feature branch to compare; without a
   `develop` branch it says the starting point cannot be found (FR-007). Any git failure is reported as one line.
+  A detached `HEAD` (for example during a rebase or a bisect) is treated like a feature branch and compared
+  with the merge-base of `develop`, because it is never `develop` or `main` by name.
 - **Rationale**: feature branches are created from `develop` (project workflow), so the merge-base is where
   the branch started even after `develop` moved on. Untracked new test files can only add assertions, which
   are not reported. `-M` keeps a rename without content changes out of the report (spec edge case).

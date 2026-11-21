@@ -42,6 +42,7 @@ Constants are defined once here; other documents reference them.
 | `replyVerdict(String reply)` | reply → `ReplyVerdict` | `chinese`, `tooShort` or `english` on `replyProse(reply)` |
 | `hookVerdict(String stdin)` | hook input → `ReplyVerdict` | `unreadable` / `alreadySentBack` first, then `replyVerdict(last_assistant_message)` |
 | `stopHookOutput(String stdin)` | hook input → `String?` | the block JSON when `hookVerdict(stdin).sendBack`, otherwise `null`; never throws |
+| `runReplyLanguage(List<String> args, String stdin, StringSink out, StringSink err)` | CLI → `int` exit code | no arguments: writes `stopHookOutput(stdin)` (if any) to `out`, returns 0; `--file <path>`: contract "Reply check CLI"; `main()` only reads stdin and calls it |
 
 ### State transitions of one turn
 
@@ -119,15 +120,29 @@ lines (for example `\ No newline at end of file`, `rename from`) are skipped.
 one `skipAdded` item per added skip line inside a new `testCase` / `group` range (needs `newSource`; absent
 for a deleted file); removed lines outside all ranges are ignored.
 
+### Report functions
+
+| Function | Input → output | Rule |
+| --- | --- | --- |
+| `formatReport(ReportOutcome outcome)` | outcome → `String` | the summary line and the item blocks of contracts/guardrails.md "Report format"; pure, so every format is unit tested |
+| `runAssertionReport(List<String> args, StringSink out, StringSink err, {String? workingDirectory})` | CLI → `Future<int>` exit code | runs git in `workingDirectory` (default: the current directory), builds the `ReportOutcome`, writes `formatReport()` to `out`; 0 for every outcome, 2 for any argument; `main()` sets `exitCode` from it |
+
+`ReportOutcome` (sealed): `OnNoCompareBranch(branch)`, `NoBaseBranch()`, `GitFailed(message)`,
+`Compared(base, changes)` where `base` is the abbreviated merge-base and `changes` the `AssertionChange`
+items (empty for "None").
+
 ### Report outcome
 
-| Outcome | Summary line (first line of the report) |
+The `ReportOutcome` subclasses of "Report functions" map to the report lines of
+[contracts/guardrails.md](contracts/guardrails.md) "Report format":
+
+| `ReportOutcome` | Report |
 | --- | --- |
-| on `develop` / `main` | see [contracts/guardrails.md](contracts/guardrails.md) "Report format" |
-| no `develop` branch | same |
-| git failure | same |
-| no items | same |
-| items | same, followed by one block per item |
+| `OnNoCompareBranch(branch)` | `On <branch>: no feature branch to compare.` |
+| `NoBaseBranch()` | `No develop branch: cannot find the starting point.` |
+| `GitFailed(message)` | `git failed: <message>` |
+| `Compared(base, [])` | `None changed, removed or skipped since develop (...)` |
+| `Compared(base, changes)` | `<n> changed, removed or skipped since develop (...):` followed by one block per item |
 
 The CLI always exits 0 for these outcomes (2 only for a usage error), and `scripts/check.sh` ignores the
 exit code in any case.

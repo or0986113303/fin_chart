@@ -66,7 +66,7 @@ section 2 gives the expected outputs by hand; quickstart section 3 in a new sess
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T001 [US1] Create the skeleton `tool/reply_language.dart`: file comment (purpose, usage, design links to `specs/004-dev-guardrails/`), the constants `minLatinLetters`, `hanRanges`, `sendBackReason` (data-model.md "Reply check" constants; `sendBackReason` text from contracts/guardrails.md "Stop hook"), `ReplyReason`, `ReplyVerdict` (data-model.md `ReplyVerdict.reason`, `ReplyVerdict.sendBack`, `ReplyVerdict.hanCount`, `ReplyVerdict.latinCount`), and `replyProse()`, `replyVerdict()`, `hookVerdict()`, `stopHookOutput()`, `runReplyLanguage(List<String> args, String stdin, StringSink out, StringSink err) → int` and `main()` with bodies that throw `UnimplementedError` (only `main()` reads stdin and calls `runReplyLanguage`)
+- [ ] T001 [US1] Create the skeleton `tool/reply_language.dart`: file comment (purpose, usage, design links to `specs/004-dev-guardrails/`), the constants `minLatinLetters`, `hanRanges`, `sendBackReason` (data-model.md "Reply check" constants; `sendBackReason` text from contracts/guardrails.md "Stop hook"), `ReplyReason`, `ReplyVerdict` (data-model.md `ReplyVerdict.reason`, `ReplyVerdict.sendBack`, `ReplyVerdict.hanCount`, `ReplyVerdict.latinCount`), and `replyProse()`, `replyVerdict()`, `hookVerdict()`, `stopHookOutput()`, `runReplyLanguage()` (signatures from data-model.md "Reply check" functions) and `main()` with bodies that throw `UnimplementedError` (only `main()` reads stdin and calls `runReplyLanguage`)
 - [ ] T002 [US1] Write `test/tool/reply_language_test.dart` (English names, no CJK in the file: Chinese samples built with `String.fromCharCodes`):
   - group `replyProse`: fenced blocks (``` and ~~~, unclosed), inline code, link targets, URLs and path-like tokens (`/`, `\`, `_`, `=`, `@`, `::`, dot between word characters) are removed; ordinary words stay (research Decision 4)
   - group `replyVerdict` (SC-001): English paragraph → `english`; Chinese prose with English paths and commands → `chinese`; a Chinese sentence plus a long English error quote → `chinese`; Markdown table of file names with a Chinese heading → `chinese`; code block only → `tooShort`; `Done.` → `tooShort`; empty → `tooShort`; English prose inside a code block only → `tooShort`; full-width punctuation with English prose → `english` (Decision 3); the "Extension Hooks" block alone → `english`; 29 vs 30 Latin letters boundary (`minLatinLetters`)
@@ -82,7 +82,7 @@ section 2 gives the expected outputs by hand; quickstart section 3 in a new sess
 - [ ] T006 [US1] Add the `UserPromptSubmit` and `Stop` entries of contracts/guardrails.md "Hook configuration" to `dev_config/claude/settings.json`
 - [ ] T007 [US1] Run `scripts/install_dev_config.sh` (review the planned add / update list: only the two new hooks and `settings.json` are expected), then `scripts/install_dev_config.sh -y`; verify `.claude/settings.json` has both entries (quickstart prerequisites)
 - [ ] T008 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
-- [ ] T009 [US1] Manual verification: quickstart section 2 by hand (record the four outputs); quickstart section 3 needs a new session, so ask the owner to run it after this phase and record the result in `format-comparison.md` later (T024)
+- [ ] T009 [US1] Manual verification: quickstart section 2 by hand (record the four outputs); quickstart section 3 needs a new session, so ask the owner to run it after this phase and record the result in `format-comparison.md` later (T024); the sub-agent edge case (spec: sub-agent reports are not checked) has no automated test because Claude Code fires the settings-level `Stop` hook only for the main agent (research Decision 1); note in the same record whether a sub-agent run in that session was left alone
 
 **Checkpoint**: the Stop hook is installed and active from the next session; report to the user
 
@@ -99,12 +99,12 @@ cases; quickstart section 4.
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T010 [US2] Create the skeleton `tool/assertion_report.dart`: file comment (purpose, usage, design links), the constants `baseBranch`, `noCompareBranches`, `testDirectory` (data-model.md "Assertion report" constants), `CallKind`, `CallRange` (data-model.md `CallRange.kind`, `CallRange.name`, `CallRange.firstLine`, `CallRange.lastLine`), `TestSourceScan` (`calls`, `skipLines`), `DiffHunk` (`DiffHunk.removed`, `DiffHunk.added`, `DiffHunk.addsLines`), `DiffFile` (`DiffFile.oldPath`, `DiffFile.newPath`, `DiffFile.hunks`, `DiffFile.deleted`), `ChangeKind`, `AssertionChange` (`AssertionChange.kind`, `AssertionChange.call`, `AssertionChange.path`, `AssertionChange.fileDeleted`, `AssertionChange.lines`), and `scanTestSource()`, `parseUnifiedDiff()`, `findChanges()`, `formatReport()`, `runAssertionReport(List<String> args, StringSink out, StringSink err, {String? workingDirectory}) → Future<int>` and `main()` with bodies that throw `UnimplementedError`
+- [ ] T010 [US2] Create the skeleton `tool/assertion_report.dart`: file comment (purpose, usage, design links), the constants `baseBranch`, `noCompareBranches`, `testDirectory` (data-model.md "Assertion report" constants), `CallKind`, `CallRange` (data-model.md `CallRange.kind`, `CallRange.name`, `CallRange.firstLine`, `CallRange.lastLine`), `TestSourceScan` (`calls`, `skipLines`), `DiffHunk` (`DiffHunk.removed`, `DiffHunk.added`, `DiffHunk.addsLines`), `DiffFile` (`DiffFile.oldPath`, `DiffFile.newPath`, `DiffFile.hunks`, `DiffFile.deleted`), `ChangeKind`, `AssertionChange` (`AssertionChange.kind`, `AssertionChange.call`, `AssertionChange.path`, `AssertionChange.fileDeleted`, `AssertionChange.lines`), and `ReportOutcome` and its subclasses (data-model.md "Report functions"), `scanTestSource()`, `parseUnifiedDiff()`, `findChanges()`, `formatReport()`, `runAssertionReport()` (signatures from data-model.md "Report functions") and `main()` with bodies that throw `UnimplementedError`
 - [ ] T011 [US2] Write the unit tests in `test/tool/assertion_report_test.dart`:
   - group `scanTestSource` (research Decisions 8 and 11): single-line and multi-line `expect`; `expectLater`, `expectAsync1`; `test`, `testWidgets` and `group` with full ranges; parentheses inside single, double, triple-quoted and raw strings and inside `${ }`; names in comments and strings ignored; `myexpect(`, `expected(`, `foo.test(` ignored; unbalanced call runs to the end; `skipLines` for `skip: true` and `skip :`, not for `skip` in comments, strings, `.skip:` or `skipped:`
   - group `parseUnifiedDiff`: hunk headers with and without counts (`@@ -5 +5 @@`, `@@ -3,0 +4,2 @@`), old and new line numbering, new file (`/dev/null`), deleted file, rename with changes, `\ No newline at end of file` skipped, several files
   - group `findChanges`: changed vs removed by `addsLines`; one item per touched range with all its removed lines; a test case reports only its name line; a changed comment or variable outside ranges → nothing; deleted file → all ranges `removed` with `fileDeleted`; an added `skip:` line inside a test or group → `skipAdded` with the innermost call; `skip: false` → `skip: true` → one `skipAdded`; an added assertion → nothing
-  - group `formatReport`: every summary line and block format of contracts/guardrails.md "Report format", ordered by path then line
+  - group `formatReport`: every `ReportOutcome` (data-model.md "Report functions") gives the summary line and block format of contracts/guardrails.md "Report format", ordered by path then line
 - [ ] T012 [US2] Write the end-to-end tests in `test/tool/assertion_report_test.dart` (group `runAssertionReport`), each in a throwaway git repository from `Directory.systemTemp.createTempSync`, deleted in `tearDown`, git run with `-c user.name=test -c user.email=test@example.invalid`; fixture: a `develop` branch with `test/a_test.dart` and `test/b_test.dart`, then a feature branch:
   - change one assertion, delete another, delete a test case, add a skip marker, add a new assertion, all committed → exactly the changed, removed and skip added items (SC-003)
   - the same kind of change left uncommitted → included (US2 scenario 4)
@@ -112,6 +112,7 @@ cases; quickstart section 4.
   - only additions → the "None changed, removed or skipped" line (US2 scenario 3)
   - rename without content change, comment-only change → nothing reported
   - on `develop` and on `main` → "On <branch>: no feature branch to compare." (US2 scenario 6)
+  - detached `HEAD` at the feature commit → compared like the feature branch (research Decision 7)
   - repository without `develop` → "No develop branch: cannot find the starting point."
   - `develop` moved on after the fork with an assertion change there → not reported (merge-base)
   - an argument → exit 2; every other case exit 0 (SC-004 at the CLI level)
@@ -125,7 +126,7 @@ cases; quickstart section 4.
 - [ ] T017 [P] [US2] Create `scripts/assertion_report.sh` per contracts/guardrails.md "Report wrapper" (log `.dev/logs/assertions-latest.log`, always exit 0, `dart` missing message)
 - [ ] T018 [US2] Change `scripts/check.sh` per contracts/guardrails.md "Full check": run the report after the language check tests, print it, add the `assertions: report only (...)` result line, keep the exit code formula unchanged; update its header comment
 - [ ] T019 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
-- [ ] T020 [US2] Verify quickstart section 4: `time scripts/assertion_report.sh` well under 2 s (SC-005); the temporary `expect` and `skip: true` edits are reported and reverted with `git checkout -- <file>` (check `git status` afterwards); on `develop` the "no feature branch" line
+- [ ] T020 [US2] Verify quickstart section 4: `time scripts/assertion_report.sh` well under 2 s (SC-005); the temporary `expect` and `skip: true` edits are reported and reverted with `git checkout -- <file>` (check `git status` afterwards); on `develop` the "no feature branch" line; SC-004 end to end: with the temporary `expect` edit still in place, run `scripts/check.sh` once and confirm the result line `assertions: report only (1 changed, removed or skipped ...)` and exit code 0, then revert
 
 **Checkpoint**: every full check and commit shows the report; report to the user
 
@@ -163,8 +164,7 @@ automatically (documentation); verified by reading (SC-006).
 
 - **Setup / Foundational**: empty
 - **US1 (Phase 3)**, **US2 (Phase 4)**, **US3 (Phase 5)**: independent of each other; done in priority order
-  P1 → P2 → P3. T018 and T025 both touch documentation of `check.sh` only through different files
-  (`scripts/check.sh` vs `CLAUDE.md`)
+  P1 → P2 → P3. T018 changes `scripts/check.sh` and T025 documents it in `CLAUDE.md`; no file conflict
 - **Documentation and Handoff (Phase 6)**: after all stories; T024 needs the owner's result of quickstart
   section 3 (T009)
 

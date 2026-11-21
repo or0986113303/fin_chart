@@ -30,7 +30,10 @@ Added next to the existing `SessionStart`, `SessionEnd` and `PostToolUse` entrie
 
 - Input on stdin: the Claude Code Stop hook JSON; used fields: `stop_hook_active` (bool),
   `last_assistant_message` (string). Other fields are ignored.
-- The wrapper sources `scripts/_env.sh`, exits 0 without output when `dart` is not on `PATH`, otherwise runs
+- Both hook wrappers find the project as `post_edit_analyze.sh` does:
+  `project="${CLAUDE_PROJECT_DIR:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"`, which resolves to
+  the repository root from `dev_config/claude/hooks/` and from the installed `.claude/hooks/` alike.
+- The Stop wrapper sources `"$project/scripts/_env.sh"`, exits 0 without output when `dart` is not on `PATH`, otherwise runs
   `dart "$PROJECT_DIR/tool/reply_language.dart"` with the same stdin, forwards its stdout, and exits 0 whatever
   the program's exit code.
 - Output when the verdict is send back (reason `english`), one line on stdout:
@@ -67,8 +70,9 @@ send back (english): han=0 latin=212
 ## Assertion report CLI (`tool/assertion_report.dart`)
 
 `dart tool/assertion_report.dart` in the repository root (the tests pass a working directory to
-`runAssertionReport(args, out, err, workingDirectory:)`). No options; any argument is a usage error (exit 2).
-Exit code 0 for every report outcome.
+`runAssertionReport(args, out, err, workingDirectory:)`, which returns `Future<int>`; data-model.md "Report
+functions"). No options; any argument is a usage error (exit 2). Exit code 0 for every report outcome.
+A detached `HEAD` is treated as a feature branch: it is compared with the merge-base of `develop`.
 
 ### Report format
 
@@ -103,7 +107,7 @@ skip added test case test/widget/app_flow_test.dart:120
 
 ## Report wrapper (`scripts/assertion_report.sh`)
 
-Sources `scripts/_env.sh`, runs the CLI in `$PROJECT_DIR`, writes stdout and stderr to
+Sources `scripts/_env.sh` relative to its own location (like the other scripts), runs the CLI in `$PROJECT_DIR`, writes stdout and stderr to
 `.dev/logs/assertions-latest.log`, prints the log, and always exits 0. When `dart` is missing it writes and
 prints `[assertions] dart not found: report skipped.`
 
