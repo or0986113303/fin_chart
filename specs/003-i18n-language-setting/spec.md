@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-20
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Move user-visible UI text into localization resources with Traditional Chinese (default) and English, add an in-app language selector in the watchlist app bar menu, and remove the language check allow list" (the roadmap entry in `CLAUDE.md`, agreed during feature 001: Traditional Chinese by default, the choice applies inside the app only, the selector sits in the watchlist app bar menu)
 

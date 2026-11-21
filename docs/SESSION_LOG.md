@@ -237,3 +237,30 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. `003-i18n-language-setting` via `/speckit-specify` (transition feature 2 of 3): `flutter_localizations` + `intl` ARB files, zh-Hant default and en, in-app language selector in the watchlist app bar menu; it removes every allow list entry and deletes `scripts/language_allowlist.txt`.
 3. At the end of the transition, decide on the candidate plan template changes listed in `specs/002-english-source-text/format-comparison.md` (carry spec edge cases into the design, counts in one place, flow diagrams for non-trivial algorithms).
 4. Preview the Mermaid diagrams in `specs/` in VS Code.
+
+## 2026-11-21 Localized UI text and language setting (feature 003)
+
+**Done**
+- `003-i18n-language-setting` (this branch), transition feature 2 of 3, full Spec Kit flow: specify → plan → transition documents → tasks → analyze (15 findings, 1 CRITICAL: design confirmation not recorded; all fixed, second run clean) → implement, 43 tasks in phases committed separately (`354c503` US1, `e9ca82b` US2, `69bbca7` US3, plus documentation).
+  - Foundation: `tool/language_scan.dart`, a hand-written Dart lexer that classifies CJK as comment / text / code (nested block comments, single/double/triple-quoted and raw strings, `$name` and `${ }` interpolation), 25 unit tests in `test/tool/`; wired into `scripts/check_language.sh`. `AppLanguage` (`zh-Hant` / `en`), abstract `AppStrings` with `AppStringsZhHant` and `AppStringsEn`, a `LocalizationsDelegate` and `appLocale()`; `MarketDataException` now carries `kind` / `detail` / `statusCode`.
+  - US1: every user-visible text comes from `AppStrings`; `MaterialApp` uses `zh-Hant` with Traditional Chinese Material texts; `ChartPane.label` and `CvdConfig.label` removed; screens keep error objects and render them with `errorText()`; the indicator sheet stores validation errors as values. Tests read Chinese expectations from `AppStringsZhHant()`, so no test contains CJK.
+  - US2: `language` setting (`SettingsStore`, `AppState.setLanguage()`), `FinChartApp` follows it through a `ListenableBuilder`; watchlist app bar menu with a language dialog (each language named in its own language, current one checked).
+  - US3: `scripts/language_allowlist.txt` and its rules deleted; CJK is accepted only in string literals of `lib/l10n/app_strings_zh_hant.dart`; `scripts/test_check_language.sh` rewritten (12 cases).
+  - Documents: `specs/architecture.md` (strings layer, components, startup and "Changing the language" flows, class diagrams, stored data, decision log), `CLAUDE.md` (language check scope, commands, architecture tree, "User-visible text" convention, tests, roadmap), `specs/README.md`; `format-comparison.md` verdict and `legacy-design.md` decision log.
+- Verification:
+  - Wording comparison (T024): a throwaway script (`.dev/003-wording-compare.py`, not committed) found all 71 Chinese fragments of the allow list baseline in the Traditional Chinese resource, 0 missing; a probe with one changed word was reported.
+  - Key parity: removing `noData` from `AppStringsEn` gives the analyzer error "Missing concrete implementation"; restored.
+  - Layout: the 360 px English test passes; a probe with an over-long `apply` text made it fail with "RenderFlex overflowed", so the test does detect overflow.
+  - Language check probe: an untracked `lib/language_probe.txt` with one CJK character fails the check with its path and line.
+  - Implementation surprises (each fixed in one round): `tester.pageBack()` only finds the English back tooltip (new `tapBack()` helper); the MACD period range starts at 1 (test uses `MacdConfig.minPeriod`); a full-width colon in `plan.md` was caught by the language check.
+
+**Status**
+- Branch `003-i18n-language-setting`; feature commits on the branch, this note and the documentation in the final commit; not merged yet. `develop` and `main` at `34709a5`.
+- `scripts/check.sh` passes: zero analyzer issues, all 177 tests pass (117 before the feature), language check passes (CJK only in the text resource), 12 language-check tests pass.
+- Not done by hand yet: the web walkthrough (quickstart step 4) in a browser; the widget tests cover switching, restart, chart-page reload and 360 px layout. Mermaid diagrams in `specs/architecture.md` not previewed.
+
+**Next**
+1. Try the language switch in the browser ("Web (no debugging, reload-safe)"), then merge `003-i18n-language-setting` into `develop` (and `main` if wanted).
+2. Third and last transition feature (Constitution "Transition Period"); after it, decide on the legacy format and the plan template candidates (Mermaid flow diagram for each state change or non-trivial algorithm; carry spec edge cases into the design; counts in one place).
+3. Roadmap item 1: live updates over WebSocket.
+4. Optional: reconsider ARB files once `flutter gen-l10n` supports `material_ui` (research Decision 1).

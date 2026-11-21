@@ -163,11 +163,11 @@ check must accept it without a temporary exclusion. US3 then only deletes the al
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T039 Update `specs/architecture.md` as listed in plan.md Design Delta: Design Principles (strings layer, text-resource rule), Component Diagram (`lib/l10n/`, `AppLanguage`, `tool/language_scan.dart`), Main Flows (startup loads the language; new "Changing the language" flow), Class Diagrams (`AppStrings` hierarchy, removed labels, `MarketDataException` fields), Stored Data (`language`), Decision Log
-- [ ] T040 Transition period: update `format-comparison.md` with what the implementation actually changed (Implementation Scope "Actually changed" column, Effort, Verdict) and the `legacy-design.md` Decision Log
-- [ ] T041 Update `CLAUDE.md`: "Response Language" (language check scope, text resource rule, no allow list), Common Commands (scanner tests), Architecture tree (`lib/l10n/`, `lib/models/app_language.dart`, `tool/`, `test/l10n/`, `test/tool/`), Implementation Conventions (how to add a user-visible text in both classes; tests read Chinese expectations from `AppStringsZhHant()`; `MarketDataException` kinds), Roadmap (003 done; note the possible later move to ARB once `gen-l10n` supports `material_ui`); update `specs/README.md` status of 003
-- [ ] T042 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including the wording comparison result (T024) and the test count before / after
-- [ ] T043 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T039 Update `specs/architecture.md` as listed in plan.md Design Delta: Design Principles (strings layer, text-resource rule), Component Diagram (`lib/l10n/`, `AppLanguage`, `tool/language_scan.dart`), Main Flows (startup loads the language; new "Changing the language" flow), Class Diagrams (`AppStrings` hierarchy, removed labels, `MarketDataException` fields), Stored Data (`language`), Decision Log
+- [X] T040 Transition period: update `format-comparison.md` with what the implementation actually changed (Implementation Scope "Actually changed" column, Effort, Verdict) and the `legacy-design.md` Decision Log
+- [X] T041 Update `CLAUDE.md`: "Response Language" (language check scope, text resource rule, no allow list), Common Commands (scanner tests), Architecture tree (`lib/l10n/`, `lib/models/app_language.dart`, `tool/`, `test/l10n/`, `test/tool/`), Implementation Conventions (how to add a user-visible text in both classes; tests read Chinese expectations from `AppStringsZhHant()`; `MarketDataException` kinds), Roadmap (003 done; note the possible later move to ARB once `gen-l10n` supports `material_ui`); update `specs/README.md` status of 003
+- [X] T042 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including the wording comparison result (T024) and the test count before / after
+- [X] T043 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 

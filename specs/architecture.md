@@ -1,6 +1,6 @@
 # Architecture
 
-- Describes: `develop` (after Delta/CVD, pane order and URL routing were merged)
+- Describes: `develop` (after Delta/CVD, pane order, URL routing and localization were merged)
 - Status: Implemented (written after the fact)
 
 ## Background and Goals
@@ -21,6 +21,8 @@ on the same branch.
 | Settings saved on change | `AppState` validates → updates → `notifyListeners()` → `SettingsStore` | Restored when the app reopens; corrupt data falls back to defaults |
 | Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
 | Layout separate from painting | `PaneLayout` only computes pane positions and is shared by `CandleChart` (legends) and `CandleChartPainter` | Legends and panes cannot drift apart; testable on its own |
+| UI text from a strings layer | Every user-visible text is a member of the abstract `AppStrings` (`lib/l10n/`), implemented by `AppStringsZhHant` (default) and `AppStringsEn`; widgets read `AppStrings.of(context)`; models and data carry no display text (`AppStrings.paneName()`, `cvdLabel()`, `errorText()`) | A text missing in one language is an analyzer error; the language follows only `AppState.language`, never the device; no generated code or new packages |
+| Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
 
@@ -50,6 +52,12 @@ flowchart TB
     sheet["IndicatorSheet<br/>indicator settings, pane order"]
   end
 
+  subgraph l10nLayer["l10n (strings layer)"]
+    strings["AppStrings<br/>of(context), delegate, appLocale()"]
+    zhHant["AppStringsZhHant<br/>(text resource)"]
+    en["AppStringsEn"]
+  end
+
   subgraph stateLayer["state"]
     appState["AppState"]
   end
@@ -72,6 +80,12 @@ flowchart TB
     candle["Candle"]
     configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig"]
     order["ChartPane (pane order)"]
+    lang["AppLanguage<br/>zh-Hant / en"]
+  end
+
+  subgraph devChecks["development checks (not part of the app)"]
+    scan["tool/language_scan.dart<br/>CJK as comment / text / code"]
+    checkLang["scripts/check_language.sh"]
   end
 
   util["util/format"]
@@ -121,6 +135,22 @@ flowchart TB
   configs --> vd
   painter --> util
   cc --> util
+
+  app -- "locale from AppState.language" --> strings
+  app --> appState
+  watch --> strings
+  search --> strings
+  chart --> strings
+  cc --> strings
+  sheet --> strings
+  zhHant -. implements .-> strings
+  en -. implements .-> strings
+  strings --> order
+  strings --> lang
+  appState --> lang
+  store --> lang
+  checkLang --> scan
+  scan -. "text allowed only in" .-> zhHant
 ```
 
 ## Main Flows
@@ -138,15 +168,47 @@ sequenceDiagram
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
-  AS->>SS: loadWatchlist / loadIndicators / loadBollinger / loadVolume / loadDelta / loadCvd / loadRsi / loadMacd / loadPaneOrder
-  SS->>P: getString / getStringList
-  P-->>SS: JSON or null
+  AS->>SS: loadWatchlist / loadIndicators / loadBollinger / loadVolume / loadDelta / loadCvd / loadRsi / loadMacd / loadPaneOrder / loadLanguage
+  SS->>P: getString / getStringList / get
+  P-->>SS: JSON, tag or null
   SS-->>AS: settings, or null (missing, corrupt, invalid)
-  Note over AS: defaults are used for null
+  Note over AS: defaults are used for null (language: zh-Hant)
   M->>W: runApp(FinChartApp(state, BinanceRepository()))
+  Note over W: MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
   W->>R: fetchPrices()
-  R-->>W: Map symbol → price
+  R-->>W: Map symbol → price, or MarketDataException (kept as the error object)
   W->>AS: read watchlist (ListenableBuilder)
+```
+
+### Changing the language
+
+The language is chosen only in the watchlist app bar menu. Texts are built from `AppStrings` in
+`build()`, and errors are stored as objects (`MarketDataException`, validation flags in the
+indicator sheet), so everything on screen switches at once without losing state.
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant W as WatchlistScreen
+  participant AS as AppState
+  participant SS as SettingsStore
+  participant A as FinChartApp (ListenableBuilder)
+  participant L as Localizations
+
+  U->>W: app bar menu → Language
+  W->>U: dialog: each language named in its own language, current one checked
+  U->>W: choose a language
+  W->>AS: setLanguage(lang)
+  alt same as current
+    AS-->>W: true (no notification, no write)
+  else changed
+    AS-->>A: notifyListeners()
+    A->>L: MaterialApp(locale: appLocale(lang)), same navigator
+    L-->>W: AppStrings and MaterialLocalizations of the new locale
+    Note over W: pages rebuild; watchlist, open routes and errors are kept
+    AS->>SS: saveLanguage(lang) → key language = tag
+    AS-->>W: true
+  end
 ```
 
 ### Opening a chart and loading candles
@@ -169,7 +231,7 @@ flowchart TD
   F -- no --> X["Discard the result"]
   G -- no --> X
   F -- yes --> H["setState: _candles = result"]
-  G -- yes --> I["setState: _error = message, show retry button"]
+  G -- yes --> I["setState: _error = error object<br/>build shows AppStrings.errorText(error) and a retry button"]
   H --> J["_buildChart()"]
   J --> K["Close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
   K --> K2["Walk paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
@@ -268,7 +330,45 @@ classDiagram
     rsi
     macd
   }
+  class AppLanguage {
+    <<enumeration>>
+    zhHant
+    en
+    +String tag
+    +defaultLanguage$ AppLanguage
+    +fromTag(tag)$ AppLanguage
+  }
+  class AppStrings {
+    <<abstract>>
+    +of(context)$ AppStrings
+    +forLanguage(language)$ AppStrings
+    +delegate$ LocalizationsDelegate
+    +paneName(pane) String
+    +cvdLabel(reset) String
+    +errorText(error) String
+  }
+  class MarketDataException {
+    +MarketDataErrorKind kind
+    +String detail
+    +int statusCode
+    +network(detail)$
+    +status(statusCode, detail)$
+  }
+  class MarketDataErrorKind {
+    <<enumeration>>
+    network
+    status
+  }
+  class LocalizationsDelegate
 
+  AppStrings <|-- AppStringsZhHant
+  AppStrings <|-- AppStringsEn
+  LocalizationsDelegate <|-- _AppStringsDelegate
+  AppStrings ..> ChartPane : paneName()
+  AppStrings ..> CvdReset : cvdLabel()
+  AppStrings ..> MarketDataException : errorText()
+  AppStrings ..> AppLanguage : forLanguage()
+  MarketDataException --> MarketDataErrorKind
   ChangeNotifier <|-- AppState
   MarketRepository <|.. BinanceRepository
   Exception <|.. MarketDataException
@@ -302,7 +402,9 @@ classDiagram
     +RsiConfig rsi
     +MacdConfig macd
     +List~ChartPane~ paneOrder
+    +AppLanguage language
     +load() Future
+    +setLanguage(language) Future~bool~
     +addSymbol(symbol) Future~bool~
     +removeSymbol(symbol) Future
     +addIndicator(config) Future~bool~
@@ -381,6 +483,8 @@ classDiagram
   AppState *-- RsiConfig
   AppState *-- MacdConfig
   AppState --> ChartPane : paneOrder
+  AppState --> AppLanguage : language
+  SettingsStore ..> AppLanguage : tag / fromTag()
   IndicatorConfig --> MaType
   CvdConfig --> CvdReset
   SettingsStore ..> IndicatorConfig : toJson / fromJson
@@ -494,7 +598,10 @@ classDiagram
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
 `DeltaPane.deltas` / `cvd` are `List<double?>?` (`null` means the series is off);
-`CandleChartPainter.selected` is `int?`; `Candle.takerBuyVolume` is `double?`.
+`CandleChartPainter.selected` is `int?`; `Candle.takerBuyVolume` is `double?`;
+`MarketDataException.statusCode` is `int?` (`null` for network errors). Screens and widgets read
+their texts from `AppStrings.of(context)`; models (`ChartPane`, `CvdConfig`) have no display labels
+apart from indicator abbreviations such as `MA50`, `BB(20, 2)`, `RSI(14)`.
 Details of Delta/CVD and the pane order are in [legacy/volume-delta-cvd.md](legacy/volume-delta-cvd.md)
 and [legacy/pane-order.md](legacy/pane-order.md).
 
@@ -506,6 +613,7 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `indicators` | JSON array | Moving averages (`IndicatorConfig`) |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Indicator settings; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Vertical pane order (`ChartPane.name`); missing types are appended at the end |
+| `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
 
 ## Decision Log
 
@@ -516,3 +624,9 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   see [legacy/web-route-restore.md](legacy/web-route-restore.md).
 - 2026-11-20: moved from `docs/design/architecture.md` to `specs/architecture.md` and translated to
   English (`001-spec-kit-integration`); it is now the reference for every plan's Design Delta.
+- 2026-11-21: localization (`003-i18n-language-setting`): strings layer `lib/l10n/` (`AppStrings`,
+  `AppStringsZhHant`, `AppStringsEn`) instead of ARB files, because `flutter gen-l10n` output has
+  analyzer issues with `material_ui`; `AppLanguage` setting (`language` key) chosen in the watchlist
+  app bar menu; `ChartPane.label` and `CvdConfig.label` removed; `MarketDataException` carries
+  `kind` / `detail` / `statusCode`; the language check classifies CJK with `tool/language_scan.dart`
+  and the allow list of `002` is gone. See [003-i18n-language-setting](003-i18n-language-setting/plan.md).

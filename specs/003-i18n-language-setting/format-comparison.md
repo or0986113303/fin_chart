@@ -5,8 +5,9 @@
 - Legacy document: `legacy-design.md`
 - Transition feature: 2 of 3 (Constitution "Transition Period")
 
-> Written after both formats are complete and before `/speckit-implement`; the
-> "Implementation Scope" actual column and the Verdict are filled in after implementation.
+> Written after both formats were complete and before `/speckit-implement`; the
+> "Implementation Scope" actual column, Effort and Verdict were filled in after implementation
+> (2026-11-21).
 
 ## Requirements
 
@@ -46,18 +47,18 @@ decisions) vs Legacy: 3 options for the mechanism only.
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/l10n/app_strings*.dart` (3 new) | yes | yes | |
-| `lib/models/app_language.dart` (new) | yes | yes | |
-| `lib/app.dart` | yes | yes | |
-| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | yes | yes | |
-| `lib/data/market_repository.dart`, `lib/data/binance_repository.dart` | yes | yes | |
-| `lib/models/pane_order.dart`, `lib/models/cvd_config.dart` | yes | yes | |
-| `lib/screens/*` (3), `lib/widgets/*` (2) | yes | yes | |
-| `test/l10n/app_strings_test.dart` (new) | yes | no (tests described, files not named) | |
-| `test/widget/app_flow_test.dart`, `test/state/app_state_test.dart`, `test/data/binance_repository_test.dart` | yes | partly | |
-| `scripts/check_language.sh`, `scripts/test_check_language.sh`, `scripts/language_allowlist.txt` | yes | partly (no test script) | |
-| `tool/language_scan.dart`, `test/tool/language_scan_test.dart` (new) | yes | partly (scanner described, files not named) | |
-| `CLAUDE.md`, `specs/architecture.md`, `specs/README.md` | yes | no | |
+| `lib/l10n/app_strings*.dart` (3 new) | yes | yes | yes (about 60 members as inventoried, plus `menuTooltip`) |
+| `lib/models/app_language.dart` (new) | yes | yes | yes |
+| `lib/app.dart` | yes | yes | yes |
+| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | yes | yes | yes |
+| `lib/data/market_repository.dart`, `lib/data/binance_repository.dart` | yes | yes | yes |
+| `lib/models/pane_order.dart`, `lib/models/cvd_config.dart` | yes | yes | yes |
+| `lib/screens/*` (3), `lib/widgets/*` (2) | yes | yes | yes |
+| `test/l10n/app_strings_test.dart` (new) | yes | no (tests described, files not named) | yes (21 tests) |
+| `test/widget/app_flow_test.dart`, `test/state/app_state_test.dart`, `test/data/binance_repository_test.dart` | yes | partly | yes; also an unpredicted `tapBack()` helper (see Verdict) |
+| `scripts/check_language.sh`, `scripts/test_check_language.sh`, `scripts/language_allowlist.txt` | yes | partly (no test script) | yes (12 language check cases; allow list deleted) |
+| `tool/language_scan.dart`, `test/tool/language_scan_test.dart` (new) | yes | partly (scanner described, files not named) | yes (25 tests) |
+| `CLAUDE.md`, `specs/architecture.md`, `specs/README.md` | yes | no | yes |
 
 Diagrams: the legacy component diagram shows every screen's dependency on `AppStrings` and the delegate
 creating both language classes in one picture; the Spec Kit documents list the same in tables. The legacy
@@ -69,12 +70,32 @@ only in prose (data-model).
 - Spec Kit: spec, plan, research (11 decisions), data model (text inventory), contract, quickstart:
   roughly 4–5 times the size of the legacy document.
 - Legacy: one document, three diagrams, written in a fraction of the time.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze`: 15 (1 CRITICAL: the full design confirmation was not recorded;
+  3 HIGH: an allow list entry made stale by the task order, two tasks without data-model citations;
+  6 MEDIUM; 5 LOW), all fixed before implementation. The legacy document caught one of them in
+  substance: its flow diagram shows that an unchanged language is neither notified nor saved (F1);
+  it caught none of the coverage gaps (chart-page reload, device locale, no CJK on English pages,
+  state kept on switch), and task-order issues cannot appear in it because it has no task list.
+- Implementation: 43 tasks in 4 commits (setup and foundation, US1, US2, US3) plus documentation;
+  25 code, test and script files changed (+1937 / -387 lines); tests 117 → 177, language check cases
+  11 → 12 (rewritten), scanner unit tests 25. Three check failures during implementation, each fixed in
+  one round (see Verdict).
 
 ## Verdict
 
-(Filled in after implementation.)
-
-- Which document predicted the implementation better, and why:
-- What the other format caught that this one missed:
-- Recommendation for the end of the transition:
+- Which document predicted the implementation better, and why: Spec Kit. Every one of the 25 changed
+  code, test and script files was named in `plan.md` / `tasks.md`, the text inventory in `data-model.md`
+  matched the implemented members one to one (only `menuTooltip` was added, already listed there), and
+  the contract keys were used unchanged by the widget tests. The legacy document predicted the `lib/`
+  changes equally well but not the test, tool and documentation files.
+- What the other format caught that this one missed: the legacy flow diagram made the "unchanged
+  language is not saved" branch visible before `/speckit-analyze` asked for it in `tasks.md`.
+  Neither format predicted the three implementation surprises: `WidgetTester.pageBack()` finds the back
+  button by the English tooltip only, so it fails once Material texts are Traditional Chinese (fixed
+  with a `tapBack()` helper using `MaterialLocalizations`); the MACD period range starts at 1, not 2
+  (a test assumed `2–999`; now uses `MacdConfig.minPeriod`); and a full-width colon written into
+  `plan.md` while fixing the analysis findings was caught by the language check.
+- Recommendation for the end of the transition: keep Spec Kit authoritative. As in 002, the legacy
+  document's value lies in its diagrams, not in what it predicts; carry that over by requiring a
+  Mermaid flow diagram for each state change or non-trivial algorithm in `plan.md` (already a candidate
+  from 002). The final decision waits for feature 3 (Constitution "Transition Period").

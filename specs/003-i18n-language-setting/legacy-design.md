@@ -181,4 +181,8 @@ analyzer package was rejected as too large a dependency.
 
 ## Decision Log
 
-(Filled in during implementation.)
+- 2026-11-20: hand-written strings (Option B) and the Dart-aware language check confirmed by the user.
+- 2026-11-21: full design confirmed; implemented as designed. Deviations found during implementation:
+  tests tap the back button through the current `MaterialLocalizations` (the test framework's
+  `pageBack()` only knows the English tooltip); the MACD error range uses `MacdConfig.minPeriod` (1).
+  No layout overflow at 360 px in English, so no English text had to be shortened.
