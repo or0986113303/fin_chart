@@ -1,12 +1,14 @@
 <!--
 Sync Impact Report
-- Version change: template -> 1.0.0 (initial ratification)
-- Principles added: I. Design First; II. Testability First; III. Never Weaken Checks;
-  IV. Minimal Dependencies
-- Sections added: Development Workflow; Transition Period; Governance
-- Templates: .specify/templates/overrides/plan-template.md (Constitution Check gates,
-  Design Delta) and .specify/templates/overrides/tasks-template.md (phase rules) updated
-  in the same change; built-in templates untouched.
+- Version change: 1.0.0 -> 1.0.1 (PATCH: wording)
+- Modified principles: III. Never Weaken Checks (title unchanged): "narrow
+  scripts/check_language.sh exclusions" -> "widen ...". Widening the exclusions is what weakens
+  the check; CLAUDE.md already used "widening". Meaning unchanged.
+- Added sections: none
+- Removed sections: none
+- Transition Period: unchanged by the owner's decision on 2026-11-21 (legacy-design.md and
+  format-comparison.md are still written), although the third feature (004) has completed it.
+- Templates: none affected.
 - Deferred items: none
 -->
 
@@ -46,7 +48,7 @@ Rationale: the analyzer and test suite are the only reliable proof that a change
 ### III. Never Weaken Checks
 
 Do not delete or skip failing tests, loosen assertions, add `// ignore:` comments, change
-`analysis_options.yaml`, narrow `scripts/check_language.sh` exclusions, or bypass git hooks
+`analysis_options.yaml`, widen `scripts/check_language.sh` exclusions, or bypass git hooks
 (`--no-verify`, `-n`) to make checks pass. Any exception requires the user's explicit approval
 before it is made.
 
@@ -93,4 +95,4 @@ decide whether the legacy format is dropped, which is an amendment to this const
   MINOR for adding a principle or section, PATCH for wording.
 - `/speckit-plan` checks the gates of every principle; `/speckit-analyze` reports violations.
 
-**Version**: 1.0.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-20
+**Version**: 1.0.1 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-21
