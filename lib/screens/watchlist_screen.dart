@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/market_repository.dart';
+import '../l10n/app_strings.dart';
 import '../state/app_state.dart';
 import '../routing/app_routes.dart';
 import '../util/format.dart';
@@ -23,7 +24,9 @@ class WatchlistScreen extends StatefulWidget {
 
 class _WatchlistScreenState extends State<WatchlistScreen> {
   Map<String, double> _prices = const {};
-  String? _error;
+
+  /// The caught error, rendered in the current language at build time.
+  Object? _error;
 
   @override
   void initState() {
@@ -45,7 +48,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       if (!mounted) {
         return;
       }
-      setState(() => _error = e.toString());
+      setState(() => _error = e);
     }
   }
 
@@ -66,8 +69,9 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     if (added) {
       return;
     }
+    final strings = AppStrings.of(context);
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('$symbol 已在自選清單中')),
+      SnackBar(content: Text(strings.symbolAlreadyInWatchlist(symbol))),
     );
   }
 
@@ -79,13 +83,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final error = _error;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('自選商品'),
+        title: Text(strings.watchlistTitle),
         actions: [
           IconButton(
-            tooltip: '重新整理',
+            tooltip: strings.refresh,
             icon: const Icon(Icons.refresh),
             onPressed: _refresh,
           ),
@@ -93,7 +98,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       ),
       floatingActionButton: FloatingActionButton(
         key: const Key('add-symbol'),
-        tooltip: '加入商品',
+        tooltip: strings.addSymbol,
         onPressed: _addSymbol,
         child: const Icon(Icons.add),
       ),
@@ -101,9 +106,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
         children: [
           if (error != null)
             MaterialBanner(
-              content: Text('無法取得報價：$error'),
+              key: const Key('prices-error'),
+              content: Text(strings.pricesError(strings.errorText(error))),
               actions: [
-                TextButton(onPressed: _refresh, child: const Text('重試')),
+                TextButton(onPressed: _refresh, child: Text(strings.retry)),
               ],
             ),
           Expanded(
@@ -112,7 +118,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               builder: (context, _) {
                 final watchlist = widget.state.watchlist;
                 if (watchlist.isEmpty) {
-                  return const Center(child: Text('按右下角「＋」加入商品'));
+                  return Center(child: Text(strings.emptyWatchlistHint));
                 }
                 return RefreshIndicator(
                   onRefresh: _refresh,
@@ -129,7 +135,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                             Text(price == null ? '—' : formatPrice(price)),
                         trailing: IconButton(
                           key: ValueKey('remove-$symbol'),
-                          tooltip: '移除',
+                          tooltip: strings.remove,
                           icon: const Icon(Icons.delete_outline),
                           onPressed: () => widget.state.removeSymbol(symbol),
                         ),

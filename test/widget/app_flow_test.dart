@@ -4,7 +4,11 @@ import 'package:fin_chart/app.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/l10n/app_strings.dart';
+import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
+import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/candle.dart';
+import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -48,6 +52,9 @@ class FakeRepository implements MarketRepository {
 }
 
 void main() {
+  // Expected Traditional Chinese texts come from the strings class, so this
+  // file contains no CJK text.
+  const zh = AppStringsZhHant();
   late AppState state;
 
   setUp(() async {
@@ -55,6 +62,15 @@ void main() {
     state = AppState(SettingsStore());
     await state.load();
   });
+
+  /// Taps the app bar back button. `tester.pageBack()` looks for the English
+  /// tooltip only, so find the tooltip of the current Material locale.
+  Future<void> tapBack(WidgetTester tester) async {
+    final page = tester.element(find.byType(BackButton));
+    final tooltip = MaterialLocalizations.of(page).backButtonTooltip;
+    await tester.tap(find.byTooltip(tooltip));
+    await tester.pumpAndSettle();
+  }
 
   Future<void> pumpApp(WidgetTester tester) async {
     await tester.pumpWidget(
@@ -68,6 +84,33 @@ void main() {
     expect(find.text('BTCUSDT'), findsOneWidget);
     expect(find.text('ETHUSDT'), findsOneWidget);
     expect(find.text('50000.00'), findsOneWidget);
+  });
+
+  testWidgets('the app runs in Traditional Chinese with Material texts',
+      (tester) async {
+    await pumpApp(tester);
+    final home = tester.element(find.byType(Scaffold).first);
+    expect(Localizations.localeOf(home), appLocale(AppLanguage.zhHant));
+    expect(AppStrings.of(home), isA<AppStringsZhHant>());
+    expect(find.text(zh.watchlistTitle), findsOneWidget);
+
+    await tester.tap(find.text('BTCUSDT'));
+    await tester.pumpAndSettle();
+    final chart = tester.element(find.byType(ChartScreen));
+    final material = MaterialLocalizations.of(chart);
+    expect(material, isA<MaterialLocalizationZhHant>());
+    expect(find.byTooltip(material.backButtonTooltip), findsOneWidget);
+  });
+
+  testWidgets('an English device locale does not change the app language',
+      (tester) async {
+    tester.platformDispatcher.localesTestValue = const [Locale('en', 'US')];
+    addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+    await pumpApp(tester);
+
+    final home = tester.element(find.byType(Scaffold).first);
+    expect(Localizations.localeOf(home), appLocale(AppLanguage.zhHant));
+    expect(find.text(zh.watchlistTitle), findsOneWidget);
   });
 
   testWidgets('symbols can be searched, added and removed', (tester) async {
@@ -132,13 +175,14 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('macd-apply')));
     await tester.tap(find.byKey(const Key('macd-apply')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('快線小於慢線'), findsOneWidget);
+    final macdError = zh.macdError(MacdConfig.minPeriod, MacdConfig.maxPeriod);
+    expect(find.textContaining(macdError), findsOneWidget);
     expect(state.macd.fast, 12);
 
     await tester.enterText(find.byKey(const Key('macd-fast')), '8');
     await tester.tap(find.byKey(const Key('macd-apply')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('快線小於慢線'), findsNothing);
+    expect(find.textContaining(macdError), findsNothing);
     expect(find.text('MACD(8, 26, 9)'), findsOneWidget);
 
     await tester.ensureVisible(find.byKey(const Key('macd-switch')));
@@ -176,12 +220,12 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('volume-ma-field')), '1');
     await tapVisible(tester, const Key('volume-apply'));
-    expect(find.text('週期需為 2–999'), findsOneWidget);
+    expect(find.text(zh.periodRangeError(2, 999)), findsOneWidget);
     expect(state.volume.maPeriod, 20);
 
     await tester.enterText(find.byKey(const Key('volume-ma-field')), '50');
     await tapVisible(tester, const Key('volume-apply'));
-    expect(find.text('週期需為 2–999'), findsNothing);
+    expect(find.text(zh.periodRangeError(2, 999)), findsNothing);
     expect(state.volume.maPeriod, 50);
     expect(find.textContaining('MA50'), findsOneWidget);
 
@@ -206,7 +250,7 @@ void main() {
 
     await tester.enterText(find.byKey(const Key('rsi-period-field')), '0');
     await tapVisible(tester, const Key('rsi-apply'));
-    expect(find.text('週期需為 2–999'), findsOneWidget);
+    expect(find.text(zh.periodRangeError(2, 999)), findsOneWidget);
     expect(state.rsi.period, 14);
 
     await tester.enterText(find.byKey(const Key('rsi-period-field')), '7');
@@ -263,7 +307,7 @@ void main() {
     // Daily candles with a daily reset: CVD equals that candle's delta.
     await tapVisible(tester, const Key('cvd-reset-daily'));
     expect(state.cvd.reset, CvdReset.daily);
-    expect(find.text('CVD（每日）'), findsOneWidget);
+    expect(find.text(zh.cvdLabelDaily), findsOneWidget);
     expect(legend('cvd-legend-value'), '-0.5');
 
     // Delta and CVD share one pane, right below volume and above RSI.
@@ -303,7 +347,7 @@ void main() {
     expect(top(volume), lessThan(top(rsi)));
 
     // Disabled panes are listed but marked as such.
-    expect(find.text('MACD（未開啟）'), findsOneWidget);
+    expect(find.text(zh.paneOff(zh.paneMacd)), findsOneWidget);
     final topUp = tester.widget<IconButton>(
       find.byKey(const ValueKey('pane-up-price')),
     );
@@ -346,10 +390,9 @@ void main() {
     );
     expect(chip.selected, isTrue);
 
-    await tester.pageBack();
-    await tester.pumpAndSettle();
+    await tapBack(tester);
     expect(find.byType(ChartScreen), findsNothing);
-    expect(find.text('自選商品'), findsOneWidget);
+    expect(find.text(zh.watchlistTitle), findsOneWidget);
   });
 
   testWidgets('an invalid start URL shows the watchlist', (tester) async {
@@ -360,7 +403,7 @@ void main() {
     await pumpApp(tester);
 
     expect(find.byType(ChartScreen), findsNothing);
-    expect(find.text('自選商品'), findsOneWidget);
+    expect(find.text(zh.watchlistTitle), findsOneWidget);
   });
 
   testWidgets('opening a chart and switching the interval update the URL',
@@ -403,9 +446,13 @@ void main() {
     expect(state.bollinger.enabled, isTrue);
     expect(find.byKey(legend), findsOneWidget);
     final text = tester.widget<Text>(find.byKey(legend)).data!;
-    expect(text, startsWith('BB(20, 2) 上 '));
-    expect(text, contains('中 '));
-    expect(text, contains('下 '));
+    // The legend wording around the three values: label + upper, middle, lower.
+    final parts = zh
+        .bandLegend('BB(20, 2)', '\u0000', '\u0000', '\u0000')
+        .split('\u0000');
+    expect(text, startsWith(parts[0]));
+    expect(text, contains(parts[1]));
+    expect(text, contains(parts[2]));
 
     // Out of range multiplier is rejected and the settings stay unchanged.
     await tester.enterText(
@@ -413,7 +460,8 @@ void main() {
       '11',
     );
     await tapVisible(tester, const Key('bollinger-apply'));
-    expect(find.textContaining('倍數需為 0.1–10'), findsOneWidget);
+    final bollingerError = zh.bollingerError(2, 999, '0.1', '10');
+    expect(find.textContaining(bollingerError), findsOneWidget);
     expect(state.bollinger.multiplier, 2);
 
     await tester.enterText(
@@ -425,7 +473,7 @@ void main() {
       '2.5',
     );
     await tapVisible(tester, const Key('bollinger-apply'));
-    expect(find.textContaining('倍數需為'), findsNothing);
+    expect(find.textContaining(bollingerError), findsNothing);
     expect(state.bollinger.period, 10);
     expect(state.bollinger.multiplier, 2.5);
     expect(

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'data/market_repository.dart';
+import 'l10n/app_strings.dart';
+import 'models/app_language.dart';
 import 'routing/app_routes.dart';
 import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
@@ -45,6 +47,13 @@ class FinChartApp extends StatelessWidget {
     return MaterialApp(
       title: 'FinChart',
       debugShowCheckedModeBanner: false,
+      // The language follows only the in-app setting, never the device.
+      locale: appLocale(AppLanguage.defaultLanguage),
+      supportedLocales: [for (final l in AppLanguage.values) appLocale(l)],
+      localizationsDelegates: const [
+        AppStrings.delegate,
+        ...GlobalMaterialLocalizations.delegates,
+      ],
       theme: ThemeData(
         useMaterial3: true,
         colorScheme: ColorScheme.fromSeed(

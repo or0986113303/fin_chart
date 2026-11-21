@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tests for scripts/check_language.sh (feature 002-english-source-text, contract in
-# specs/002-english-source-text/contracts/language-check.md).
+# Tests for scripts/check_language.sh (contracts in
+# specs/002-english-source-text/contracts/language-check.md and
+# specs/003-i18n-language-setting/contracts/language-selector.md).
 #
 # Every case runs the real script in a throwaway git repository under a temporary
 # directory, so the project's working tree is never touched. The CJK character used
@@ -23,8 +24,9 @@ failed=0
 # without CJK (lib/plain.dart), and an allow list with the single matching entry.
 new_repo() {
   local dir="$tmp_root/$1"
-  mkdir -p "$dir/scripts" "$dir/lib"
+  mkdir -p "$dir/scripts" "$dir/lib" "$dir/tool"
   cp "$here/check_language.sh" "$here/_env.sh" "$dir/scripts/"
+  cp "$here/../tool/language_scan.dart" "$dir/tool/"
   printf '.dev/\n' > "$dir/.gitignore"
   printf "const label = 'A%s';\n" "$CJK" > "$dir/lib/ui.dart"
   printf "String plain() => 'plain';\n" > "$dir/lib/plain.dart"
@@ -92,6 +94,32 @@ run_case "10 entry content without a CJK character" 1 "$d" "no CJK character"
 d="$(new_repo duplicate-entry)"
 printf "lib/ui.dart%sconst label = 'A%s';\n" "$TAB" "$CJK" >> "$d/scripts/language_allowlist.txt"
 run_case "11 duplicate entry" 1 "$d" "duplicate"
+
+# Text resource: CJK is allowed only in string literal content.
+RESOURCE='lib/l10n/app_strings_zh_hant.dart'
+new_resource_repo() {
+  local dir
+  dir="$(new_repo "$1")"
+  mkdir -p "$dir/lib/l10n"
+  printf "const title = '%s';\nconst multi = '''\n%s\n''';\n" "$CJK" "$CJK" > "$dir/$RESOURCE"
+  printf '%s' "$dir"
+}
+
+d="$(new_resource_repo resource-text)"
+run_case "12 CJK in strings of the text resource passes" 0 "$d"
+
+d="$(new_resource_repo resource-comment)"
+printf '// %s\n' "$CJK" >> "$d/$RESOURCE"
+run_case "13 CJK in a comment of the text resource fails" 1 "$d" "$RESOURCE:5: CJK in comment"
+
+d="$(new_resource_repo resource-interpolation)"
+printf "final a = '\${b%s}';\n" "$CJK" >> "$d/$RESOURCE"
+run_case "14 CJK in \${ } of the text resource fails" 1 "$d" "$RESOURCE:5: CJK in code"
+
+d="$(new_resource_repo other-file-text)"
+printf "const other = '%s';\n" "$CJK" > "$d/lib/l10n/app_strings_en.dart"
+run_case "15 CJK in a string of another Dart file fails" 1 "$d" \
+  "lib/l10n/app_strings_en.dart:1: CJK in text (allowed only in text resources)"
 
 echo "[language-check tests] $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

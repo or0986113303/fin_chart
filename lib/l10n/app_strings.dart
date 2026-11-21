@@ -1,0 +1,183 @@
+import 'package:flutter/foundation.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/market_repository.dart';
+import '../indicators/volume_delta.dart';
+import '../models/app_language.dart';
+import '../models/pane_order.dart';
+import 'app_strings_en.dart';
+import 'app_strings_zh_hant.dart';
+
+/// The locale of [language] for `MaterialApp.locale`. Traditional Chinese uses
+/// the `Hant` script, so Material's own texts are Traditional Chinese too.
+Locale appLocale(AppLanguage language) => switch (language) {
+      AppLanguage.zhHant =>
+        const Locale.fromSubtags(languageCode: 'zh', scriptCode: 'Hant'),
+      AppLanguage.en => const Locale('en'),
+    };
+
+/// Every user-visible text of the app, implemented once per language
+/// ([AppStringsZhHant], [AppStringsEn]); a missing text is an analyzer error.
+///
+/// Values are passed already formatted (prices through `formatPrice()`), so
+/// each language only places them. Symbols, numbers, intervals and indicator
+/// abbreviations are not translated.
+///
+/// To add a text: declare it here, then implement it in both languages.
+abstract class AppStrings {
+  const AppStrings();
+
+  /// The strings of the current locale; needs [delegate] in the app.
+  static AppStrings of(BuildContext context) =>
+      Localizations.of<AppStrings>(context, AppStrings)!;
+
+  static AppStrings forLanguage(AppLanguage language) => switch (language) {
+        AppLanguage.zhHant => const AppStringsZhHant(),
+        AppLanguage.en => const AppStringsEn(),
+      };
+
+  static const LocalizationsDelegate<AppStrings> delegate =
+      _AppStringsDelegate();
+
+  // Language selector.
+
+  /// The name of this language, written in this language.
+  String get languageName;
+  String get menuTooltip;
+  String get language;
+
+  // Watchlist and symbol search.
+
+  String get watchlistTitle;
+  String get refresh;
+  String get addSymbol;
+  String get remove;
+  String get retry;
+
+  /// [detail] is the already rendered error text (see [errorText]).
+  String pricesError(String detail);
+  String get emptyWatchlistHint;
+  String symbolAlreadyInWatchlist(String symbol);
+  String get searchHint;
+  String get searchNoMatch;
+
+  // Chart page and chart legends.
+
+  String get indicators;
+  String get noData;
+  String ohlcLegend(String open, String high, String low, String close);
+  String bandLegend(String label, String upper, String middle, String lower);
+
+  // Market data errors.
+
+  String networkError(String detail);
+  String serverError(int status, String detail);
+
+  // Pane names and CVD labels.
+
+  String get panePrice;
+  String get paneVolume;
+  String get paneDelta;
+  String get paneRsi;
+  String get paneMacd;
+  String get cvdLabelNone;
+  String get cvdLabelDaily;
+  String get cvdLabelWeekly;
+
+  // Indicator sheet.
+
+  /// A pane name marked as not shown on the chart.
+  String paneOff(String pane);
+  String get moveUp;
+  String get moveDown;
+  String get apply;
+  String get applyMacd;
+  String get maSectionTitle;
+  String get noIndicators;
+  String get maPeriodLabel;
+  String get addMovingAverage;
+  String maPeriodError(int min, int max);
+  String get maDuplicate;
+  String get bollingerTitle;
+  String get period;
+  String get bollingerMultiplier;
+  String bollingerError(
+    int min,
+    int max,
+    String minMultiplier,
+    String maxMultiplier,
+  );
+  String get volumeTitle;
+  String get volumeMaPeriod;
+  String periodRangeError(int min, int max);
+  String get deltaSectionTitle;
+  String get deltaHistogram;
+  String get deltaHistogramHint;
+  String get cvdLine;
+  String get cvdLineHint;
+  String get cvdResetNone;
+  String get cvdResetDaily;
+  String get cvdResetWeekly;
+  String get rsiTitle;
+  String get rsiPeriod;
+  String get macdTitle;
+  String get macdFast;
+  String get macdSlow;
+  String get macdSignal;
+  String macdError(int min, int max);
+  String get paneOrderTitle;
+  String get paneOrderHint;
+
+  // Helpers shared by all languages.
+
+  String paneName(ChartPane pane) => switch (pane) {
+        ChartPane.price => panePrice,
+        ChartPane.volume => paneVolume,
+        ChartPane.delta => paneDelta,
+        ChartPane.rsi => paneRsi,
+        ChartPane.macd => paneMacd,
+      };
+
+  String cvdLabel(CvdReset reset) => switch (reset) {
+        CvdReset.none => cvdLabelNone,
+        CvdReset.daily => cvdLabelDaily,
+        CvdReset.weekly => cvdLabelWeekly,
+      };
+
+  /// The text of a caught error: the app's own wording for
+  /// [MarketDataException], with the detail shown as received.
+  String errorText(Object error) => switch (error) {
+        MarketDataException(
+          kind: MarketDataErrorKind.network,
+          :final detail,
+        ) =>
+          networkError(detail),
+        MarketDataException(
+          kind: MarketDataErrorKind.status,
+          :final statusCode,
+          :final detail,
+        ) =>
+          serverError(statusCode ?? 0, detail),
+        _ => error.toString(),
+      };
+}
+
+class _AppStringsDelegate extends LocalizationsDelegate<AppStrings> {
+  const _AppStringsDelegate();
+
+  @override
+  bool isSupported(Locale locale) => AppLanguage.values.any(
+      (language) => appLocale(language).languageCode == locale.languageCode);
+
+  @override
+  Future<AppStrings> load(Locale locale) {
+    final language = AppLanguage.values.firstWhere(
+      (language) => appLocale(language).languageCode == locale.languageCode,
+      orElse: () => AppLanguage.defaultLanguage,
+    );
+    return SynchronousFuture<AppStrings>(AppStrings.forLanguage(language));
+  }
+
+  @override
+  bool shouldReload(_AppStringsDelegate old) => false;
+}

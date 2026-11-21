@@ -264,8 +264,9 @@ void main() {
       expect(state.delta.enabled, isFalse);
       expect(state.cvd, CvdConfig.defaults);
       expect(state.cvd.enabled, isFalse);
+      // The label of each reset mode is tested with AppStrings.cvdLabel()
+      // in test/l10n/app_strings_test.dart.
       expect(state.cvd.reset, CvdReset.none);
-      expect(state.cvd.label, 'CVD');
     });
 
     test('enabling and changing the CVD reset is persisted', () async {
@@ -273,7 +274,7 @@ void main() {
       expect(await state.setDelta(const DeltaConfig(enabled: true)), isTrue);
       const custom = CvdConfig(enabled: true, reset: CvdReset.weekly);
       expect(await state.setCvd(custom), isTrue);
-      expect(state.cvd.label, 'CVD（每週）');
+      expect(state.cvd.reset, CvdReset.weekly);
 
       final reloaded = await loadState();
       expect(reloaded.delta.enabled, isTrue);

@@ -1,0 +1,148 @@
+import 'app_strings.dart';
+
+/// Traditional Chinese texts, the default language.
+///
+/// This is the text resource of scripts/check_language.sh: CJK is allowed in
+/// the content of string literals here and nowhere else. Comments and code
+/// (including expressions inside interpolations) stay English.
+final class AppStringsZhHant extends AppStrings {
+  const AppStringsZhHant();
+
+  @override
+  String get languageName => '繁體中文';
+  @override
+  String get menuTooltip => '選單';
+  @override
+  String get language => '語言';
+
+  @override
+  String get watchlistTitle => '自選商品';
+  @override
+  String get refresh => '重新整理';
+  @override
+  String get addSymbol => '加入商品';
+  @override
+  String get remove => '移除';
+  @override
+  String get retry => '重試';
+  @override
+  String pricesError(String detail) => '無法取得報價：$detail';
+  @override
+  String get emptyWatchlistHint => '按右下角「＋」加入商品';
+  @override
+  String symbolAlreadyInWatchlist(String symbol) => '$symbol 已在自選清單中';
+  @override
+  String get searchHint => '輸入商品代碼，例如 BTCUSDT';
+  @override
+  String get searchNoMatch => '找不到符合的商品；按 Enter 可直接加入輸入的代碼';
+
+  @override
+  String get indicators => '指標';
+  @override
+  String get noData => '沒有資料';
+  @override
+  String ohlcLegend(String open, String high, String low, String close) =>
+      '開 $open  高 $high  低 $low  收 $close';
+  @override
+  String bandLegend(String label, String upper, String middle, String lower) =>
+      '$label 上 $upper  中 $middle  下 $lower';
+
+  @override
+  String networkError(String detail) => '無法連線到行情伺服器：$detail';
+  @override
+  String serverError(int status, String detail) => '行情伺服器回應 $status：$detail';
+
+  @override
+  String get panePrice => '主圖（K 線）';
+  @override
+  String get paneVolume => '成交量';
+  @override
+  String get paneDelta => 'Delta／CVD';
+  @override
+  String get paneRsi => 'RSI';
+  @override
+  String get paneMacd => 'MACD';
+  @override
+  String get cvdLabelNone => 'CVD';
+  @override
+  String get cvdLabelDaily => 'CVD（每日）';
+  @override
+  String get cvdLabelWeekly => 'CVD（每週）';
+
+  @override
+  String paneOff(String pane) => '$pane（未開啟）';
+  @override
+  String get moveUp => '上移';
+  @override
+  String get moveDown => '下移';
+  @override
+  String get apply => '套用';
+  @override
+  String get applyMacd => '套用 MACD 參數';
+  @override
+  String get maSectionTitle => '均線指標';
+  @override
+  String get noIndicators => '尚未加入任何指標';
+  @override
+  String get maPeriodLabel => '週期（例如 50、100、200）';
+  @override
+  String get addMovingAverage => '新增均線';
+  @override
+  String maPeriodError(int min, int max) => '週期需為 $min–$max 的整數';
+  @override
+  String get maDuplicate => '相同的均線已存在';
+  @override
+  String get bollingerTitle => '布林通道（主圖）';
+  @override
+  String get period => '週期';
+  @override
+  String get bollingerMultiplier => '標準差倍數';
+  @override
+  String bollingerError(
+    int min,
+    int max,
+    String minMultiplier,
+    String maxMultiplier,
+  ) =>
+      '週期需為 $min–$max，倍數需為 $minMultiplier–$maxMultiplier';
+  @override
+  String get volumeTitle => '成交量（副圖）';
+  @override
+  String get volumeMaPeriod => '成交量均線週期';
+  @override
+  String periodRangeError(int min, int max) => '週期需為 $min–$max';
+  @override
+  String get deltaSectionTitle => '成交量差 Delta／CVD（同一副圖）';
+  @override
+  String get deltaHistogram => 'Delta 柱狀圖';
+  @override
+  String get deltaHistogramHint => '每根 K 線的主動買量減主動賣量';
+  @override
+  String get cvdLine => 'CVD 累積線';
+  @override
+  String get cvdLineHint => 'Delta 的累計，從載入的第一根 K 線或每個時段（UTC）開始';
+  @override
+  String get cvdResetNone => '不重置';
+  @override
+  String get cvdResetDaily => '每日';
+  @override
+  String get cvdResetWeekly => '每週';
+  @override
+  String get rsiTitle => 'RSI（副圖）';
+  @override
+  String get rsiPeriod => 'RSI 週期';
+  @override
+  String get macdTitle => 'MACD（副圖）';
+  @override
+  String get macdFast => '快線';
+  @override
+  String get macdSlow => '慢線';
+  @override
+  String get macdSignal => '訊號';
+  @override
+  String macdError(int min, int max) => '週期需為 $min–$max，且快線小於慢線';
+  @override
+  String get paneOrderTitle => '圖表順序';
+  @override
+  String get paneOrderHint => '由上到下排列；未開啟的副圖不會顯示，但會保留位置';
+}

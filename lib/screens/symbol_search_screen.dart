@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/app_strings.dart';
+
 /// Searches for and picks a symbol to add to the watchlist. Pops with the
 /// selected symbol as the result.
 class SymbolSearchScreen extends StatefulWidget {
@@ -40,6 +42,7 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
     final matches = _matches;
     return Scaffold(
       appBar: AppBar(
@@ -47,8 +50,8 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
           key: const Key('symbol-search-field'),
           autofocus: true,
           textCapitalization: TextCapitalization.characters,
-          decoration: const InputDecoration(
-            hintText: '輸入商品代碼，例如 BTCUSDT',
+          decoration: InputDecoration(
+            hintText: strings.searchHint,
             border: InputBorder.none,
           ),
           onChanged: (value) => setState(() => _query = value),
@@ -56,7 +59,7 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
         ),
       ),
       body: matches.isEmpty
-          ? const Center(child: Text('找不到符合的商品；按 Enter 可直接加入輸入的代碼'))
+          ? Center(child: Text(strings.searchNoMatch))
           : ListView.builder(
               itemCount: matches.length,
               itemBuilder: (context, index) {

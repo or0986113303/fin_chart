@@ -1,0 +1,154 @@
+import 'app_strings.dart';
+
+/// English texts.
+final class AppStringsEn extends AppStrings {
+  const AppStringsEn();
+
+  @override
+  String get languageName => 'English';
+  @override
+  String get menuTooltip => 'Menu';
+  @override
+  String get language => 'Language';
+
+  @override
+  String get watchlistTitle => 'Watchlist';
+  @override
+  String get refresh => 'Refresh';
+  @override
+  String get addSymbol => 'Add symbol';
+  @override
+  String get remove => 'Remove';
+  @override
+  String get retry => 'Retry';
+  @override
+  String pricesError(String detail) => 'Could not load prices: $detail';
+  @override
+  String get emptyWatchlistHint =>
+      'Tap "+" at the bottom right to add a symbol';
+  @override
+  String symbolAlreadyInWatchlist(String symbol) =>
+      '$symbol is already in the watchlist';
+  @override
+  String get searchHint => 'Enter a symbol, e.g. BTCUSDT';
+  @override
+  String get searchNoMatch =>
+      'No matching symbol; press Enter to add the code as typed';
+
+  @override
+  String get indicators => 'Indicators';
+  @override
+  String get noData => 'No data';
+  @override
+  String ohlcLegend(String open, String high, String low, String close) =>
+      'O $open  H $high  L $low  C $close';
+  @override
+  String bandLegend(String label, String upper, String middle, String lower) =>
+      '$label U $upper  M $middle  L $lower';
+
+  @override
+  String networkError(String detail) =>
+      'Cannot reach the market data server: $detail';
+  @override
+  String serverError(int status, String detail) =>
+      'Market data server responded $status: $detail';
+
+  @override
+  String get panePrice => 'Price chart (candles)';
+  @override
+  String get paneVolume => 'Volume';
+  @override
+  String get paneDelta => 'Delta/CVD';
+  @override
+  String get paneRsi => 'RSI';
+  @override
+  String get paneMacd => 'MACD';
+  @override
+  String get cvdLabelNone => 'CVD';
+  @override
+  String get cvdLabelDaily => 'CVD (daily)';
+  @override
+  String get cvdLabelWeekly => 'CVD (weekly)';
+
+  @override
+  String paneOff(String pane) => '$pane (off)';
+  @override
+  String get moveUp => 'Move up';
+  @override
+  String get moveDown => 'Move down';
+  @override
+  String get apply => 'Apply';
+  @override
+  String get applyMacd => 'Apply MACD settings';
+  @override
+  String get maSectionTitle => 'Moving averages';
+  @override
+  String get noIndicators => 'No indicators added';
+  @override
+  String get maPeriodLabel => 'Period (e.g. 50, 100, 200)';
+  @override
+  String get addMovingAverage => 'Add moving average';
+  @override
+  String maPeriodError(int min, int max) =>
+      'Period must be an integer from $min to $max';
+  @override
+  String get maDuplicate => 'This moving average already exists';
+  @override
+  String get bollingerTitle => 'Bollinger Bands (price chart)';
+  @override
+  String get period => 'Period';
+  @override
+  String get bollingerMultiplier => 'Standard deviation multiplier';
+  @override
+  String bollingerError(
+    int min,
+    int max,
+    String minMultiplier,
+    String maxMultiplier,
+  ) =>
+      'Period must be $min–$max, multiplier $minMultiplier–$maxMultiplier';
+  @override
+  String get volumeTitle => 'Volume (sub-pane)';
+  @override
+  String get volumeMaPeriod => 'Volume moving average period';
+  @override
+  String periodRangeError(int min, int max) => 'Period must be $min–$max';
+  @override
+  String get deltaSectionTitle => 'Volume Delta/CVD (one sub-pane)';
+  @override
+  String get deltaHistogram => 'Delta histogram';
+  @override
+  String get deltaHistogramHint =>
+      'Taker buy volume minus taker sell volume per candle';
+  @override
+  String get cvdLine => 'CVD line';
+  @override
+  String get cvdLineHint =>
+      'Running sum of Delta, from the first loaded candle or each period (UTC)';
+  @override
+  String get cvdResetNone => 'No reset';
+  @override
+  String get cvdResetDaily => 'Daily';
+  @override
+  String get cvdResetWeekly => 'Weekly';
+  @override
+  String get rsiTitle => 'RSI (sub-pane)';
+  @override
+  String get rsiPeriod => 'RSI period';
+  @override
+  String get macdTitle => 'MACD (sub-pane)';
+  @override
+  String get macdFast => 'Fast';
+  @override
+  String get macdSlow => 'Slow';
+  @override
+  String get macdSignal => 'Signal';
+  @override
+  String macdError(int min, int max) =>
+      'Periods must be $min–$max and fast below slow';
+  @override
+  String get paneOrderTitle => 'Chart order';
+  @override
+  String get paneOrderHint =>
+      'Top to bottom; sub-panes that are off are hidden but keep their place';
+}
