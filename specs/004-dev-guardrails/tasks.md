@@ -139,8 +139,8 @@ cases; quickstart section 4.
 **Independent Test**: quickstart section 5; the language check and the full check pass. Not testable
 automatically (documentation); verified by reading (SC-006).
 
-- [ ] T021 [US3] Write the three rules of contracts/guardrails.md "Written conventions" into `CLAUDE.md`: analyzable intermediate edits ("Development Workflow" step 6), own check run (step 2), temporary file locations ("Implementation Conventions"), each with its reason
-- [ ] T022 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass; then verify quickstart section 5
+- [X] T021 [US3] Write the three rules of contracts/guardrails.md "Written conventions" into `CLAUDE.md`: analyzable intermediate edits ("Development Workflow" step 6), own check run (step 2), temporary file locations ("Implementation Conventions"), each with its reason
+- [X] T022 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass; then verify quickstart section 5
 
 **Checkpoint**: report to the user
 

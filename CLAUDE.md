@@ -97,7 +97,9 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 
 0. Complete the spec-driven steps above up to the user's confirmation.
 1. **Tests first**: new logic (indicator calculations, parsing, state changes) comes with unit tests in `test/`.
-2. **Run `scripts/check.sh`**; do not judge correctness by reading alone.
+2. **Run `scripts/check.sh`**; do not judge correctness by reading alone. A task or step that says to run it is done
+   only after its own run, even when an earlier run passed and nothing seems to have changed.
+   Reason: the state changes between tasks; in 003 (T002) a step was marked done on the strength of an earlier run.
 3. **On failure read the logs**: the full `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
    `.dev/logs/language-latest.log`; explain the root cause and propose the fix before changing code.
 4. **Rerun `scripts/check.sh` after the fix**, repeating 3–4 until the analyzer reports zero issues and all tests
@@ -111,6 +113,10 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
    The PostToolUse hook below also only runs for Edit / Write, so files changed by Bash skip the immediate analysis.
    Split large changes into several Edits, or rewrite the whole file with Write.
+   **Every Edit / Write leaves the Dart file analyzable**: add an import together with its first use, write definitions
+   before or together with their uses, and make a change that cannot be split that way as one Write. An analyzer
+   error reported by the hook is fixed before the next edit.
+   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them.
    If the Problems panel disagrees with `scripts/analyze.sh`, ask the user to run "Dart: Restart Analysis Server".
 
 (The hooks below are active after `scripts/install_dev_config.sh` has run; without them, run `scripts/check.sh` after
@@ -279,6 +285,10 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Environment**: `scripts/_env.sh` adds `~/development/flutter/bin` and `~/Android/Sdk` to PATH, so the scripts run without `~/.bashrc`;
   when `flutter` is not found when called directly, use the scripts in `scripts/`.
   `bootstrap.sh` is the one-time WSL setup (Flutter SDK, Android SDK, uv + Spec Kit CLI, platform files); daily work does not touch it.
+- **Temporary files**: files the assistant writes by hand (intermediate results, throwaway scripts, worktrees, outputs that do not
+  belong in the project) go to the session scratchpad named in the system prompt or to `.dev/`, never to `/tmp` or other system folders.
+  Fixtures that tests create and delete themselves (e.g. the throwaway git repositories in `test/tool/`) are not covered.
+  Reason: files outside the scratchpad are not cleaned up and are not visible to the owner.
 
 ## Market Data
 
