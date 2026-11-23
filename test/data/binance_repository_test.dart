@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:fin_chart/data/binance_repository.dart';
+import 'package:fin_chart/data/live_connection.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -114,4 +117,91 @@ void main() {
       ),
     );
   });
+
+  group('live streams', () {
+    late List<Uri> uris;
+    late StreamController<String> messages;
+    late BinanceRepository repo;
+
+    setUp(() {
+      uris = [];
+      messages = StreamController<String>();
+      repo = BinanceRepository(
+        client: MockClient((request) async => http.Response('[]', 200)),
+        connect: (uri) async {
+          uris.add(uri);
+          return _TestSocket(messages.stream);
+        },
+      );
+    });
+
+    test('watchCandles connects to the kline stream and parses messages',
+        () async {
+      final events = <LiveEvent<CandleUpdate>>[];
+      final sub = repo.watchCandles('BTCUSDT', '1h').listen(events.add);
+      await pumpEventQueue();
+      expect(
+        uris.single.toString(),
+        'wss://data-stream.binance.vision/stream?streams=btcusdt@kline_1h',
+      );
+      messages.add(_klineMessage);
+      await pumpEventQueue();
+      final update = events.whereType<LiveUpdate<CandleUpdate>>().single.value;
+      expect(update.symbol, 'BTCUSDT');
+      expect(update.interval, '1h');
+      expect(update.candle.close, 105.5);
+      await sub.cancel();
+    });
+
+    test('watchPrices connects to one miniTicker stream per symbol', () async {
+      final events = <LiveEvent<PriceUpdate>>[];
+      final sub = repo.watchPrices({'BTCUSDT', 'ETHUSDT'}).listen(events.add);
+      await pumpEventQueue();
+      expect(
+        uris.single.toString(),
+        'wss://data-stream.binance.vision/stream'
+        '?streams=btcusdt@miniTicker/ethusdt@miniTicker',
+      );
+      messages.add(_miniTickerMessage);
+      await pumpEventQueue();
+      final update = events.whereType<LiveUpdate<PriceUpdate>>().single.value;
+      expect(update.symbol, 'ETHUSDT');
+      expect(update.price, 2500.5);
+      await sub.cancel();
+    });
+
+    test('a watchlist of 50 symbols uses one connection (SC-005)', () async {
+      final symbols = {for (var i = 0; i < 50; i++) 'SYM${i}USDT'};
+      final sub = repo.watchPrices(symbols).listen((_) {});
+      await pumpEventQueue();
+      final streams = uris.single.queryParameters['streams']!.split('/');
+      expect(streams, hasLength(50));
+      expect(streams, contains('sym49usdt@miniTicker'));
+      await sub.cancel();
+    });
+
+    test('watchPrices with no symbols opens no connection', () async {
+      final events = await repo.watchPrices({}).toList();
+      expect(events, isEmpty);
+      expect(uris, isEmpty);
+    });
+  });
+}
+
+const _miniTickerMessage = '{"stream":"ethusdt@miniTicker","data":'
+    '{"e":"24hrMiniTicker","E":1700000123456,"s":"ETHUSDT","c":"2500.50"}}';
+
+const _klineMessage = '{"stream":"btcusdt@kline_1h","data":{"e":"kline",'
+    '"E":1700000123456,"s":"BTCUSDT","k":{"t":1700000000000,'
+    '"T":1700003599999,"s":"BTCUSDT","i":"1h","o":"100.00","c":"105.50",'
+    '"h":"110.00","l":"90.25","v":"12.5","x":false,"V":"7.5"}}}';
+
+class _TestSocket implements LiveSocket {
+  _TestSocket(this.messages);
+
+  @override
+  final Stream<String> messages;
+
+  @override
+  Future<void> close() async {}
 }

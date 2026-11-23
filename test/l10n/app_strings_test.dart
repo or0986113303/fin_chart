@@ -60,6 +60,12 @@ void main() {
       expect(zh.languageName, isNotEmpty);
       expect(zh.languageName, isNot(en.languageName));
     });
+
+    test('the not-live indication has a text in each language', () {
+      expect(zh.liveReconnecting, isNotEmpty);
+      expect(en.liveReconnecting, isNotEmpty);
+      expect(zh.liveReconnecting, isNot(en.liveReconnecting));
+    });
   });
 
   group('paneName', () {

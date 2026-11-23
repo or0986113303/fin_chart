@@ -54,6 +54,10 @@ abstract class AppStrings {
   String get remove;
   String get retry;
 
+  /// Tooltip and semantics label of the not-live indication (the live
+  /// connection is lost and being re-established).
+  String get liveReconnecting;
+
   /// [detail] is the already rendered error text (see [errorText]).
   String pricesError(String detail);
   String get emptyWatchlistHint;

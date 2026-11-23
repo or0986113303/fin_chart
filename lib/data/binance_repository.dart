@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/candle.dart';
+import 'binance_stream.dart';
+import 'live_connection.dart';
 import 'market_repository.dart';
 
 /// Binance public market data (no API key).
@@ -11,10 +13,19 @@ class BinanceRepository implements MarketRepository {
   BinanceRepository({
     http.Client? client,
     this.baseUrl = 'https://data-api.binance.vision',
-  }) : _client = client ?? http.Client();
+    this.streamBaseUrl = binanceStreamBase,
+    Future<LiveSocket> Function(Uri uri)? connect,
+  })  : _client = client ?? http.Client(),
+        _connect = connect ?? connectWebSocket;
 
   final http.Client _client;
   final String baseUrl;
+
+  /// Base address of the live streams.
+  final String streamBaseUrl;
+
+  /// Opens one live connection (replaced in tests).
+  final Future<LiveSocket> Function(Uri uri) _connect;
 
   @override
   Future<List<Candle>> fetchCandles(
@@ -37,6 +48,36 @@ class BinanceRepository implements MarketRepository {
   Future<Map<String, double>> fetchPrices() async {
     final body = await _get(Uri.parse('$baseUrl/api/v3/ticker/price'));
     return parsePrices(body);
+  }
+
+  @override
+  Stream<LiveEvent<CandleUpdate>> watchCandles(
+    String symbol,
+    String interval,
+  ) {
+    final uri = binanceStreamUri(
+      ['$symbol@kline_$interval'],
+      base: streamBaseUrl,
+    );
+    return LiveConnection<CandleUpdate>(
+      connect: () => _connect(uri),
+      parse: parseKlineMessage,
+    ).stream;
+  }
+
+  @override
+  Stream<LiveEvent<PriceUpdate>> watchPrices(Set<String> symbols) {
+    if (symbols.isEmpty) {
+      return const Stream.empty();
+    }
+    final uri = binanceStreamUri(
+      [for (final symbol in symbols) '$symbol@miniTicker'],
+      base: streamBaseUrl,
+    );
+    return LiveConnection<PriceUpdate>(
+      connect: () => _connect(uri),
+      parse: parseMiniTickerMessage,
+    ).stream;
   }
 
   Future<String> _get(Uri uri) async {
