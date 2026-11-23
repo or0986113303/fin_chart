@@ -22,6 +22,8 @@ final class AppStringsEn extends AppStrings {
   @override
   String get retry => 'Retry';
   @override
+  String get liveReconnecting => 'Not live, reconnecting';
+  @override
   String pricesError(String detail) => 'Could not load prices: $detail';
   @override
   String get emptyWatchlistHint =>

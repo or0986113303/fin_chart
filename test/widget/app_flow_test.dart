@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:fin_chart/app.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/data/settings_store.dart';
@@ -7,7 +5,6 @@ import 'package:fin_chart/indicators/volume_delta.dart';
 import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
-import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
@@ -19,46 +16,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../tool/language_scan.dart' show isCjk;
-
-class FakeRepository implements MarketRepository {
-  FakeRepository({this.candleCount = 300});
-
-  final int candleCount;
-
-  /// When set, [fetchPrices] throws it.
-  Object? pricesError;
-
-  @override
-  Future<List<Candle>> fetchCandles(
-    String symbol,
-    String interval, {
-    int limit = 1000,
-  }) async {
-    final start = DateTime.utc(2024);
-    return [
-      for (var i = 0; i < candleCount; i++)
-        Candle(
-          time: start.add(Duration(days: i)),
-          open: 100 + math.sin(i / 10) * 10,
-          high: 115 + math.sin(i / 10) * 10,
-          low: 90 + math.sin(i / 10) * 10,
-          close: 102 + math.sin(i / 10) * 10,
-          volume: 1,
-          // Alternating delta: +0.5 on even candles, -0.5 on odd ones.
-          takerBuyVolume: i.isEven ? 0.75 : 0.25,
-        ),
-    ];
-  }
-
-  @override
-  Future<Map<String, double>> fetchPrices() async {
-    final error = pricesError;
-    if (error != null) {
-      throw error;
-    }
-    return {'BTCUSDT': 50000, 'ETHUSDT': 2500, 'SOLUSDT': 150};
-  }
-}
+import '../support/fake_repository.dart';
 
 void main() {
   // Expected Traditional Chinese texts come from the strings class, so this
@@ -704,6 +662,328 @@ void main() {
       expect(find.text('Periods must be 1–999 and fast below slow'),
           findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  group('live watchlist', () {
+    late FakeRepository repo;
+
+    Future<void> openLiveWatchlist(WidgetTester tester) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a live price shows in its row', (tester) async {
+      await openLiveWatchlist(tester);
+      expect(repo.priceWatchArgs.last, {'BTCUSDT', 'ETHUSDT'});
+
+      repo.pushPrice('BTCUSDT', 51234.5);
+      await tester.pumpAndSettle();
+      expect(find.text('51234.50'), findsOneWidget);
+      expect(find.text('50000.00'), findsNothing);
+    });
+
+    testWidgets('adding and removing symbols changes the subscription',
+        (tester) async {
+      await openLiveWatchlist(tester);
+      await tester.tap(find.byKey(const Key('add-symbol')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('symbol-search-field')),
+        'sol',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'SOLUSDT'));
+      await tester.pumpAndSettle();
+      expect(repo.priceWatchArgs.last, {'BTCUSDT', 'ETHUSDT', 'SOLUSDT'});
+
+      repo.pushPrice('SOLUSDT', 155.5);
+      await tester.pumpAndSettle();
+      expect(find.text('155.50'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('remove-SOLUSDT')));
+      await tester.pumpAndSettle();
+      expect(repo.priceWatchArgs.last, {'BTCUSDT', 'ETHUSDT'});
+      expect(repo.priceCancelled.sublist(0, repo.priceCancelled.length - 1),
+          everyElement(isTrue));
+    });
+
+    testWidgets('pull to refresh fetches and keeps the subscription',
+        (tester) async {
+      await openLiveWatchlist(tester);
+      final fetches = repo.priceFetches;
+      final streams = repo.priceStreams.length;
+      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.pumpAndSettle();
+      expect(repo.priceFetches, greaterThan(fetches));
+      expect(repo.priceStreams, hasLength(streams));
+      expect(repo.priceCancelled.last, isFalse);
+
+      repo.pushPrice('ETHUSDT', 2600.25);
+      await tester.pumpAndSettle();
+      expect(find.text('2600.25'), findsOneWidget);
+    });
+  });
+
+  group('connection', () {
+    late FakeRepository repo;
+
+    Future<void> pumpLiveApp(WidgetTester tester) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openChart(WidgetTester tester) async {
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+    }
+
+    final offline = find.byKey(const Key('live-offline'));
+
+    testWidgets('the chart shows the not-live indication while reconnecting',
+        (tester) async {
+      await pumpLiveApp(tester);
+      await openChart(tester);
+      expect(offline, findsNothing);
+
+      repo.pushCandleStatus(LiveStatus.live);
+      await tester.pumpAndSettle();
+      expect(offline, findsNothing);
+
+      repo.pushCandleStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+      expect(offline, findsOneWidget);
+      expect(find.byTooltip(zh.liveReconnecting), findsOneWidget);
+
+      final fetches = repo.candleFetches;
+      repo
+        ..pushCandleStatus(LiveStatus.live)
+        ..pushCandleResumed();
+      await tester.pumpAndSettle();
+      expect(offline, findsNothing);
+      expect(repo.candleFetches, fetches + 1, reason: 'caught up');
+    });
+
+    testWidgets('the watchlist shows the not-live indication too',
+        (tester) async {
+      await pumpLiveApp(tester);
+      repo.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+      expect(offline, findsOneWidget);
+
+      final fetches = repo.priceFetches;
+      repo
+        ..pushPriceStatus(LiveStatus.live)
+        ..pushPriceResumed();
+      await tester.pumpAndSettle();
+      expect(offline, findsNothing);
+      expect(repo.priceFetches, fetches + 1);
+    });
+
+    testWidgets('the watchlist pauses under a chart and resumes after it',
+        (tester) async {
+      await pumpLiveApp(tester);
+      expect(repo.priceCancelled.single, isFalse);
+      await openChart(tester);
+      expect(repo.priceCancelled.single, isTrue);
+
+      final fetches = repo.priceFetches;
+      await tapBack(tester);
+      expect(repo.priceStreams, hasLength(2));
+      expect(repo.priceCancelled.last, isFalse);
+      expect(repo.priceFetches, fetches + 1, reason: 'caught up');
+    });
+
+    testWidgets('the tooltip is English in English', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await pumpLiveApp(tester);
+      repo.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Not live, reconnecting'), findsOneWidget);
+    });
+
+    testWidgets('a source without live data never shows the indication',
+        (tester) async {
+      await pumpApp(tester);
+      expect(offline, findsNothing);
+      await openChart(tester);
+      expect(offline, findsNothing);
+    });
+  });
+
+  group('empty area', () {
+    late FakeRepository repo;
+
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    /// The price legend while a long press is held at [fraction] of the
+    /// chart area width.
+    Future<String> legendAt(WidgetTester tester, double fraction) async {
+      final chart = tester.getRect(find.byType(CandleChart));
+      final width = chart.width - CandleChartPainter.priceAxisWidth;
+      final gesture = await tester.startGesture(
+        Offset(chart.left + width * fraction, chart.center.dy),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      final legend = priceLegend(tester);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      return legend;
+    }
+
+    Future<String> openChart(WidgetTester tester) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      return priceLegend(tester);
+    }
+
+    testWidgets('dragging past the newest candle stops at half the width',
+        (tester) async {
+      final newest = await openChart(tester);
+      expect(await legendAt(tester, 0.75), isNot(newest));
+
+      await tester.drag(find.byType(CandleChart), const Offset(-2000, 0));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), newest, reason: 'legend on the newest');
+      expect(
+        await legendAt(tester, 0.75),
+        newest,
+        reason: 'no candle in the empty area',
+      );
+      final quarter = await legendAt(tester, 0.25);
+
+      await tester.drag(find.byType(CandleChart), const Offset(-500, 0));
+      await tester.pumpAndSettle();
+      expect(await legendAt(tester, 0.25), quarter, reason: 'at the limit');
+    });
+
+    testWidgets('a new candle keeps the empty area', (tester) async {
+      await openChart(tester);
+      await tester.drag(find.byType(CandleChart), const Offset(-2000, 0));
+      await tester.pumpAndSettle();
+
+      repo.pushCandle(FakeRepository.candleAt(300, close: 4321.5));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), contains('4321.50'));
+      expect(await legendAt(tester, 0.75), contains('4321.50'));
+    });
+
+    testWidgets('switching the interval resets the empty area', (tester) async {
+      final newest = await openChart(tester);
+      await tester.drag(find.byType(CandleChart), const Offset(-2000, 0));
+      await tester.pumpAndSettle();
+      expect(await legendAt(tester, 0.75), newest);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(
+        await legendAt(tester, 0.75),
+        isNot(newest),
+        reason: 'aligned again: a candle under the crosshair',
+      );
+    });
+  });
+
+  group('live chart', () {
+    late FakeRepository repo;
+
+    /// Opens the BTCUSDT chart (interval 1d) with live streams enabled.
+    Future<void> openLiveChart(WidgetTester tester) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+    }
+
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    /// The legend text of the first moving average (e.g. `MA100 123.45`).
+    String maLegend(WidgetTester tester) {
+      final label = '${state.indicators.first.label} ';
+      final finder = find.byWidgetPredicate(
+        (w) => w is Text && (w.data?.startsWith(label) ?? false),
+      );
+      return tester.widget<Text>(finder).data!;
+    }
+
+    testWidgets('a live change of the newest candle shows in the legends',
+        (tester) async {
+      await openLiveChart(tester);
+      final maBefore = maLegend(tester);
+
+      repo.pushCandle(FakeRepository.candleAt(299, close: 1234.5));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), contains('1234.50'));
+      expect(maLegend(tester), isNot(maBefore));
+
+      repo.pushCandle(FakeRepository.candleAt(300, close: 2345.5));
+      await tester.pumpAndSettle();
+      expect(
+        priceLegend(tester),
+        contains('2345.50'),
+        reason: 'the view stays aligned with the new candle',
+      );
+    });
+
+    testWidgets('a scrolled-back view and a held crosshair do not move',
+        (tester) async {
+      await openLiveChart(tester);
+      final chart = find.byType(CandleChart);
+      await tester.drag(chart, const Offset(300, 0));
+      await tester.pumpAndSettle();
+      final scrolled = priceLegend(tester);
+
+      repo.pushCandle(FakeRepository.candleAt(300, close: 3456.5));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), scrolled, reason: 'candles in view kept');
+
+      final gesture = await tester.startGesture(tester.getCenter(chart));
+      await tester.pump(const Duration(seconds: 1));
+      final held = priceLegend(tester);
+      expect(held, isNot(contains('3456.50')));
+
+      repo.pushCandle(FakeRepository.candleAt(301, close: 4567.5));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), held, reason: 'crosshair kept');
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('switching the interval drops the previous stream',
+        (tester) async {
+      await openLiveChart(tester);
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(repo.candleCancelled.first, isTrue);
+      expect(repo.candleWatchArgs.last, ('BTCUSDT', '4h'));
+
+      repo.candleStreams.first.add(
+        LiveUpdate(
+          CandleUpdate(
+            symbol: 'BTCUSDT',
+            interval: '1d',
+            candle: FakeRepository.candleAt(299, close: 5678.5),
+            closed: false,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), isNot(contains('5678.50')));
+
+      repo.pushCandle(
+        FakeRepository.candleAt(299, close: 6789.5),
+        interval: '4h',
+      );
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), contains('6789.50'));
     });
   });
 }

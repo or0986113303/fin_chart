@@ -26,6 +26,8 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get retry => '重試';
   @override
+  String get liveReconnecting => '即時連線中斷，重新連線中';
+  @override
   String pricesError(String detail) => '無法取得報價：$detail';
   @override
   String get emptyWatchlistHint => '按右下角「＋」加入商品';
