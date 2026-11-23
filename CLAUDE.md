@@ -10,6 +10,10 @@ details and the architecture conventions; it does not repeat the principles.
 ## Response Language
 
 - Reply to the user in Traditional Chinese, including explanations, summaries and questions.
+  This covers messages between tool calls, questions with choices (question, header, labels, descriptions)
+  and Bash command descriptions too.
+- Visible thinking is written in Traditional Chinese as well (best effort: hidden thinking cannot be checked;
+  readable thinking in English is reported after each step).
 - Everything written to a file is English: code, comments, test names, documents, specs, commit
   messages, PR descriptions, script output. Only the conversation with the user is in Chinese.
 - Keep code, identifiers, commands, file paths and error messages as-is in replies (do not translate).
@@ -25,7 +29,7 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion report) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion and lock file reports) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
@@ -38,7 +42,9 @@ details and the architecture conventions; it does not repeat the principles.
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
-| Judge a reply text like the Stop hook (`pass` or `send back`) | `dart tool/reply_language.dart --file <path>` |
+| Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
+| Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
+| Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -69,7 +75,7 @@ details and the architecture conventions; it does not repeat the principles.
 All test, analyzer and language check output is saved in `.dev/logs/`:
 `test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `emulator-tests-latest.log`,
 `android-device-tests-latest.log`,
-`assertions-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
+`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -82,7 +88,7 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 | 1. Specify (start on `develop`) | `/speckit-specify <description>` | branch `NNN-slug`, `specs/NNN-slug/spec.md` |
 | 2. Clarify (when the spec is ambiguous) | `/speckit-clarify` | answers recorded in `spec.md` |
 | 3. Plan | `/speckit-plan` | `plan.md` (with **Design Delta**), `research.md`, `data-model.md`, `quickstart.md`, `contracts/` |
-| 4. Transition documents | write by hand | `legacy-design.md`, `format-comparison.md` (see below) |
+| 4. Dual design documents | write by hand | `legacy-design.md`, `format-comparison.md` (see below) |
 | 5. Confirm | summarize the design to the user and wait | — |
 | 6. Tasks | `/speckit-tasks` | `tasks.md` |
 | 7. Consistency | `/speckit-analyze` | report; fix the documents until it is clean |
@@ -96,13 +102,14 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 - **Design Delta**: `plan.md` compares the plan with `specs/architecture.md` and the related
   `specs/NNN-*/` and `specs/legacy/` documents (components, flows, classes, stored data → files and
   classes added / changed / removed, conflicts, whether `architecture.md` must change).
-- **Transition period** (until three features have finished it, counting from `002`):
-  each feature also gets `legacy-design.md` (from `.specify/templates/overrides/legacy-design-template.md`;
+- **Dual design documents** (Constitution "Dual Design Documents", v1.1.0, adopted permanently on 2026-11-23
+  after the transition period of `002`–`004` and `005`): every feature, bug fixes included, also gets
+  `legacy-design.md` (from `.specify/templates/overrides/legacy-design-template.md`;
   background, at least two options, component / flow / class Mermaid diagrams), written from the spec
   without copying `plan.md`, and `format-comparison.md` (from `format-comparison-template.md`), which
   records how the two formats differ and, after implementation, which predicted the actual changes better.
-  Spec Kit documents are authoritative for implementation. After the third feature, the comparisons decide
-  whether the legacy format is dropped (a constitution amendment).
+  Spec Kit documents are authoritative for implementation. A bug fix may keep both short; dropping the
+  requirement is a constitution amendment.
 - **Templates**: Spec Kit resolves `.specify/templates/overrides/` first. `plan-template.md` and
   `tasks-template.md` there are copies of the 1.4.3 built-ins extended for this project; after a Spec Kit
   upgrade, merge upstream template changes into them by hand. Do not edit `.claude/skills/speckit-*` or the
@@ -146,12 +153,21 @@ every change yourself and `scripts/session_show.sh` at the start.)
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
 errors or warnings are reported back immediately. Fix them before continuing.
 
-Two hooks guard the reply language (`004-dev-guardrails`, contract `specs/004-dev-guardrails/contracts/guardrails.md`):
+Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
+`specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
+prose the same way (code, paths and identifiers removed: English when it has no Han ideograph and at least 30 Latin letters,
+10 for a command description) through `tool/reply_language.dart`:
 - `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
-- `Stop` (`stop_reply_language.sh` → `tool/reply_language.dart`) checks the final reply: when its prose (code, paths and
-  identifiers removed) has no Han ideograph and at least 30 Latin letters, the turn is sent back once to be rewritten in
-  Traditional Chinese. A turn already sent back, unreadable input or a missing `dart` always passes, so the hook never blocks
-  the session. Messages between tool calls and sub-agent reports are covered only by the reminder.
+- `PreToolUse` for `AskUserQuestion|Bash` (`pre_tool_language.sh`, `--hook pre-tool`): an English question with choices or Bash
+  `description` is denied once, so it is asked or run again in Traditional Chinese; the same input again passes.
+- `PostToolUse` for every tool (`post_tool_language.sh`, `--hook post-tool`): English text, and readable English thinking, written
+  since the last step is reported back once (from the transcript, read incrementally; offset and denied inputs per session in
+  `.dev/hooks/<session_id>.json`).
+- `Stop` (`stop_reply_language.sh`): judges every text of the turn from the transcript (the final reply alone when the transcript
+  cannot be read) and sends the turn back once: with the 004 reason when only the final reply is English, otherwise quoting the
+  English messages to be restated. Thinking is never judged here.
+A turn already sent back, unreadable input or a missing `dart` always passes, so the hooks never block the session.
+Sub-agent reports (sidechain lines) are not checked.
 
 `scripts/check.sh` ends with the assertion report (`scripts/assertion_report.sh` → `tool/assertion_report.dart`): assertions and
 test cases under `test/` changed or removed since the branch forked from `develop`, and added `skip:` markers, with the old
@@ -257,15 +273,19 @@ test/
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock)
   state/                         AppState behavior and persistence; CandleFeed / PriceFeed
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
-  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
-                                 both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
+  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
+                                 over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
+                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
-  reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
+  reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
+                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
+  transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
   assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
+  lock_report.dart               report of pubspec.lock package version changes since HEAD and whether pubspec.yaml changed
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```

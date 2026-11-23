@@ -113,7 +113,7 @@ changes by hand after a Spec Kit upgrade.
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
 - [ ] TXXX Update `specs/architecture.md` as listed in plan.md Design Delta (or note "no change")
-- [ ] TXXX Transition period: update `format-comparison.md` with what the implementation actually changed
+- [ ] TXXX Dual design documents: update `format-comparison.md` with what the implementation actually changed
 - [ ] TXXX Update `CLAUDE.md` if commands, conventions or the architecture summary changed
 - [ ] TXXX Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
 - [ ] TXXX Run `scripts/check.sh`

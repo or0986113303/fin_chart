@@ -4,7 +4,7 @@
 - Branch: `NNN-slug`
 - Status: Draft / Confirmed / Implemented
 
-> Transition period only (Constitution "Transition Period"). Write this document from the spec
+> Required for every feature (Constitution "Dual Design Documents"). Write this document from the spec
 > on your own, without copying from `plan.md`, so `format-comparison.md` can compare the two.
 > Spec Kit artifacts remain authoritative for implementation.
 

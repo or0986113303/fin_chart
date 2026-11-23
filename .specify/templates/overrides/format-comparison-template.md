@@ -3,7 +3,7 @@
 - Feature: `specs/NNN-slug/`
 - Spec Kit documents: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `tasks.md`
 - Legacy document: `legacy-design.md`
-- Transition feature: [1 | 2 | 3] of 3 (Constitution "Transition Period")
+- Required by the Constitution "Dual Design Documents" (every feature)
 
 > Written after both formats are complete and before `/speckit-implement`; the
 > "Implementation Scope" actual column and the Verdict are filled in after implementation.
@@ -39,4 +39,4 @@ Diagrams: what the legacy diagrams showed that the Spec Kit documents did not (o
 
 - Which document predicted the implementation better, and why:
 - What the other format caught that this one missed:
-- Recommendation for the end of the transition: [keep both | Spec Kit only | add X to the plan template]
+- Recommendation: [keep both | propose an amendment (drop or change a format) | add X to the plan template]
