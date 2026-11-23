@@ -313,3 +313,29 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 3. The previous note's Next item 2 is outdated: constitution v1.0.1 fixed the Principle III wording, and the owner kept the transition format for now; the 005 `format-comparison.md` Verdict recommends Spec Kit as the only authoritative format again.
 4. Roadmap (renumbered): more indicators; indicator settings and visible range per symbol / interval.
 5. Reply-language guardrails for text outside the final reply (proposed to the owner on 2026-11-23 after `AskUserQuestion` questions and messages between tool calls were written in English): a `PreToolUse` hook on `AskUserQuestion`, a `PostToolUse` check of new assistant text from the transcript, the Stop hook checking the whole turn, optionally Bash descriptions, and a `CLAUDE.md` rule for visible thinking; as `006` through `/speckit-specify` after 005. Also proposed there: a pre-commit report of `pubspec.lock` changes without a matching `pubspec.yaml` change (after 005 committed an unintended transitive `jni` 1.1.2 → 1.2.1 that `flutter pub get` resolves back to 1.1.2; reverted on `develop` on 2026-11-23 with the owner's approval, without a Spec Kit branch).
+
+## 2026-11-23 Reply-language guardrails beyond the final reply, lock file report (feature 006)
+
+**Done**
+- Constitution v1.1.0 (amended on 2026-11-23, uncommitted on this branch): the dual design documents (`legacy-design.md`, `format-comparison.md`) are required permanently for every feature; templates in `.specify/templates/overrides/` and `CLAUDE.md` updated accordingly.
+- `006-reply-language-guards` (this branch), full Spec Kit flow with both design formats: specify → plan (owner decision: readable thinking is judged too, research Decision 7) → dual design documents → tasks → analyze (findings not recorded) → implement, 42 tasks in 7 phases.
+  - Phase 1 probe: `PreToolUse` fires for `AskUserQuestion` and `Bash` with `tool_input`; the text before a tool call is in the transcript when its `PostToolUse` runs; hook changes load at session start.
+  - US1: `PreToolUse` (`AskUserQuestion|Bash`, `pre_tool_language.sh`, `--hook pre-tool`) denies an English question with choices once per identical input (hash in `.dev/hooks/<session_id>.json`).
+  - US2: `PostToolUse` on every tool (`post_tool_language.sh`, `--hook post-tool`) reads the transcript from the stored byte offset (`tool/transcript.dart`) and reports English text and readable English thinking since the last step (at most 3 passages of 120 characters); the Stop hook judges every text of the turn (at most 5 passages) and keeps the 004 reason when only the final reply is English, the 004 behavior when the transcript is unreadable.
+  - US3: `tool/lock_report.dart` + `scripts/lock_report.sh`: package versions of `pubspec.lock` against `HEAD` and whether `pubspec.yaml` changed; `scripts/check.sh` prints it after the assertion report as a report-only line (`.dev/logs/lock-latest.log`).
+  - US4: an English Bash `description` (at least 10 letters) is denied once.
+  - Documents: `specs/architecture.md` (development checks subgraph, decision log), `CLAUDE.md` (Response Language incl. visible thinking, the four language hooks, commands, logs, tree), `specs/README.md` row, `format-comparison.md` (scope, effort, measured hook times, manual validation, Verdict: Spec Kit predicted better), `legacy-design.md` decision log.
+  - Two edits again split a use from its definition (`reply_language.dart` import, `_descriptionDenyReason`); each fixed in the next edit, analyzer clean afterwards.
+
+**Status**
+- Branch `006-reply-language-guards`, all work committed in one commit with this note (owner request: commit when everything doable in this session is done); not merged; `develop` and `main` at `877ae07`.
+- `scripts/check.sh` passes: zero analyzer issues, all 388 tests pass (355 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: no change.
+- Hooks installed with `scripts/install_dev_config.sh -y`; the `PostToolUse` language hook takes effect in a new session.
+- Measured on a 12 MB transcript: `--hook post-tool` 0.33 s on the first run of a session, 0.23 s afterwards; Stop mode 0.31 s (goal ≤ 0.5 s).
+- T040 (manual validation) is open only for quickstart section 2 step 3 (the per-step `PostToolUse` report), which needs a new session because the hook was added mid-session. Observed in this session: step 1 (English question denied once, the identical repeat shown), step 2 (English Bash description denied, Chinese one ran), step 4 (the Stop hook sent the turn back once quoting three English messages between tool calls), step 5 (lock report for a hand-made `jni` change, check result unchanged), step 6 (hook times).
+
+**Next**
+1. In a new session: quickstart section 2 step 3 (T040): write an English sentence, run any command, expect the per-step report, record the results in `format-comparison.md`.
+2. After step 3: mark T040 done, then merge the branch into `develop` (and `main` if wanted).
+3. Roadmap item 2, chosen by the owner on 2026-11-23: indicator settings and visible range remembered per symbol / interval, as `007` through `/speckit-specify` on `develop`.
+4. Optional (Verdict of `format-comparison.md`): a shorter legacy document for tooling features would need a constitution amendment.

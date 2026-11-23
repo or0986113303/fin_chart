@@ -1,19 +1,33 @@
-// Decides whether a final reply of the assistant is written in English prose
-// without any Chinese, for the Claude Code Stop hook
-// (dev_config/claude/hooks/stop_reply_language.sh).
+// Decides whether texts of the assistant to the user are written in English
+// prose without any Chinese, for the Claude Code language hooks in
+// dev_config/claude/hooks/ (stop_reply_language.sh, pre_tool_language.sh,
+// post_tool_language.sh).
 //
 // Usage:
-//   dart tool/reply_language.dart              Stop hook mode: reads the hook
-//                                              JSON on stdin, prints a block
-//                                              decision or nothing; exit 0.
-//   dart tool/reply_language.dart --file <p>   judges the file content as a
+//   dart tool/reply_language.dart              Stop hook mode: judges the
+//                                              texts of the turn (transcript)
+//                                              or the final reply; prints a
+//                                              block decision or nothing.
+//   dart tool/reply_language.dart --hook pre-tool
+//                                              PreToolUse: denies an English
+//                                              question or command
+//                                              description once.
+//   dart tool/reply_language.dart --hook post-tool
+//                                              PostToolUse: reports English
+//                                              text written since the last
+//                                              step. Hook modes exit 0.
+//   dart tool/reply_language.dart --file <p> [--min <n>]
+//                                              judges the file content as a
 //                                              reply; exit 0 pass, 1 send
 //                                              back, 2 usage or I/O error.
 //
-// Design: specs/004-dev-guardrails/research.md (Decisions 1-6),
-// data-model.md ("Reply check") and contracts/guardrails.md ("Stop hook").
+// Design: specs/004-dev-guardrails/ (research.md Decisions 1-6, data-model.md
+// "Reply check", contracts/guardrails.md "Stop hook") and
+// specs/006-reply-language-guards/ (data-model.md, contracts/guardrails.md).
 import 'dart:convert';
 import 'dart:io';
+
+import 'transcript.dart';
 
 /// Minimum number of ASCII letters in the prose before a reply without Han
 /// ideographs is judged (research Decision 4).
@@ -56,6 +70,109 @@ final class ReplyVerdict {
       'ReplyVerdict(${reason.name}, han: $hanCount, latin: $latinCount)';
 }
 
+/// Minimum number of ASCII letters for a one-line command description
+/// (specs/006-reply-language-guards/research.md, Decision 4).
+const int minDescriptionLetters = 10;
+
+/// How many denied tool inputs the hook state remembers.
+const int maxDenied = 50;
+
+/// What the language hooks remember per session in
+/// `.dev/hooks/<session_id>.json` (006 data-model.md "Hook state").
+final class HookState {
+  const HookState({this.offset, this.denied = const []});
+
+  /// Transcript bytes already judged by the per-step check; `null` when the
+  /// state is missing or invalid (the reset rule applies).
+  final int? offset;
+
+  /// Hashes of tool inputs that were denied once, oldest first.
+  final List<String> denied;
+
+  /// This state with [hash] added to [denied], keeping the last [maxDenied].
+  HookState withDenied(String hash) {
+    final all = [...denied, hash];
+    final kept =
+        all.length > maxDenied ? all.sublist(all.length - maxDenied) : all;
+    return HookState(offset: offset, denied: kept);
+  }
+
+  /// This state with [offset] replaced.
+  HookState withOffset(int offset) => HookState(offset: offset, denied: denied);
+}
+
+final RegExp _sessionIdPattern = RegExp(r'^[A-Za-z0-9_-]+$');
+
+/// The state file of [sessionId], or `null` when the id is not a plain name
+/// (never used as a path then).
+File? _stateFile(String stateDir, String sessionId) =>
+    _sessionIdPattern.hasMatch(sessionId)
+        ? File('$stateDir/$sessionId.json')
+        : null;
+
+/// Loads the state of [sessionId] from [stateDir]; an empty state when the
+/// file is missing, unreadable or invalid.
+HookState loadHookState(String stateDir, String sessionId) {
+  try {
+    final file = _stateFile(stateDir, sessionId);
+    if (file == null || !file.existsSync()) return const HookState();
+    final json = jsonDecode(file.readAsStringSync());
+    if (json is! Map<String, Object?>) return const HookState();
+    final offset = json['offset'];
+    final denied = json['denied'];
+    return HookState(
+      offset: offset is int && offset >= 0 ? offset : null,
+      denied: denied is List<Object?>
+          ? [
+              for (final hash in denied)
+                if (hash is String) hash
+            ]
+          : const [],
+    );
+  } on Object {
+    return const HookState();
+  }
+}
+
+/// Saves [state]; failures are ignored.
+void saveHookState(String stateDir, String sessionId, HookState state) {
+  try {
+    final file = _stateFile(stateDir, sessionId);
+    if (file == null) return;
+    file.parent.createSync(recursive: true);
+    file.writeAsStringSync(
+      jsonEncode({'offset': state.offset, 'denied': state.denied}),
+    );
+  } on Object {
+    // A state that cannot be written only means a text may be judged again.
+  }
+}
+
+/// 64-bit FNV-1a (hex) of [toolName] and the canonical JSON of [toolInput]
+/// (object keys sorted), so equal inputs give equal hashes.
+String inputHash(String toolName, Object? toolInput) {
+  final bytes = utf8.encode('$toolName\n${jsonEncode(_canonical(toolInput))}');
+  var hash = 0xcbf29ce484222325;
+  for (final byte in bytes) {
+    hash ^= byte;
+    hash *= 0x100000001b3;
+  }
+  // Ints are signed 64-bit on the VM: print the two 32-bit halves.
+  String half(int value) =>
+      (value & 0xffffffff).toRadixString(16).padLeft(8, '0');
+  return half(hash >>> 32) + half(hash);
+}
+
+/// [value] with every map's keys in sorted order.
+Object? _canonical(Object? value) => switch (value) {
+      final Map<Object?, Object?> map => {
+          for (final key in (map.keys.map((k) => '$k').toList()..sort()))
+            key: _canonical(map[key]),
+        },
+      final List<Object?> list => [for (final item in list) _canonical(item)],
+      _ => value,
+    };
+
 /// The reply without code blocks, inline code, link targets, URLs and
 /// path-like or identifier-like tokens.
 String replyProse(String reply) {
@@ -69,8 +186,8 @@ String replyProse(String reply) {
       .join(' ');
 }
 
-/// Judges [reply] as prose.
-ReplyVerdict replyVerdict(String reply) {
+/// Judges [reply] as prose; English needs at least [minLatin] letters.
+ReplyVerdict replyVerdict(String reply, {int minLatin = minLatinLetters}) {
   var han = 0;
   var latin = 0;
   for (final cp in replyProse(reply).runes) {
@@ -83,7 +200,7 @@ ReplyVerdict replyVerdict(String reply) {
   final ReplyReason reason;
   if (han > 0) {
     reason = ReplyReason.chinese;
-  } else if (latin < minLatinLetters) {
+  } else if (latin < minLatin) {
     reason = ReplyReason.tooShort;
   } else {
     reason = ReplyReason.english;
@@ -112,9 +229,227 @@ ReplyVerdict hookVerdict(String stdin) {
   return replyVerdict(message);
 }
 
+/// The instruction Claude receives when a question is stopped (006 contract).
+const String askUserQuestionReason =
+    'The question is not in Traditional Chinese. CLAUDE.md requires every '
+    'question to the user in Traditional Chinese, including the header, the '
+    'option labels and descriptions. Ask the same question again in '
+    'Traditional Chinese now, keeping code, commands, paths and identifiers '
+    'as they are.';
+
+/// The directory of the per-session hook state: `FIN_CHART_HOOK_STATE_DIR`
+/// (tests), else `<PROJECT_DIR or the working directory>/.dev/hooks`.
+String defaultStateDir() {
+  final env = Platform.environment;
+  final override = env['FIN_CHART_HOOK_STATE_DIR'];
+  if (override != null && override.isNotEmpty) return override;
+  final project = env['PROJECT_DIR'];
+  final root =
+      project != null && project.isNotEmpty ? project : Directory.current.path;
+  return '$root/.dev/hooks';
+}
+
+/// The PreToolUse deny JSON for [stdin], or `null` to let the tool run.
+/// Never throws (006 contract "Pre-tool check").
+String? preToolOutput(String stdin, {required String stateDir}) {
+  try {
+    final input = jsonDecode(stdin);
+    if (input is! Map<String, Object?>) return null;
+    final sessionId = input['session_id'];
+    final toolName = input['tool_name'];
+    final toolInput = input['tool_input'];
+    if (sessionId is! String ||
+        toolName is! String ||
+        toolInput is! Map<String, Object?>) {
+      return null;
+    }
+    final String? reason = switch (toolName) {
+      'AskUserQuestion' => _questionDenyReason(toolInput),
+      'Bash' => _descriptionDenyReason(toolInput),
+      _ => null,
+    };
+    if (reason == null) return null;
+    final hash = inputHash(toolName, toolInput);
+    final state = loadHookState(stateDir, sessionId);
+    if (state.denied.contains(hash)) return null;
+    saveHookState(stateDir, sessionId, state.withDenied(hash));
+    return jsonEncode({
+      'hookSpecificOutput': {
+        'hookEventName': 'PreToolUse',
+        'permissionDecision': 'deny',
+        'permissionDecisionReason': reason,
+      },
+    });
+  } on Object {
+    return null;
+  }
+}
+
+/// The instruction Claude receives when a Bash command is stopped for its
+/// [description] (006 contract).
+String bashDescriptionReason(String description) =>
+    'The command description "$description" is not in Traditional Chinese. '
+    'Run the same command again with the description in Traditional Chinese, '
+    'keeping code, commands, paths and identifiers as they are.';
+
+/// [bashDescriptionReason] when the `description` of a Bash [toolInput] is
+/// English prose of at least [minDescriptionLetters] letters, else `null`.
+String? _descriptionDenyReason(Map<String, Object?> toolInput) {
+  final description = toolInput['description'];
+  if (description is! String || description.trim().isEmpty) return null;
+  return replyVerdict(description, minLatin: minDescriptionLetters).sendBack
+      ? bashDescriptionReason(description)
+      : null;
+}
+
+/// [askUserQuestionReason] when the joined texts of the questions in
+/// [toolInput] are English prose, else `null`.
+String? _questionDenyReason(Map<String, Object?> toolInput) {
+  final questions = toolInput['questions'];
+  if (questions is! List<Object?>) return null;
+  final texts = <String>[];
+  void add(Object? value) {
+    if (value is String) texts.add(value);
+  }
+
+  for (final question in questions) {
+    if (question is! Map<String, Object?>) continue;
+    add(question['question']);
+    add(question['header']);
+    final options = question['options'];
+    if (options is! List<Object?>) continue;
+    for (final option in options) {
+      if (option is! Map<String, Object?>) continue;
+      add(option['label']);
+      add(option['description']);
+    }
+  }
+  if (texts.isEmpty) return null;
+  return replyVerdict(texts.join('\n')).sendBack ? askUserQuestionReason : null;
+}
+
+/// Longest quoted passage in a reason, in characters.
+const int maxPassageLength = 120;
+
+/// How many passages the per-step and the end-of-turn reasons quote.
+const int maxStepPassages = 3;
+const int maxTurnPassages = 5;
+
+/// [text] for a reason: trimmed, newlines as spaces, cut to
+/// [maxPassageLength] characters with an ellipsis.
+String quotePassage(String text) {
+  final flat = text.trim().replaceAll(RegExp(r'\r?\n'), ' ');
+  return flat.length > maxPassageLength
+      ? '${flat.substring(0, maxPassageLength)}…'
+      : flat;
+}
+
+String _quoted(Iterable<String> passages) =>
+    passages.map((p) => '"$p"').join(' / ');
+
+/// The per-step reason for the failing [blocks] (006 contract).
+String stepReason(List<AssistantBlock> blocks) {
+  final shown = blocks.take(maxStepPassages).map(
+        (block) => block.kind == BlockKind.thinking
+            ? 'thinking: ${quotePassage(block.text)}'
+            : quotePassage(block.text),
+      );
+  final thinking = blocks.any((block) => block.kind == BlockKind.thinking);
+  return 'These messages to the user were not in Traditional Chinese: '
+      '${_quoted(shown)}. CLAUDE.md requires every message to the user, '
+      'including messages between tool calls, in Traditional Chinese. Write '
+      'your next messages in Traditional Chinese, keeping code, commands, '
+      'paths and identifiers as they are.'
+      '${thinking ? ' CLAUDE.md asks for visible thinking in Traditional '
+          'Chinese too.' : ''}';
+}
+
+/// The end-of-turn reason for the failing [texts] (006 contract).
+String turnReason(List<String> texts) =>
+    'Some of your messages in this turn were not in Traditional Chinese: '
+    '${_quoted(texts.take(maxTurnPassages).map(quotePassage))}. CLAUDE.md '
+    'requires every message to the user in Traditional Chinese. Reply once '
+    'more in Traditional Chinese: restate briefly what those messages said, '
+    'keeping code, commands, paths and identifiers as they are; do not repeat '
+    'tool calls.';
+
+/// The PostToolUse block JSON for [stdin], or `null` when every new message
+/// passes (006 contract "Per-step check"). Never throws.
+String? postToolOutput(String stdin, {required String stateDir}) {
+  try {
+    final input = jsonDecode(stdin);
+    if (input is! Map<String, Object?>) return null;
+    final sessionId = input['session_id'];
+    final path = input['transcript_path'];
+    if (sessionId is! String || path is! String) return null;
+    var state = loadHookState(stateDir, sessionId);
+    final offset = state.offset;
+    final int length = File(path).lengthSync();
+    final int start;
+    if (offset == null || length < offset) {
+      // Reset rule (data-model.md "Hook state"): judge the current turn only.
+      final turnStart = currentTurnStart(path);
+      if (turnStart == null) return null;
+      start = turnStart;
+      state = const HookState();
+    } else {
+      start = offset;
+    }
+    final chunk = readTranscript(path, from: start);
+    if (chunk == null) return null;
+    saveHookState(stateDir, sessionId, state.withOffset(chunk.endOffset));
+    final failing = [
+      for (final block in chunk.blocks)
+        if (replyVerdict(block.text).sendBack) block,
+    ];
+    if (failing.isEmpty) return null;
+    return jsonEncode({'decision': 'block', 'reason': stepReason(failing)});
+  } on Object {
+    return null;
+  }
+}
+
+/// The reason to send the turn back for the Stop hook [input], judged on
+/// the texts of the turn in its transcript; `null` when the transcript cannot
+/// be read (the 004 rule applies then) and `''` when the turn passes.
+String? _turnSendBack(Map<String, Object?> input) {
+  final path = input['transcript_path'];
+  if (path is! String) return null;
+  final texts = currentTurnTexts(path);
+  if (texts == null) return null;
+  final last = input['last_assistant_message'];
+  final finalReply = last is String && last.trim().isNotEmpty ? last : null;
+  // Blocks that belong to the final reply are judged as part of it.
+  final earlier = [
+    for (final block in texts)
+      if (finalReply == null || !finalReply.contains(block.text.trim()))
+        block.text,
+  ];
+  final failing = [
+    for (final text in earlier)
+      if (replyVerdict(text).sendBack) text,
+  ];
+  final finalFails = finalReply != null && replyVerdict(finalReply).sendBack;
+  if (failing.isEmpty) return finalFails ? sendBackReason : '';
+  return turnReason([...failing, if (finalFails) finalReply]);
+}
+
 /// The block decision JSON to print for [stdin], or `null` to let the turn
 /// end. Never throws.
 String? stopHookOutput(String stdin) {
+  try {
+    final input = jsonDecode(stdin);
+    if (input is Map<String, Object?> && input['stop_hook_active'] != true) {
+      final reason = _turnSendBack(input);
+      if (reason != null) {
+        return reason.isEmpty
+            ? null
+            : jsonEncode({'decision': 'block', 'reason': reason});
+      }
+    }
+  } on Object {
+    // Fall back to the 004 rule below.
+  }
   try {
     if (!hookVerdict(stdin).sendBack) return null;
     return jsonEncode({'decision': 'block', 'reason': sendBackReason});
@@ -123,7 +458,8 @@ String? stopHookOutput(String stdin) {
   }
 }
 
-const String _usage = 'Usage: dart tool/reply_language.dart [--file <path>]\n'
+const String _usage = 'Usage: dart tool/reply_language.dart '
+    '[--file <path> [--min <letters>] | --hook pre-tool | --hook post-tool]\n'
     'Without arguments: Stop hook mode (hook JSON on stdin).';
 
 /// Runs the command line interface; returns the exit code.
@@ -131,14 +467,29 @@ int runReplyLanguage(
   List<String> args,
   String stdin,
   StringSink out,
-  StringSink err,
-) {
+  StringSink err, {
+  String? stateDir,
+}) {
   if (args.isEmpty) {
     final output = stopHookOutput(stdin);
     if (output != null) out.writeln(output);
     return 0;
   }
-  if (args.length != 2 || args.first != '--file') {
+  if (args case ['--hook', final mode]
+      when mode == 'pre-tool' || mode == 'post-tool') {
+    final dir = stateDir ?? defaultStateDir();
+    final output = mode == 'pre-tool'
+        ? preToolOutput(stdin, stateDir: dir)
+        : postToolOutput(stdin, stateDir: dir);
+    if (output != null) out.writeln(output);
+    return 0;
+  }
+  final int? minLatin = switch (args) {
+    ['--file', _] => minLatinLetters,
+    ['--file', _, '--min', final value] => int.tryParse(value),
+    _ => null,
+  };
+  if (minLatin == null || minLatin < 0) {
     err.writeln(_usage);
     return 2;
   }
@@ -149,7 +500,7 @@ int runReplyLanguage(
     err.writeln('Cannot read ${args[1]}: $e');
     return 2;
   }
-  final verdict = replyVerdict(reply);
+  final verdict = replyVerdict(reply, minLatin: minLatin);
   final label = verdict.sendBack ? 'send back' : 'pass';
   out.writeln(
     '$label (${verdict.reason.name}): '
@@ -205,7 +556,7 @@ bool _isHan(int codePoint) {
 
 void main(List<String> args) {
   var input = '';
-  if (args.isEmpty) {
+  if (args.isEmpty || args.first == '--hook') {
     try {
       input = _readStdin();
     } on Object {

@@ -99,7 +99,10 @@ flowchart TB
     check["scripts/check.sh<br/>analyzer + tests + language check"]
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
-    replyTool["tool/reply_language.dart<br/>Stop hook: reply in Chinese?"]
+    replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?"]
+    transcriptTool["tool/transcript.dart<br/>assistant text / thinking blocks, current turn"]
+    lockSh["scripts/lock_report.sh<br/>report only, never fails"]
+    lockTool["tool/lock_report.dart<br/>pubspec.lock versions vs HEAD, pubspec.yaml changed?"]
     emuSh["scripts/emulator.sh<br/>Linux emulator (WSLg under WSL), --wait for VS Code F5"]
     emuTest["scripts/test_emulator.sh<br/>fake SDKs"]
     devSh["scripts/android_device.sh<br/>phone: check, wireless connect, usbipd"]
@@ -179,13 +182,20 @@ flowchart TB
   scan -. "text allowed only in" .-> zhHant
   check --> checkLang
   check -- "last, exit code ignored" --> assertSh
+  check -- "after the assertion report, exit code ignored" --> lockSh
+  lockSh --> lockTool
+  lockTool -. "git show HEAD:pubspec.lock" .-> lockFile[("pubspec.lock / pubspec.yaml")]
   check --> emuTest
   emuTest --> emuSh
   check --> devTest
   devTest --> devSh
   assertSh --> assertTool
   assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
-  stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] --> replyTool
+  stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] -- "whole turn, final reply as fallback" --> replyTool
+  preHook[("PreToolUse AskUserQuestion|Bash<br/>pre_tool_language.sh")] -- "deny once" --> replyTool
+  postHook[("PostToolUse, every tool<br/>post_tool_language.sh")] -- "report new blocks once" --> replyTool
+  replyTool --> transcriptTool
+  replyTool -. "offset, denied hashes" .-> hookState[(".dev/hooks/#lt;session_id#gt;.json")]
 ```
 
 ## Main Flows
@@ -838,4 +848,13 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   Windows emulator for viewing only; reports missing parts, installs nothing) with `scripts/test_emulator.sh`
   run by `scripts/check.sh`; `scripts/android_device.sh` (physical device: check of the VS Code selection before
   F5, wireless pair / connect, USB attach through usbipd) with `scripts/test_android_device.sh`.
+- 2026-11-23: reply-language guardrails beyond the final reply (`006-reply-language-guards`), no app changes:
+  a `PreToolUse` hook (`AskUserQuestion|Bash`) denies an English question with choices or Bash `description`
+  once per identical input; a `PostToolUse` hook on every tool reads the transcript incrementally
+  (`tool/transcript.dart`, offset and denied hashes in `.dev/hooks/<session_id>.json`) and reports English
+  text and readable English thinking written since the last step; the `Stop` hook judges every text of the
+  turn and falls back to the final reply when the transcript cannot be read. `scripts/check.sh` also ends with
+  the lock file report (`tool/lock_report.dart`, `.dev/logs/lock-latest.log`): package versions in
+  `pubspec.lock` against `HEAD` and whether `pubspec.yaml` changed, for review only. The dual design documents
+  became permanent (constitution v1.1.0). See [006-reply-language-guards](006-reply-language-guards/plan.md).
   See [005-live-updates](005-live-updates/plan.md).

@@ -78,8 +78,8 @@ specs/[###-feature]/
 ├── quickstart.md        # Phase 1 output (/speckit-plan command)
 ├── contracts/           # Phase 1 output (/speckit-plan command)
 ├── tasks.md             # Phase 2 output (/speckit-tasks command - NOT created by /speckit-plan)
-├── legacy-design.md     # Transition period only (Constitution "Transition Period")
-└── format-comparison.md # Transition period only
+├── legacy-design.md     # Constitution "Dual Design Documents"
+└── format-comparison.md # Constitution "Dual Design Documents"
 ```
 
 ### Source Code (repository root)
