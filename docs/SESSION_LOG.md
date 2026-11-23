@@ -302,14 +302,14 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   - Implementation surprises: only the symbol part of Binance stream names is lower case; awaiting a stream cancel future inside `LiveConnection` hangs on the `testWidgets` clock (bisected, fixed, rule in `CLAUDE.md`); widget tests need `pumpAndSettle()` after a pushed event; three edits split an import from its first use (each fixed in the next edit).
 
 **Status**
-- Branch `005-live-updates`; feature code not committed yet (documents in `44f7875`). `develop` and `main` at `ea41f23`.
+- Branch `005-live-updates`, all work committed (`44f7875` documents, `7b64217` feature, `38a5b57` android/, `d0b4025` tools and documents, plus this note); merged into `develop` with `--no-ff` right after this note. `develop` and `main` were at `ea41f23` before the merge.
 - `scripts/check.sh` passes: zero analyzer issues, all 329 tests pass (228 before the feature), language check and its tests pass, the 35 emulator and 30 device script tests pass; assertion report: none changed, removed or skipped.
 - `flutter build web` and `flutter build apk --debug` pass. `android/` was missing from the repository; on the owner's decision it was generated with `flutter create --platforms=android --org com.example --project-name fin_chart .`: the generated `test/widget_test.dart` was deleted, the generator's `android/**` analyzer exclude first reverted, then kept with the owner's approval because Flutter's analysis options migration adds it again on every `flutter pub get` (no opt-out; `android/` has no Dart code), `.metadata` kept, `INTERNET` added to the main manifest (release builds). T058 done.
-- Not done yet: T059 manual validation (quickstart section 2 on the web against live Binance data, section 3 on Android, optional section 4); its results go into `format-comparison.md`.
+- Manual validation done by the owner on 2026-11-23 and reported as complete: T074 (one-time setup and F5 on the Linux emulator), T082 (F5 on a physical phone), T059 (quickstart section 2 on the web, section 3 on Android). All 83 tasks are done.
 
 **Next**
-1. Owner, one-time: `sudo apt install libpulse0`, `sudo usermod -aG kvm "$USER"`, then `wsl --shutdown` in Windows and reopen VS Code; `scripts/emulator.sh --dry-run` must then print `would run:`. Then F5 with "fin_chart: Android emulator (debug)" (T074); for a phone, connect it (`scripts/android_device.sh pair` / `connect`, or USB after `winget install --exact dorssel.usbipd-win`) and F5 with "fin_chart: Android device (debug; ...)" (T082); then quickstart sections 2 (web) and 3 for T059.
-2. Commit the feature, then merge `005-live-updates` into `develop` (and `main` if wanted).
+1. Merge `develop` into `main` if wanted.
+2. On a new machine, the one-time emulator setup: `scripts/emulator.sh --dry-run` prints what is missing (`libpulse0`, the `kvm` group, ...).
 3. The previous note's Next item 2 is outdated: constitution v1.0.1 fixed the Principle III wording, and the owner kept the transition format for now; the 005 `format-comparison.md` Verdict recommends Spec Kit as the only authoritative format again.
 4. Roadmap (renumbered): more indicators; indicator settings and visible range per symbol / interval.
 5. Reply-language guardrails for text outside the final reply (proposed to the owner on 2026-11-23 after `AskUserQuestion` questions and messages between tool calls were written in English): a `PreToolUse` hook on `AskUserQuestion`, a `PostToolUse` check of new assistant text from the transcript, the Stop hook checking the whole turn, optionally Bash descriptions, and a `CLAUDE.md` rule for visible thinking; as `006` through `/speckit-specify` after 005.

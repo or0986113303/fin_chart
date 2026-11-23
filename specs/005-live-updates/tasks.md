@@ -201,7 +201,7 @@ long press in the empty area shows the newest candle's legend, an interval switc
 - [X] T056 Transition period: update `format-comparison.md` (actual implementation scope, effort, Verdict) and the Decision Log of `legacy-design.md`
 - [X] T057 Update `CLAUDE.md`: Market Data (stream URL and names, no longer "not implemented"), Async loading (`CandleFeed` request id), Chart coordinates (negative offset, `ChartViewport`, `viewResetCount`), architecture tree (new files, `test/support/`), Tests (`FakeRepository` location, `enableLive()`), Roadmap (item 1 done), and `specs/README.md` index row
 - [X] T058 Build both targets (spec FR-011): `flutter build apk --debug` and `flutter build web` through the project environment (`source scripts/_env.sh`) both succeed; on failure read the build output, explain the root cause and fix (2026-11-23: the APK build first failed because `android/` was missing; generated with `flutter create`, side effects handled as recorded in plan.md Project Structure; both builds pass)
-- [ ] T059 Manual validation: quickstart section 2 on the web (all steps), section 3 on Android if a device is available, and section 4 if time allows; record the results in `format-comparison.md`
+- [X] T059 Manual validation: quickstart section 2 on the web (all steps), section 3 on Android if a device is available, and section 4 if time allows; record the results in `format-comparison.md`
 - [X] T060 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including the outdated Next items of the previous note (constitution v1.0.1 already done, transition format kept)
 - [X] T061 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
@@ -227,7 +227,7 @@ lists devices, reports missing parts without installing (contracts/emulator-scri
 - [X] T071 [US5] Implement the revision in `scripts/emulator.sh` (contracts/emulator-script.md), including the UTF-8 read of Windows environment variables through `powershell.exe`
 - [X] T072 [US5] VS Code: task "Android: start the emulator and wait" in `dev_config/vscode/tasks.json`; launch configuration "fin_chart: Android emulator (debug)" with `"deviceId": "emulator"` and that `preLaunchTask` in `dev_config/vscode/launch.json` (replacing "Android (connected device)"); mirror with `scripts/install_dev_config.sh -y`
 - [X] T073 [US5] Documents: contract (done with the revision), `CLAUDE.md` (Common Commands, "Running ... from VS Code"), quickstart section 3, `docs/SESSION_LOG.md`
-- [ ] T074 [US5] One-time setup on the owner's machine: `sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"` and `avdmanager create avd` (done by the assistant, no sudo), `sudo usermod -aG kvm "$USER"` and `wsl --shutdown` (owner); then F5 with "fin_chart: Android emulator (debug)" debugs the app on the emulator (SC-008)
+- [X] T074 [US5] One-time setup on the owner's machine: `sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"` and `avdmanager create avd` (done by the assistant, no sudo), `sudo usermod -aG kvm "$USER"` and `wsl --shutdown` (owner); then F5 with "fin_chart: Android emulator (debug)" debugs the app on the emulator (SC-008)
 - [X] T075 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ### Physical device (2026-11-23, owner request: F5 on a device and on the emulator)
@@ -238,7 +238,7 @@ lists devices, reports missing parts without installing (contracts/emulator-scri
 - [X] T079 [US5] Run `scripts/test_android_device.sh` from `scripts/check.sh` (result line, log `.dev/logs/android-device-tests-latest.log`)
 - [X] T080 [US5] VS Code: task "Android: check the selected device", launch configuration "fin_chart: Android device (debug)" (`deviceId: "${command:flutter.getSelectedDeviceId}"`), `dart.flutterSelectDeviceWhenConnected: true` in `dev_config/vscode/`; mirror with `scripts/install_dev_config.sh -y`
 - [X] T081 [US5] Documents: `CLAUDE.md` (Common Commands, "Running ... from VS Code"), quickstart section 3, architecture, `docs/SESSION_LOG.md`
-- [ ] T082 [US5] Owner: connect a phone (wireless: `scripts/android_device.sh pair` / `connect`; or USB through usbipd) and press F5 with "fin_chart: Android device (debug)"
+- [X] T082 [US5] Owner: connect a phone (wireless: `scripts/android_device.sh pair` / `connect`; or USB through usbipd) and press F5 with "fin_chart: Android device (debug)"
 - [X] T083 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---

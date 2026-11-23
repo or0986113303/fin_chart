@@ -84,6 +84,8 @@ Kit documents describe only as rules in a table; Spec Kit has a state diagram fo
   contract, quickstart, 61 tasks); legacy document about 330 lines. Implementation: 6 new `lib/` files,
   9 changed `lib/` files, 7 new test files; 101 new tests (228 → 329), about 2,100 new lines of code and
   tests plus about 1,150 changed lines.
+- Manual validation (T059, T074, T082): done by the owner on 2026-11-23 (web against live Binance data,
+  the Linux emulator and a physical phone through F5) and reported as complete; no findings were reported.
 - Implementation surprises (none predicted by either format):
   - Binance stream names: only the symbol part is lower case (`btcusdt@miniTicker`); both formats said
     "names in lower case". Fixed in the contract before the parser was implemented.
