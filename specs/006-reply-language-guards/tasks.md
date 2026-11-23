@@ -167,7 +167,7 @@ directory
 - [X] T037 Update `specs/architecture.md` as listed in plan.md Design Delta: development checks subgraph (pre-tool, per-step, Stop over the turn, lock report), Decision Log
 - [X] T038 Dual design documents: update `format-comparison.md` (actual scope, effort, Verdict) and the Decision Log of `legacy-design.md`
 - [X] T039 Update `CLAUDE.md`: Common Commands (`scripts/lock_report.sh`, `--hook` modes, `--min`), logs list (`lock-latest.log`), architecture tree (`tool/transcript.dart`, `tool/lock_report.dart`), and `specs/README.md` index row (also noting constitution v1.1.0)
-- [ ] T040 Manual validation by the owner in a new session after `scripts/install_dev_config.sh -y`: quickstart section 2 steps 1–6 (step 6: hook run time on a long session, plan Performance Goals); record the results in `format-comparison.md`
+- [X] T040 Manual validation by the owner in a new session after `scripts/install_dev_config.sh -y`: quickstart section 2 steps 1–6 (step 6: hook run time on a long session, plan Performance Goals); record the results in `format-comparison.md`
 - [X] T041 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
 - [X] T042 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 

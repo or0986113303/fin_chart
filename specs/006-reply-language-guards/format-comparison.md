@@ -92,9 +92,11 @@ the state diagram of the session state, which the legacy document lacks.
   a new session. The turn ended with a Chinese reply after three English messages between tool calls; it
   was sent back once with exactly those three passages quoted (cut at 120 characters with `…`), and the
   restated reply in Traditional Chinese ended the turn.
-- Step 3: open; it needs a new session. The `PostToolUse` language entry was added to the settings during
-  the implementing session and did not load there (English messages followed by tool calls after the
-  install got no per-step report), as research Decision 1 predicted for hook changes.
+- Step 3, observed on 2026-11-23 after the session was resumed (hooks reloaded): an English sentence
+  written on purpose before a Bash call was reported right after that call by the `PostToolUse` hook,
+  quoted with the contract reason. In the implementing session itself the entry had not loaded (English
+  messages followed by tool calls after the install got no per-step report), as research Decision 1
+  predicted for hook changes. All steps of quickstart section 2 are done.
 
 ## Verdict
 

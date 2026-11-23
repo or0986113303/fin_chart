@@ -328,14 +328,13 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   - Two edits again split a use from its definition (`reply_language.dart` import, `_descriptionDenyReason`); each fixed in the next edit, analyzer clean afterwards.
 
 **Status**
-- Branch `006-reply-language-guards`, all work committed in one commit with this note (owner request: commit when everything doable in this session is done); not merged; `develop` and `main` at `877ae07`.
+- Branch `006-reply-language-guards`, all work committed (`73c0730` feature, plus the T040 results and this note); not merged; `develop` and `main` at `877ae07`.
 - `scripts/check.sh` passes: zero analyzer issues, all 388 tests pass (355 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: no change.
 - Hooks installed with `scripts/install_dev_config.sh -y`; the `PostToolUse` language hook takes effect in a new session.
 - Measured on a 12 MB transcript: `--hook post-tool` 0.33 s on the first run of a session, 0.23 s afterwards; Stop mode 0.31 s (goal ≤ 0.5 s).
-- T040 (manual validation) is open only for quickstart section 2 step 3 (the per-step `PostToolUse` report), which needs a new session because the hook was added mid-session. Observed in this session: step 1 (English question denied once, the identical repeat shown), step 2 (English Bash description denied, Chinese one ran), step 4 (the Stop hook sent the turn back once quoting three English messages between tool calls), step 5 (lock report for a hand-made `jni` change, check result unchanged), step 6 (hook times).
+- T040 (manual validation) done: quickstart section 2 steps 1–6 all observed. Steps 1, 2, 4, 5 and 6 in the implementing session; step 3 (the per-step `PostToolUse` report) after the session was resumed, because hooks added mid-session load only at session start. All 42 tasks are done.
 
 **Next**
-1. In a new session: quickstart section 2 step 3 (T040): write an English sentence, run any command, expect the per-step report, record the results in `format-comparison.md`.
-2. After step 3: mark T040 done, then merge the branch into `develop` (and `main` if wanted).
-3. Roadmap item 2, chosen by the owner on 2026-11-23: indicator settings and visible range remembered per symbol / interval, as `007` through `/speckit-specify` on `develop`.
-4. Optional (Verdict of `format-comparison.md`): a shorter legacy document for tooling features would need a constitution amendment.
+1. Merge `006-reply-language-guards` into `develop` (and `main` if wanted).
+2. Roadmap item 2, chosen by the owner on 2026-11-23: indicator settings and visible range remembered per symbol / interval, as `007` through `/speckit-specify` on `develop`.
+3. Optional (Verdict of `format-comparison.md`): a shorter legacy document for tooling features would need a constitution amendment.
