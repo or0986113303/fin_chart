@@ -7,6 +7,7 @@ import '../indicators/macd.dart';
 import '../l10n/app_strings.dart';
 import '../models/candle.dart';
 import '../util/format.dart';
+import 'chart_viewport.dart';
 
 /// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
@@ -130,6 +131,10 @@ class MacdPane extends SubPane {
 /// - One-finger drag: scroll left and right
 /// - Pinch or mouse wheel: change the number of visible candles
 /// - Long press: show the crosshair and the values of that candle
+///
+/// The view (zoom, scroll, crosshair) is reset only when [viewResetCount]
+/// changes (a load); any other change of [candles] (live updates, catching
+/// up) keeps it with [ChartViewport.follow].
 class CandleChart extends StatefulWidget {
   const CandleChart({
     super.key,
@@ -139,7 +144,11 @@ class CandleChart extends StatefulWidget {
     this.subPanes = const [],
     this.pricePaneIndex = 0,
     this.showTime = true,
+    this.viewResetCount = 0,
   });
+
+  /// Changes when the view must be reset (a load of new candles).
+  final int viewResetCount;
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
@@ -162,19 +171,12 @@ class CandleChart extends StatefulWidget {
 }
 
 class _CandleChartState extends State<CandleChart> {
-  static const double _minVisible = 10;
-
-  double _visible = 120;
-  double _offset = 0;
+  ChartViewport _view = const ChartViewport();
   double _startVisible = 120;
   int? _selected;
   Size _size = Size.zero;
 
   int get _count => widget.candles.length;
-
-  double get _maxVisible => math.max(_minVisible, _count.toDouble());
-
-  double get _maxOffset => math.max(0.0, _count - _minVisible);
 
   double get _chartWidth =>
       math.max(1.0, _size.width - CandleChartPainter.priceAxisWidth);
@@ -182,35 +184,30 @@ class _CandleChartState extends State<CandleChart> {
   @override
   void didUpdateWidget(CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(oldWidget.candles, widget.candles)) {
-      _offset = 0;
+    if (oldWidget.viewResetCount != widget.viewResetCount) {
+      _view = ChartViewport(visible: _view.visible).clamp(_count);
       _selected = null;
-      _visible = _visible.clamp(_minVisible, _maxVisible).toDouble();
+    } else if (!identical(oldWidget.candles, widget.candles)) {
+      final followed =
+          _view.follow(oldWidget.candles, widget.candles, _selected);
+      _view = followed.view;
+      _selected = followed.selected;
     }
   }
 
-  int _indexAt(double dx) {
-    final candleWidth = _chartWidth / _visible;
-    final end = _count - _offset;
-    final index = (end - (_chartWidth - dx) / candleWidth).floor();
-    return index.clamp(0, _count - 1).toInt();
-  }
+  int? _indexAt(double dx) => _view.indexAt(dx, _chartWidth, _count);
 
   void _onScaleStart(ScaleStartDetails details) {
-    _startVisible = _visible;
+    _startVisible = _view.visible;
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
     setState(() {
       if (details.pointerCount > 1) {
-        _visible = (_startVisible / details.scale)
-            .clamp(_minVisible, _maxVisible)
-            .toDouble();
+        _view = _view.zoom(_startVisible / details.scale, _count);
       }
-      final candleWidth = _chartWidth / _visible;
-      _offset = (_offset + details.focalPointDelta.dx / candleWidth)
-          .clamp(0.0, _maxOffset)
-          .toDouble();
+      final candleWidth = _chartWidth / _view.visible;
+      _view = _view.pan(details.focalPointDelta.dx / candleWidth, _count);
     });
   }
 
@@ -218,8 +215,7 @@ class _CandleChartState extends State<CandleChart> {
     if (event is PointerScrollEvent) {
       setState(() {
         final factor = event.scrollDelta.dy > 0 ? 1.1 : 0.9;
-        _visible =
-            (_visible * factor).clamp(_minVisible, _maxVisible).toDouble();
+        _view = _view.zoom(_view.visible * factor, _count);
       });
     }
   }
@@ -233,8 +229,9 @@ class _CandleChartState extends State<CandleChart> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _size = constraints.biggest;
-        final visible = _visible.clamp(_minVisible, _maxVisible).toDouble();
-        final offset = _offset.clamp(0.0, _maxOffset).toDouble();
+        final view = _view.clamp(_count);
+        final visible = view.visible;
+        final offset = view.offset;
         final lastVisible =
             ((_count - offset).ceil() - 1).clamp(0, _count - 1).toInt();
         final legendIndex = _selected ?? lastVisible;

@@ -18,5 +18,6 @@
   "search.exclude": {
     "**/build": true,
     ".dev/logs": true
-  }
+  },
+  "dart.flutterSelectDeviceWhenConnected": true
 }

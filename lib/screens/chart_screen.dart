@@ -17,6 +17,7 @@ import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../routing/app_routes.dart';
 import '../state/app_state.dart';
+import '../state/candle_feed.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/indicator_sheet.dart';
 
@@ -44,55 +45,42 @@ class ChartScreen extends StatefulWidget {
 }
 
 class _ChartScreenState extends State<ChartScreen> {
-  late String _interval = ChartScreen.intervals.contains(widget.initialInterval)
-      ? widget.initialInterval
-      : ChartRoute.defaultInterval;
-  List<Candle>? _candles;
+  /// Loading, live updates and catching up of the shown candles.
+  late final CandleFeed _feed = CandleFeed(
+    repository: widget.repository,
+    symbol: widget.symbol,
+    interval: ChartScreen.intervals.contains(widget.initialInterval)
+        ? widget.initialInterval
+        : ChartRoute.defaultInterval,
+  );
 
-  /// The caught error, rendered in the current language at build time.
-  Object? _error;
-  bool _loading = false;
-  int _requestId = 0;
+  /// Pauses the feed while the app is hidden (background, hidden browser
+  /// tab) and catches up when it is shown again. The chart stays live while
+  /// the indicator sheet is open.
+  AppLifecycleListener? _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _feed.start();
+    _lifecycle = AppLifecycleListener(
+      onHide: _feed.pause,
+      onShow: _feed.resume,
+    );
   }
 
-  Future<void> _load() async {
-    final id = ++_requestId;
-    setState(() {
-      _loading = true;
-      _error = null;
-    });
-    try {
-      final candles =
-          await widget.repository.fetchCandles(widget.symbol, _interval);
-      if (!mounted || id != _requestId) {
-        return;
-      }
-      setState(() {
-        _candles = candles;
-        _loading = false;
-      });
-    } catch (e) {
-      if (!mounted || id != _requestId) {
-        return;
-      }
-      setState(() {
-        _error = e;
-        _loading = false;
-      });
-    }
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    _feed.dispose();
+    super.dispose();
   }
 
   void _setInterval(String interval) {
-    if (interval == _interval) {
+    if (interval == _feed.interval) {
       return;
     }
-    _interval = interval;
-    _load();
+    _feed.select(interval);
     // Keep the browser URL in step so a reload reopens this interval.
     // Replace the history entry: switching intervals is not navigation.
     SystemNavigator.routeInformationUpdated(
@@ -112,47 +100,61 @@ class _ChartScreenState extends State<ChartScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final strings = AppStrings.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(widget.symbol),
-        actions: [
-          IconButton(
-            key: const Key('indicators-button'),
-            tooltip: strings.indicators,
-            icon: const Icon(Icons.show_chart),
-            onPressed: _openIndicators,
-          ),
-          IconButton(
-            tooltip: strings.refresh,
-            icon: const Icon(Icons.refresh),
-            onPressed: _load,
-          ),
-        ],
-      ),
-      body: Column(
-        children: [
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            child: Row(
-              children: [
-                for (final interval in ChartScreen.intervals)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
-                      label: Text(interval),
-                      selected: interval == _interval,
-                      onSelected: (_) => _setInterval(interval),
-                    ),
+    return ListenableBuilder(
+      listenable: _feed,
+      builder: (context, _) {
+        final strings = AppStrings.of(context);
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(widget.symbol),
+            actions: [
+              if (_feed.status == LiveStatus.reconnecting)
+                Tooltip(
+                  key: const Key('live-offline'),
+                  message: strings.liveReconnecting,
+                  child: const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 8),
+                    child: Icon(Icons.cloud_off),
                   ),
-              ],
-            ),
+                ),
+              IconButton(
+                key: const Key('indicators-button'),
+                tooltip: strings.indicators,
+                icon: const Icon(Icons.show_chart),
+                onPressed: _openIndicators,
+              ),
+              IconButton(
+                tooltip: strings.refresh,
+                icon: const Icon(Icons.refresh),
+                onPressed: _feed.reload,
+              ),
+            ],
           ),
-          if (_loading) const LinearProgressIndicator(),
-          Expanded(child: _buildChart()),
-        ],
-      ),
+          body: Column(
+            children: [
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                child: Row(
+                  children: [
+                    for (final interval in ChartScreen.intervals)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(interval),
+                          selected: interval == _feed.interval,
+                          onSelected: (_) => _setInterval(interval),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              if (_feed.loading) const LinearProgressIndicator(),
+              Expanded(child: _buildChart()),
+            ],
+          ),
+        );
+      },
     );
   }
 
@@ -230,7 +232,7 @@ class _ChartScreenState extends State<ChartScreen> {
   }
 
   Widget _buildChart() {
-    final error = _error;
+    final error = _feed.error;
     if (error != null) {
       final strings = AppStrings.of(context);
       return Center(
@@ -241,13 +243,16 @@ class _ChartScreenState extends State<ChartScreen> {
             children: [
               Text(strings.errorText(error), textAlign: TextAlign.center),
               const SizedBox(height: 12),
-              FilledButton(onPressed: _load, child: Text(strings.retry)),
+              FilledButton(
+                onPressed: _feed.reload,
+                child: Text(strings.retry),
+              ),
             ],
           ),
         ),
       );
     }
-    final candles = _candles;
+    final candles = _feed.candles;
     if (candles == null) {
       return const SizedBox.shrink();
     }
@@ -256,7 +261,9 @@ class _ChartScreenState extends State<ChartScreen> {
       [for (final c in candles) c.volume],
       [for (final c in candles) c.takerBuyVolume],
     );
-    final withTime = _interval != '1d' && _interval != '1w';
+    final interval = _feed.interval;
+    final withTime = interval != '1d' && interval != '1w';
+    final viewResetCount = _feed.viewResetCount;
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
@@ -282,6 +289,7 @@ class _ChartScreenState extends State<ChartScreen> {
             : null;
         return CandleChart(
           candles: candles,
+          viewResetCount: viewResetCount,
           showTime: withTime,
           bands: [
             if (bb != null)

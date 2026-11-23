@@ -25,12 +25,16 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests, then the assertion report) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion report) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |
 | Tests of the language check (throwaway repositories) | `scripts/test_check_language.sh` |
+| Start the Android emulator (the Linux SDK's, under WSL shown through WSLg; installs nothing, reports missing parts) | `scripts/emulator.sh [AVD]`, `--wait`, `--list`, `--dry-run`; `--windows` (WSL) opens the Windows emulator for viewing only |
+| Tests of the emulator script (fake SDKs) | `scripts/test_emulator.sh` |
+| Physical Android device for debugging (list, check, wireless pair / connect, USB attach to WSL through usbipd) | `scripts/android_device.sh --list`, `--check [ID]`, `pair HOST:PORT [CODE]`, `connect HOST:PORT`, `usb [BUSID]` |
+| Tests of the device script (fake adb / usbipd) | `scripts/test_android_device.sh` |
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
@@ -48,9 +52,24 @@ details and the architecture conventions; it does not repeat the principles.
   reload is never resumed and the page stays white with only the loading bar at the top**.
   In this mode use hot restart (Ctrl+Shift+F5, or `R` in the `flutter run` terminal), not a browser reload.
   This is tool behavior that app code cannot fix (`main()` never runs).
+- "Android emulator (debug)": `deviceId: "emulator"` (Flutter matches ids by prefix, so it never falls back to the web
+  server) with the pre-launch task "Android: start the emulator and wait" (`scripts/emulator.sh --wait`), which starts the
+  Linux emulator unless one runs and waits for the boot. Under WSL the Windows emulator is not usable for debugging: it
+  listens on Windows' `127.0.0.1` only and WSL uses NAT networking, so WSL's `adb` never sees it.
+  One-time setup on a new machine: run `scripts/emulator.sh --dry-run` and apply the fixes it prints (emulator package,
+  system image and AVD with `sdkmanager` / `avdmanager`, `sudo apt install libpulse0`, `sudo usermod -aG kvm "$USER"`
+  then `wsl --shutdown`).
+- "Android device (debug; the phone selected in the status bar)": `deviceId: "${command:flutter.getSelectedDeviceId}"` with the
+  pre-launch task "Android: check the selected device" (`scripts/android_device.sh --check <selected id>`), which stops the launch
+  unless the status bar selects a ready phone (never the web server or the emulator). Connect the phone first: wireless debugging
+  (`scripts/android_device.sh pair` / `connect`, the address is remembered in `.dev/android-device-address` and reconnected by
+  `--check`) or USB through usbipd-win (`scripts/android_device.sh usb`). `dart.flutterSelectDeviceWhenConnected` selects a phone
+  when it connects. The emulator and the phone are separate configurations because only the emulator has a fixed id prefix.
 
 All test, analyzer and language check output is saved in `.dev/logs/`:
-`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `assertions-latest.log`, plus
+`test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `emulator-tests-latest.log`,
+`android-device-tests-latest.log`,
+`assertions-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -207,27 +226,42 @@ lib/
   indicators/bollinger.dart      bollinger() → BollingerResult (middle / upper / lower), population standard deviation, pure function
   indicators/volume_delta.dart   volumeDelta() (2·taker buy volume − volume), cumulativeDelta() (running sum, drawn as a line),
                                  reset per UTC day / week by CvdReset; estimated from candle-level taker buy volume, not a per-trade footprint
-  data/market_repository.dart    market data interface + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
-  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() are testable top-level functions
+  data/market_repository.dart    market data interface (fetchCandles / fetchPrices, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
+                                 (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
+                                 + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
+  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() are testable top-level functions; watch* build a LiveConnection
+                                 over binanceStreamUri(); optional streamBaseUrl and connect (tests)
+  data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
+  data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
+                                 after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
+  data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
   data/settings_store.dart       SharedPreferences: watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd (JSON), paneOrder (string list),
                                  language (tag string)
   state/app_state.dart           ChangeNotifier: watchlist, moving averages, Bollinger Bands, volume / Delta / CVD / RSI / MACD settings, pane order,
                                  language; saved on change
+  state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
+                                 pause() / resume()
+  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume()
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime()
-  screens/watchlist_screen.dart  home: watchlist and prices (pull to refresh); app bar menu → language dialog
+  screens/watchlist_screen.dart  home: watchlist and live prices from PriceFeed (pull to refresh), live only while its route is current and the app
+                                 visible; app bar menu → language dialog; not-live indication
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
-  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), loads candles, computes indicators and passes them to CandleChart
-  widgets/candle_chart.dart      CandleChart (gesture state) + CandleChartPainter (price pane + bands + sub-panes)
+  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators and passes
+                                 them to CandleChart; not-live indication
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount) + CandleChartPainter (price pane + bands + sub-panes)
+  widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt), pure
   widgets/indicator_sheet.dart   indicator bottom sheet (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches and parameters; pane order)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
   util/                          formatting functions
-  data/                          Binance response parsing (with http MockClient)
-  state/                         AppState behavior and persistence
+  data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock)
+  state/                         AppState behavior and persistence; CandleFeed / PriceFeed
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
                                  both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
-  widget/app_flow_test.dart      main user flows incl. language switching; contains FakeRepository (pricesError to simulate failures)
+  widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area
+  widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
+  support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
@@ -265,15 +299,23 @@ Principles (architecture conventions; the general principles are in the constitu
   Delta/CVD are computed from volume and `takerBuyVolume`; data sources without taker buy volume show "—".
   For a new sub-pane indicator: add a `SubPane` subclass and the matching branches in `CandleChartPainter`'s `_range()`, `_drawAxisLabels()`,
   the painting `switch` and `_SubPaneLegend` (the sealed class makes the analyzer point out missing places).
-- **Chart coordinates**: `visible` = number of visible candles (at least 10), `offset` = number of candles scrolled out to the right of the
-  newest one (0 means aligned with the newest). The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
+- **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
+  and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
+  `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
+  view only when `viewResetCount` changes (loads); other candle list changes keep it with `ChartViewport.follow()`. The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
   each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
-  Drag, zoom and long-press crosshair state lives in `_CandleChartState`, shared by the price pane and the sub-panes.
+  Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
+  pane and the sub-panes.
 - **Navigation**: pages that must survive a reload use named routes (`Navigator.pushNamed(ChartRoute(...).location)`),
   never an anonymous `MaterialPageRoute` push; a new page of this kind adds an `AppRoute` subclass plus `parse()` and `FinChartApp._buildRoute()`.
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
   Temporary pickers (e.g. symbol search) may keep anonymous routes. URLs use the default hash form (`/#/chart/...`).
-- **Async loading**: `ChartScreen` drops stale responses with `_requestId`; always check `mounted` after an `await`.
+- **Async loading and live data**: page data lives in a feed (`CandleFeed` for the chart, `PriceFeed` for the watchlist) that
+  opens the live stream before every fetch, buffers updates during the fetch and drops stale responses with its request id;
+  screens own the feed, listen with `ListenableBuilder` and forward user and lifecycle events (`AppLifecycleListener`,
+  `ModalRoute.isCurrentOf` for the watchlist). Always check `mounted` (or the feed's disposed flag) after an `await`.
+  In `testWidgets`, do not await a stream subscription's `cancel()` future from the root zone inside code under test
+  (it never completes on the fake clock); `LiveConnection` closes sockets without awaiting for that reason.
 - **User-visible text**: never a string literal in a widget. Add a member to `AppStrings` (`lib/l10n/app_strings.dart`; a getter, or a
   method with parameters for texts with values), then implement it in both `AppStringsZhHant` and `AppStringsEn` (the analyzer reports a
   missing one). Pass values already formatted (`formatPrice()`), so each language only places them. Read texts with
@@ -284,7 +326,10 @@ Principles (architecture conventions; the general principles are in the constitu
   (default `zh-Hant`), never the device; it is changed only in the watchlist app bar menu.
 - **Analyzer**: `strict-casts` is on, so JSON values need explicit casts (`as int`, `as String`); single quotes for strings; functions declare return types.
 - **Tests**: tests that use settings persistence call `SharedPreferences.setMockInitialValues({})` first;
-  widget tests use `FakeRepository` (sine-wave fake data) and find widgets by `Key(...)` (e.g. `Key('indicators-button')`).
+  widget tests use `FakeRepository` (`test/support/fake_repository.dart`, sine-wave fake data; `enableLive()` gives test-owned live
+  streams fed with `pushCandle()` / `pushPrice()` / `push*Status()` / `push*Resumed()`) and find widgets by `Key(...)`
+  (e.g. `Key('indicators-button')`, `Key('live-offline')`). After pushing a live event, use `pumpAndSettle()`: one `pump()` delivers
+  the event but the rebuild it schedules is drawn in the next frame.
   Test and group names are English. Tests contain no CJK: Traditional Chinese expectations come from `AppStringsZhHant()`
   (e.g. `find.text(zh.watchlistTitle)`), English flows assert English literals. `tester.pageBack()` only knows the English back
   tooltip; use the `tapBack()` helper in `app_flow_test.dart`, which reads the tooltip from `MaterialLocalizations`.
@@ -301,6 +346,11 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Environment**: `scripts/_env.sh` adds `~/development/flutter/bin` and `~/Android/Sdk` to PATH, so the scripts run without `~/.bashrc`;
   when `flutter` is not found when called directly, use the scripts in `scripts/`.
   `bootstrap.sh` is the one-time WSL setup (Flutter SDK, Android SDK, uv + Spec Kit CLI, platform files); daily work does not touch it.
+  The platform folders `android/` and `web/` are committed; `android/app/src/main/AndroidManifest.xml` declares the `INTERNET`
+  permission (needed by release builds). When regenerating them with `flutter create`, delete the generated `test/widget_test.dart`.
+  `analysis_options.yaml` excludes `web/**` and `android/**` (owner-approved on 2026-11-23): Flutter's analysis options migration
+  adds an exclude for every platform folder on each `flutter pub get` or build, with no opt-out; these folders hold no Dart code.
+  A new platform folder brings a new exclude the same way, which needs the owner's approval like any change to the file.
 - **Temporary files**: files the assistant writes by hand (intermediate results, throwaway scripts, worktrees, outputs that do not
   belong in the project) go to the session scratchpad named in the system prompt or to `.dev/`, never to `/tmp` or other system folders.
   Fixtures that tests create and delete themselves (e.g. the throwaway git repositories in `test/tool/`) are not covered.
@@ -311,7 +361,8 @@ Principles (architecture conventions; the general principles are in the constitu
 - REST: `https://data-api.binance.vision` (public market data, no key)
   - Candles: `GET /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000`
   - Prices and symbol list: `GET /api/v3/ticker/price`
-- Live stream (not implemented yet): `wss://data-stream.binance.vision/ws/<symbol>@kline_<interval>`
+- Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
+  symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
 
 ## Roadmap (following TradingView, by priority)
 
@@ -321,12 +372,14 @@ analyzer issues with `material_ui` (flutter/flutter#196770, #191072); once `gen-
 ARB can be reconsidered (`AppStrings` member names already follow ARB key style). See
 `specs/003-i18n-language-setting/research.md` Decision 1.
 
-1. Live updates: update the last candle and the watchlist prices over WebSocket.
-2. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-3. Indicator settings and visible range remembered per symbol / interval.
-4. Watchlist sorting, groups, change percentage.
-5. Drawing tools (trend lines, horizontal lines), price alerts.
-6. Other market data sources.
+Done: `005-live-updates` (live newest candle and watchlist prices over WebSocket, reconnect with catch-up, empty area right of the
+newest candle).
+
+1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
+2. Indicator settings and visible range remembered per symbol / interval.
+3. Watchlist sorting, groups, change percentage.
+4. Drawing tools (trend lines, horizontal lines), price alerts.
+5. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

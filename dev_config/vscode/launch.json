@@ -19,10 +19,20 @@
       "args": ["--web-hostname", "0.0.0.0", "--web-port", "8080"]
     },
     {
-      "name": "fin_chart: Android (connected device)",
+      "name": "fin_chart: Android emulator (debug)",
       "request": "launch",
       "type": "dart",
-      "program": "lib/main.dart"
+      "program": "lib/main.dart",
+      "deviceId": "emulator",
+      "preLaunchTask": "Android: start the emulator and wait"
+    },
+    {
+      "name": "fin_chart: Android device (debug; the phone selected in the status bar)",
+      "request": "launch",
+      "type": "dart",
+      "program": "lib/main.dart",
+      "deviceId": "${command:flutter.getSelectedDeviceId}",
+      "preLaunchTask": "Android: check the selected device"
     }
   ]
 }

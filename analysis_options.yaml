@@ -5,6 +5,7 @@ analyzer:
     - build/**
     - .dev/**
     - web/**
+    - android/**
   language:
     strict-casts: true
 

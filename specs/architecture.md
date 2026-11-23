@@ -1,12 +1,13 @@
 # Architecture
 
-- Describes: `develop` (after Delta/CVD, pane order, URL routing and localization were merged)
+- Describes: `develop` (after Delta/CVD, pane order, URL routing, localization and live updates were merged)
 - Status: Implemented (written after the fact)
 
 ## Background and Goals
 
 A Flutter market chart app (Android, Web) whose interaction model follows the TradingView mobile
-app: watchlist → chart → indicators. Market data comes from the public Binance REST API.
+app: watchlist → chart → indicators. Market data comes from the public Binance REST API (loads) and
+the public Binance WebSocket market streams (live updates of the newest candle and the prices).
 This document describes the current overall structure and is the reference for every plan's
 Design Delta. When a feature changes a component, flow or class drawn here, update this document
 on the same branch.
@@ -22,6 +23,9 @@ on the same branch.
 | Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
 | Layout separate from painting | `PaneLayout` only computes pane positions and is shared by `CandleChart` (legends) and `CandleChartPainter` | Legends and panes cannot drift apart; testable on its own |
 | UI text from a strings layer | Every user-visible text is a member of the abstract `AppStrings` (`lib/l10n/`), implemented by `AppStringsZhHant` (default) and `AppStringsEn`; widgets read `AppStrings.of(context)`; models and data carry no display text (`AppStrings.paneName()`, `cvdLabel()`, `errorText()`) | A text missing in one language is an analyzer error; the language follows only `AppState.language`, never the device; no generated code or new packages |
+| Live data through the repository | `MarketRepository.watchCandles()` / `watchPrices()` return `Stream<LiveEvent<T>>` (sealed: `LiveUpdate`, `LiveStatusChanged`, `LiveResumed`); `LiveConnection` turns a connect function into a reconnecting stream; a source without live data returns `Stream.empty()` | Pages do not know WebSockets; tests drive live data, loss and recovery with `StreamController`s in `FakeRepository` |
+| Page data in feeds | `CandleFeed` / `PriceFeed` (`ChangeNotifier`, one per page, `lib/state/`) open the live stream before every fetch, buffer updates during the fetch and merge them by start time (`mergeCandle()`), catch up on `LiveResumed`, pause while the page is not visible | No gaps between a fetch and the stream; the rules are unit-tested without widgets; screens only listen and forward user and lifecycle events |
+| View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -48,6 +52,7 @@ flowchart TB
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>gestures, legends"]
     layout["PaneLayout<br/>pane positions"]
+    viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
     painter["CandleChartPainter<br/>price pane + bands + sub-panes"]
     sheet["IndicatorSheet<br/>indicator settings, pane order"]
   end
@@ -60,11 +65,16 @@ flowchart TB
 
   subgraph stateLayer["state"]
     appState["AppState"]
+    candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
+    priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause"]
   end
 
   subgraph dataLayer["data"]
     repo["MarketRepository<br/>(interface)"]
     bin["BinanceRepository"]
+    liveConn["LiveConnection<br/>reconnect, backoff, silence"]
+    streamParse["binance_stream<br/>stream URI, message parsers"]
+    merge["candle_merge (pure)"]
     store["SettingsStore"]
   end
 
@@ -90,10 +100,15 @@ flowchart TB
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
     replyTool["tool/reply_language.dart<br/>Stop hook: reply in Chinese?"]
+    emuSh["scripts/emulator.sh<br/>Linux emulator (WSLg under WSL), --wait for VS Code F5"]
+    emuTest["scripts/test_emulator.sh<br/>fake SDKs"]
+    devSh["scripts/android_device.sh<br/>phone: check, wireless connect, usbipd"]
+    devTest["scripts/test_android_device.sh<br/>fake adb / usbipd"]
   end
 
   util["util/format"]
   binance[("Binance REST<br/>data-api.binance.vision")]
+  binanceWs[("Binance WebSocket<br/>data-stream.binance.vision")]
   prefs[("SharedPreferences")]
 
   main -.-> appState
@@ -112,15 +127,22 @@ flowchart TB
   chart --> cc
   cc --> painter
   cc --> layout
+  cc --> viewport
   painter --> layout
 
   watch --> appState
   chart --> appState
   sheet --> appState
-  watch --> repo
-  chart --> repo
+  watch --> priceFeed
+  chart --> candleFeed
+  priceFeed --> repo
+  candleFeed --> repo
+  candleFeed --> merge
   bin -. implements .-> repo
   bin --> binance
+  bin --> liveConn
+  bin --> streamParse
+  liveConn --> binanceWs
   bin --> candle
 
   appState --> store
@@ -157,6 +179,10 @@ flowchart TB
   scan -. "text allowed only in" .-> zhHant
   check --> checkLang
   check -- "last, exit code ignored" --> assertSh
+  check --> emuTest
+  emuTest --> emuSh
+  check --> devTest
+  devTest --> devSh
   assertSh --> assertTool
   assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
   stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] --> replyTool
@@ -173,6 +199,7 @@ sequenceDiagram
   participant SS as SettingsStore
   participant P as SharedPreferences
   participant W as WatchlistScreen
+  participant PF as PriceFeed
   participant R as MarketRepository
 
   M->>AS: AppState(SettingsStore())
@@ -184,10 +211,20 @@ sequenceDiagram
   Note over AS: defaults are used for null (language: zh-Hant)
   M->>W: runApp(FinChartApp(state, BinanceRepository()))
   Note over W: MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
-  W->>R: fetchPrices()
-  R-->>W: Map symbol → price, or MarketDataException (kept as the error object)
-  W->>AS: read watchlist (ListenableBuilder)
+  W->>AS: read watchlist (ListenableBuilder, listener)
+  W->>PF: setSymbols(watchlist)
+  PF->>R: watchPrices(symbols) (live stream first)
+  PF->>R: fetchPrices()
+  R-->>PF: Map symbol → price, or MarketDataException (kept as the error object)
+  Note over PF: prices = fetched ∪ buffered live prices
+  R-->>PF: LiveUpdate(PriceUpdate) ... (miniTicker, about every second)
+  PF-->>W: notifyListeners() → rows show formatPrice(price)
 ```
+
+The watchlist is live only while its route is current and the app is visible
+(`ModalRoute.isCurrentOf`, `AppLifecycleListener`): a chart or the symbol search on top pauses the feed
+(`pause()` cancels the stream), coming back resumes it and fetches again. A watchlist change
+resubscribes with the new symbol set.
 
 ### Changing the language
 
@@ -222,8 +259,8 @@ sequenceDiagram
 
 ### Opening a chart and loading candles
 
-`_requestId` makes sure that, when the interval is switched quickly, only the result of the last
-request is used.
+`CandleFeed` opens the live stream before it fetches, so a candle that finishes between the two is not
+lost; a request id discards results of a previous interval or of a fetch superseded by a newer one.
 
 ```mermaid
 flowchart TD
@@ -231,23 +268,69 @@ flowchart TD
   R0["Reload or open a chart URL directly"] --> R1["AppRoute.parse(defaultRouteName)<br/>initial stack: home + chart"]
   A1 --> A["onGenerateRoute → ChartScreen(symbol, initialInterval)"]
   R1 --> A
-  A --> B["ChartScreen.initState()"]
-  B --> C["_load(): id = ++_requestId, show progress bar"]
+  A --> B["ChartScreen.initState(): CandleFeed.start()"]
+  B --> S["subscribe watchCandles(symbol, interval)"]
+  S --> C["load: id = ++requestId, buffering, loading = true (progress bar)"]
   C --> D["repository.fetchCandles(symbol, interval)"]
-  D --> E{"Succeeded?"}
-  E -- yes --> F{"mounted and id == _requestId?"}
-  E -- no --> G{"mounted and id == _requestId?"}
+  D --> F{"id still current?"}
   F -- no --> X["Discard the result"]
-  G -- no --> X
-  F -- yes --> H["setState: _candles = result"]
-  G -- yes --> I["setState: _error = error object<br/>build shows AppStrings.errorText(error) and a retry button"]
-  H --> J["_buildChart()"]
+  F -- yes --> E{"Succeeded?"}
+  E -- yes --> H["candles = mergeCandles(result, buffer)<br/>viewResetCount++"]
+  E -- no --> I["error = error object, buffer cleared<br/>build shows AppStrings.errorText(error) and a retry button"]
+  H --> J["_buildChart() (ListenableBuilder on the feed)"]
   J --> K["Close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
   K --> K2["Walk paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
-  K2 --> L["CandleChart(overlays, bands, subPanes, pricePaneIndex)"]
+  K2 --> L["CandleChart(candles, viewResetCount, overlays, bands, subPanes, pricePaneIndex)"]
   M["Interval ChoiceChip"] --> M2["routeInformationUpdated(replace)<br/>URL changes to the new interval"]
-  M2 --> C
+  M2 --> M3["CandleFeed.select(interval): cancel old stream, ++requestId, clear buffer"]
+  M3 --> S
+  RB["Refresh button / retry"] --> C
 ```
+
+### Live update
+
+```mermaid
+flowchart TD
+  WS["Binance kline message (about every 2 s)"] --> P["parseKlineMessage() → CandleUpdate"]
+  P --> LE["LiveUpdate(CandleUpdate)"]
+  LE --> SI{"symbol and interval of the feed?"}
+  SI -- no --> DROP["drop"]
+  SI -- yes --> FB{"fetch running?"}
+  FB -- yes --> BUF["buffer it (merged after the fetch)"]
+  FB -- no --> CN{"candles loaded?"}
+  CN -- no --> DROP2["drop (the next load fetches it)"]
+  CN -- yes --> MC["mergeCandle(): same start time → replace newest<br/>later → append, earlier → ignore"]
+  MC --> NT["new list → notifyListeners()"]
+  NT --> CC["CandleChart.didUpdateWidget: viewResetCount unchanged"]
+  CC --> FO["ChartViewport.follow(old, new, selected)<br/>aligned (offset ≤ 0, incl. empty area) stays aligned<br/>scrolled back: offset += new candles, crosshair stays on its candle"]
+  FO --> IND["indicators and legends recomputed from the new list"]
+```
+
+### Reconnect and catch up
+
+```mermaid
+stateDiagram-v2
+  [*] --> connecting: listen
+  connecting --> live: connect() succeeded
+  connecting --> reconnecting: connect() failed
+  live --> live: message (emit update, wait back to 1 s, restart 60 s silence timer)
+  live --> silentRetry: no message for 60 s
+  silentRetry --> live: connect() succeeded (LiveResumed, no status event)
+  silentRetry --> reconnecting: connect() failed
+  live --> reconnecting: socket closed or error
+  reconnecting --> reconnecting: wait 1, 2, 4, 8, 16, 30, 30 ... s, connect() failed
+  reconnecting --> live: connect() succeeded (LiveStatusChanged(live), LiveResumed)
+  live --> [*]: cancel (close socket)
+  reconnecting --> [*]: cancel (stop waiting)
+```
+
+- While the status is `reconnecting`, the page shows the not-live indication (`Icons.cloud_off`,
+  `Key('live-offline')`, tooltip `AppStrings.liveReconnecting`) in the app bar; the data stays.
+- `LiveResumed` (every connect after the first) makes the feed catch up: the same fetch and buffering as
+  a load, but `loading` stays false, `viewResetCount` is unchanged and a failure keeps the current data.
+  During a load the load starts again instead.
+- `AppLifecycleListener.onHide` pauses both feeds (stream cancelled, running fetch discarded); `onShow`
+  resumes and catches up. The chart stays live while the indicator sheet is open.
 
 ### Changing indicator settings
 
@@ -281,10 +364,10 @@ sequenceDiagram
 
 ```mermaid
 flowchart TD
-  A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset"]
+  A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset<br/>offset < 0: empty area right of the newest candle, last = newest"]
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
   B2 --> C["Price range: candle highs/lows + moving averages + band edges, plus 6% margin"]
-  C --> D["Grid, price labels, pane separators"]
+  C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
   D --> E["Price pane (clipped): band fill → candles → moving averages → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
@@ -292,7 +375,7 @@ flowchart TD
   H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- no --> K["Last price label, time labels"]
+  F -- no --> K["Last price label, time labels (candles only)"]
 ```
 
 ## Class Diagrams
@@ -311,6 +394,29 @@ classDiagram
     <<abstract>>
     +fetchCandles(symbol, interval, limit) Future
     +fetchPrices() Future
+    +watchCandles(symbol, interval) Stream
+    +watchPrices(symbols) Stream
+  }
+  class LiveEvent {
+    <<sealed>>
+  }
+  class LiveUpdate {
+    +T value
+  }
+  class LiveStatusChanged {
+    +LiveStatus status
+  }
+  class LiveResumed
+  class LiveStatus {
+    <<enumeration>>
+    connecting
+    live
+    reconnecting
+  }
+  class LiveSocket {
+    <<interface>>
+    +messages Stream~String~
+    +close() Future
   }
   class SubPane {
     <<sealed>>
@@ -379,6 +485,13 @@ classDiagram
   AppStrings ..> AppLanguage : forLanguage()
   MarketDataException --> MarketDataErrorKind
   ChangeNotifier <|-- AppState
+  ChangeNotifier <|-- CandleFeed
+  ChangeNotifier <|-- PriceFeed
+  LiveEvent <|-- LiveUpdate
+  LiveEvent <|-- LiveStatusChanged
+  LiveEvent <|-- LiveResumed
+  LiveStatusChanged --> LiveStatus
+  LiveSocket <|.. WebSocketLiveSocket : private, connectWebSocket()
   MarketRepository <|.. BinanceRepository
   Exception <|.. MarketDataException
   StatelessWidget <|-- FinChartApp
@@ -435,7 +548,49 @@ classDiagram
   }
   class BinanceRepository {
     +String baseUrl
+    +String streamBaseUrl
     -http.Client _client
+    -connect(uri) Future~LiveSocket~
+  }
+  class LiveConnection {
+    +connect() Future~LiveSocket~
+    +parse(message) T
+    +List~Duration~ backoff
+    +Duration silenceTimeout
+    +stream Stream~LiveEvent~
+  }
+  class CandleFeed {
+    +String symbol
+    +String interval
+    +List~Candle~ candles
+    +Object error
+    +bool loading
+    +LiveStatus status
+    +int viewResetCount
+    +start()
+    +select(interval)
+    +reload() Future
+    +pause()
+    +resume()
+  }
+  class PriceFeed {
+    +Map prices
+    +Object error
+    +LiveStatus status
+    +setSymbols(symbols)
+    +refresh() Future
+    +pause()
+    +resume()
+  }
+  class CandleUpdate {
+    +String symbol
+    +String interval
+    +Candle candle
+    +bool closed
+  }
+  class PriceUpdate {
+    +String symbol
+    +double price
   }
   class Candle {
     +DateTime time
@@ -505,6 +660,13 @@ classDiagram
   SettingsStore ..> MacdConfig : toJson / fromJson
   SettingsStore ..> ChartPane : parsePaneOrder()
   BinanceRepository ..> Candle : parseKlines()
+  BinanceRepository ..> LiveConnection : creates per watch call
+  BinanceRepository ..> CandleUpdate : parseKlineMessage()
+  BinanceRepository ..> PriceUpdate : parseMiniTickerMessage()
+  CandleFeed --> MarketRepository
+  PriceFeed --> MarketRepository
+  CandleFeed ..> CandleUpdate : mergeCandle()
+  CandleUpdate --> Candle
   BinanceRepository ..> MarketDataException : throws
 ```
 
@@ -525,6 +687,18 @@ classDiagram
     +List~SubPane~ subPanes
     +int pricePaneIndex
     +bool showTime
+    +int viewResetCount
+  }
+  class ChartViewport {
+    +double visible
+    +double offset
+    +minOffset(visible)$ double
+    +maxOffset(count)$ double
+    +clamp(count) ChartViewport
+    +pan(dx, count) ChartViewport
+    +zoom(visible, count) ChartViewport
+    +follow(old, new, selected)
+    +indexAt(dx, width, count) int
   }
   class CandleChartPainter {
     +double visible
@@ -582,6 +756,7 @@ classDiagram
 
   WatchlistScreen --> AppState
   WatchlistScreen --> MarketRepository
+  WatchlistScreen *-- PriceFeed : owns, pauses when not current
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
   WatchlistScreen ..> ChartRoute : pushNamed(location)
   FinChartApp ..> AppRoute : parse()
@@ -590,6 +765,7 @@ classDiagram
   ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
   ChartScreen --> MarketRepository
+  ChartScreen *-- CandleFeed : owns
   ChartScreen ..> IndicatorSheet : showModalBottomSheet
   ChartScreen ..> CandleChart : creates
   ChartScreen ..> BollingerResult : bollinger()
@@ -600,6 +776,7 @@ classDiagram
   CandleChart *-- ChartBand
   CandleChart *-- SubPane
   CandleChart ..> CandleChartPainter : creates
+  CandleChart *-- ChartViewport : view state
   CandleChart ..> PaneLayout : legend positions
   CandleChartPainter ..> PaneLayout : paint positions
   MacdPane --> MacdResult
@@ -607,7 +784,10 @@ classDiagram
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
 `DeltaPane.deltas` / `cvd` are `List<double?>?` (`null` means the series is off);
-`CandleChartPainter.selected` is `int?`; `Candle.takerBuyVolume` is `double?`;
+`CandleChartPainter.selected` and `ChartViewport.indexAt()` are `int?` (`null` in the empty area right of
+the newest candle); `ChartViewport.offset` < 0 is that empty area (at most `visible / 2` candles);
+`CandleFeed.candles` is `null` until the first successful load; the feeds' `status` is `null` without live
+data; `Candle.takerBuyVolume` is `double?`;
 `MarketDataException.statusCode` is `int?` (`null` for network errors). Screens and widgets read
 their texts from `AppStrings.of(context)`; models (`ChartPane`, `CvdConfig`) have no display labels
 apart from indicator abbreviations such as `MA50`, `BB(20, 2)`, `RSI(14)`.
@@ -645,3 +825,17 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   report (`tool/assertion_report.dart`, `.dev/logs/assertions-latest.log`), which lists assertions and test
   cases changed or removed and `skip:` markers added since the branch forked from `develop`, for review only,
   never failing the check. See [004-dev-guardrails](004-dev-guardrails/plan.md).
+- 2026-11-23: live updates (`005-live-updates`): `MarketRepository.watchCandles()` / `watchPrices()` with
+  `LiveEvent` (`LiveUpdate`, `LiveStatusChanged`, `LiveResumed`); `LiveConnection` (reconnect waits
+  1 → 30 s, quiet replacement of a connection silent for 60 s, `LiveResumed` after every reconnect) over
+  `package:web_socket`; Binance combined streams (`kline`, `miniTicker`); `CandleFeed` / `PriceFeed` own
+  loading, buffering, catch-up and pausing (the screens' `_requestId` moved into `CandleFeed`);
+  `CandleChart` resets its view only on `viewResetCount`, otherwise `ChartViewport.follow()`; the chart can
+  be dragged past the newest candle into an empty area of at most half the width (negative offset);
+  not-live indication `AppStrings.liveReconnecting`; `android/` committed (generated, `INTERNET` in the main
+  manifest); development tool `scripts/emulator.sh` (the Linux SDK's emulator, under WSL through WSLg; `--wait` as the
+  pre-launch task of the VS Code launch configuration "Android emulator (debug)"; `--windows` opens the
+  Windows emulator for viewing only; reports missing parts, installs nothing) with `scripts/test_emulator.sh`
+  run by `scripts/check.sh`; `scripts/android_device.sh` (physical device: check of the VS Code selection before
+  F5, wireless pair / connect, USB attach through usbipd) with `scripts/test_android_device.sh`.
+  See [005-live-updates](005-live-updates/plan.md).
