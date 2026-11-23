@@ -41,7 +41,8 @@ the existing tests keep their meaning.
 ## 2. Binance market stream (consumed)
 
 - Base: `wss://data-stream.binance.vision` (public, no key), combined form
-  `/stream?streams=<name>[/<name>...]`, stream names lowercase.
+  `/stream?streams=<name>[/<name>...]`, the symbol part of each name in lower case (`btcusdt@miniTicker`;
+  the stream type keeps its documented spelling).
 - Chart: `<symbol>@kline_<interval>` with `interval` ∈ `15m`, `1h`, `4h`, `1d`, `1w` (same strings as REST).
 - Watchlist: `<symbol>@miniTicker` per symbol.
 

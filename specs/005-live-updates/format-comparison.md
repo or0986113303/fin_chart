@@ -56,23 +56,23 @@ option tables (3 + 2 + 2 options).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/data/market_repository.dart` | yes | yes | |
-| `lib/data/binance_repository.dart` | yes | yes | |
-| `lib/data/binance_stream.dart` | yes | yes (parsers, no file name) | |
-| `lib/data/live_connection.dart` | yes | yes | |
-| `lib/data/candle_merge.dart` | yes | yes (component) | |
-| `lib/state/candle_feed.dart` | yes | yes | |
-| `lib/state/price_feed.dart` | yes | yes | |
-| `lib/widgets/chart_viewport.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/screens/chart_screen.dart` | yes | yes | |
-| `lib/screens/watchlist_screen.dart` | yes | yes | |
-| `lib/l10n/*` | yes | yes | |
-| `pubspec.yaml` / `pubspec.lock` | yes | yes | |
-| `test/widget/app_flow_test.dart` | yes | yes | |
-| `test/support/fake_repository.dart` | yes | yes (after the revision: "shared test support file") | |
-| new test files (6) | yes (named) | yes (by topic) | |
-| `specs/architecture.md`, `CLAUDE.md` | yes | yes | |
+| `lib/data/market_repository.dart` | yes | yes | yes (event types, `watch*`) |
+| `lib/data/binance_repository.dart` | yes | yes | yes (`watch*`, `streamBaseUrl`, `connect`) |
+| `lib/data/binance_stream.dart` | yes | yes (parsers, no file name) | yes (new) |
+| `lib/data/live_connection.dart` | yes | yes | yes (new; also `connectWebSocket()`) |
+| `lib/data/candle_merge.dart` | yes | yes (component) | yes (new) |
+| `lib/state/candle_feed.dart` | yes | yes | yes (new) |
+| `lib/state/price_feed.dart` | yes | yes | yes (new) |
+| `lib/widgets/chart_viewport.dart` | yes | yes | yes (new) |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes |
+| `lib/screens/chart_screen.dart` | yes | yes | yes (rewritten around the feed) |
+| `lib/screens/watchlist_screen.dart` | yes | yes | yes (rewritten around the feed) |
+| `lib/l10n/*` | yes | yes | yes (one getter, three files) |
+| `pubspec.yaml` / `pubspec.lock` | yes | yes | yes (`web_socket` only) |
+| `test/widget/app_flow_test.dart` | yes | yes | yes (four new groups) |
+| `test/support/fake_repository.dart` | yes | yes (after the revision: "shared test support file") | yes (new; call log, gates, `candleAt()` added beyond the plan) |
+| new test files (6) | yes (named) | yes (by topic) | yes (6 new, plus cases in `binance_repository_test.dart` and `app_strings_test.dart`) |
+| `specs/architecture.md`, `CLAUDE.md` | yes | yes | yes (also `specs/README.md`) |
 
 Diagrams: the legacy document has a flow for the empty-area clamping and the crosshair, which the Spec
 Kit documents describe only as rules in a table; Spec Kit has a state diagram for the connection
@@ -80,7 +80,30 @@ Kit documents describe only as rules in a table; Spec Kit has a state diagram fo
 
 ## Effort
 
-- Time or size of each format: (filled in after implementation)
+- Time or size of each format: Spec Kit documents about 1,000 lines (spec, plan, research, data model,
+  contract, quickstart, 61 tasks); legacy document about 330 lines. Implementation: 6 new `lib/` files,
+  9 changed `lib/` files, 7 new test files; 101 new tests (228 → 329), about 2,100 new lines of code and
+  tests plus about 1,150 changed lines.
+- Implementation surprises (none predicted by either format):
+  - Binance stream names: only the symbol part is lower case (`btcusdt@miniTicker`); both formats said
+    "names in lower case". Fixed in the contract before the parser was implemented.
+  - Under the `testWidgets` clock, awaiting a stream subscription's `cancel()` future (root zone) inside
+    `LiveConnection` never completes; cancelling now closes the socket without awaiting. Found by
+    bisecting four hanging tests; the rule went into `CLAUDE.md` (Async loading).
+  - Widget tests need `pumpAndSettle()` after pushing a live event (the rebuild lands in the next frame).
+  - Two feed rules were refined in `data-model.md`: a `LiveResumed` during a load restarts the load, and a
+    failed catch-up keeps the buffered updates; `PriceFeed.setSymbols()` only remembers the set while
+    paused.
+  - The Android APK could not be built from this repository: `android/` had never been committed (only
+    `bootstrap.sh`'s WSL copy `~/projects/fin_chart`, a stale snapshot from 2026-11-17, had it). The owner
+    chose to generate it here with `flutter create`; its side effects (a sample `test/widget_test.dart`,
+    an `android/**` analyzer exclude, no `INTERNET` permission for release) were handled as recorded in
+    `plan.md`. Neither format had looked at the platform folders.
+  - The emulator script (US5, added after implementation) first started the Windows emulator under WSL,
+    which WSL's `adb` cannot reach (NAT networking, emulator on Windows' loopback): F5 fell back to the
+    web server. Revised to the Linux emulator through WSLg with a `--wait` pre-launch task. The first
+    design missed it because it was not checked against the goal (debugging from VS Code), only against
+    "start an emulator".
 - Issues found by `/speckit-analyze` that the legacy document also / did not catch: first run (2026-11-21)
   0 CRITICAL, 2 HIGH, 4 MEDIUM, 7 LOW; second run after the fixes 2 LOW, fixed as well.
   - I1 (HIGH, design gap: no catch-up after the quiet replacement of a silent connection): the legacy
@@ -95,8 +118,14 @@ Kit documents describe only as rules in a table; Spec Kit has a state diagram fo
 
 ## Verdict
 
-(Filled in after implementation.)
-
-- Which document predicted the implementation better, and why:
-- What the other format caught that this one missed:
-- Recommendation:
+- Which document predicted the implementation better, and why: the Spec Kit documents. Every file
+  they named was changed and no unnamed `lib/` file was needed; the `data-model.md` rules (merge,
+  buffering, `follow`, backoff) became the test cases almost one to one, and the tasks' skeleton-first
+  order kept every edit analyzable. The legacy document predicted the same components by topic but not
+  the file names, the backoff sequence or the test clock approach.
+- What the other format caught that this one missed: the legacy document weighed REST polling as an
+  option and drew the empty-area clamping and crosshair as a flow, which the Spec Kit documents state only
+  as table rules. Neither format caught the half-open connection gap (I1); `/speckit-analyze` did.
+- Recommendation: keep Spec Kit as the authoritative format. For this feature the legacy document added
+  little that the Spec Kit documents and the analysis did not already provide; whether to keep writing it
+  stays the owner's decision (constitution "Transition Period", Sync Impact Report of v1.0.1).

@@ -101,7 +101,9 @@ Rules:
 - Updates with another symbol or interval are dropped.
 - `LiveResumed`, and `resume()`, start a catch-up: a fetch like a load,
   but `loading` stays false, `viewResetCount` is unchanged, and a failure keeps the current candles
-  (the error is not shown; the next reconnect retries).
+  with the updates buffered meanwhile merged in (the error is not shown; the next reconnect retries).
+  A `LiveResumed` during a load starts the load again (its fetch may predate the gap); after a failed
+  load (`candles == null`, no fetch running) it does nothing: the error page stays until the user retries.
 - A load failure sets `error` (error page with retry, as today) and clears the buffer; while no fetch is
   running and `candles` is `null`, updates are dropped, because the next load's fetch contains them
   (spec edge case: nothing live is shown until a load succeeds; the buffer never grows without a fetch).
@@ -138,7 +140,7 @@ flowchart TD
 | `Map<String, double> prices` | all prices from the last fetch, overlaid with live prices |
 | `Object? error` | error of the last fetch, as today |
 | `LiveStatus? status` | as in `CandleFeed` |
-| `setSymbols(Set<String>)` | resubscribe when the set differs (watchlist changed) |
+| `setSymbols(Set<String>)` | resubscribe and fetch when the set differs (watchlist changed); an empty set subscribes to nothing but still fetches (the symbol search needs the keys); while paused the set is only remembered for `resume()` |
 | `refresh()` | pull to refresh: fetch, merge buffer, keep the subscription |
 | `pause()` / `resume()` | as in `CandleFeed` (route not current, app hidden); `pause()` discards a running fetch |
 

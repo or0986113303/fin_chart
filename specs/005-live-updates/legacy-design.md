@@ -302,4 +302,15 @@ document describes the same design. Neither format had them before the analysis.
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- 2026-11-23: implemented as designed (Option B, the counter, the negative offset), with the revisions
+  above. Differences found during implementation:
+  - The watchlist stream uses `<symbol>@miniTicker` names whose symbol part only is lower case.
+  - The page controllers (`CandleFeed`, `PriceFeed`) also restart a load when a reconnect happens during
+    it, and keep live messages that arrived during a failed catch-up.
+  - The reconnecting connection closes its socket without waiting for it, so that tests on a fake clock
+    can cancel it.
+  - The watchlist pauses whenever another page is on top (chart or symbol search), not only under a chart.
+  - The open items were resolved before implementation (quiet replacement after 60 s; the chart stays
+    live under the indicator sheet).

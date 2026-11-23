@@ -48,8 +48,20 @@ an existing test's expectation changes on purpose (none planned).
 
 ## 3. Android (manual)
 
-`flutter build apk --debug`, install, repeat steps 2–5 and step 7 (send the app to the background),
-then toggle airplane mode for step 6.
+Without a device, use the Linux emulator (under WSL shown through WSLg): in VS Code choose
+"fin_chart: Android emulator (debug)" and press F5; the pre-launch task `scripts/emulator.sh --wait`
+starts `Pixel_API_36` unless an emulator runs and waits for the boot, then the app is debugged on it.
+First time only: `scripts/emulator.sh --dry-run` lists what is missing (`libpulse0`, the `kvm` group, ...)
+with the fixes.
+
+With a phone: connect it to this shell's adb (wireless debugging: `scripts/android_device.sh pair
+IP:PAIRING_PORT CODE`, then `scripts/android_device.sh connect IP:PORT`; or USB through usbipd-win:
+`scripts/android_device.sh usb`), select it in the VS Code status bar and press F5 with
+"fin_chart: Android device (debug; ...)".
+
+Repeat steps 2–5 and step 7 (send the app to the background), then turn off the network (emulator:
+extended controls > Cellular / Wi-Fi; phone: airplane mode, which also ends wireless debugging, so use
+USB for this step) for step 6.
 
 ## 4. Optional long checks (manual)
 

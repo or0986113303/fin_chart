@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "Live updates over WebSocket: update the last candle on the chart and the watchlist prices in real time (roadmap item 1)." Added by the owner on 2026-11-21: "Add US4: the chart can be moved to the right; where there is no data nothing is drawn, only the grid lines are kept."
+**Input**: User description: "Live updates over WebSocket: update the last candle on the chart and the watchlist prices in real time (roadmap item 1)." Added by the owner on 2026-11-21: "Add US4: the chart can be moved to the right; where there is no data nothing is drawn, only the grid lines are kept." Added by the owner on 2026-11-23: "Add a script under scripts/ that starts an Android emulator, telling Windows and Linux apart automatically" (US5; under WSL the Windows emulator is started; start only, no adb link; on Linux missing parts are reported, not installed). Revised by the owner on 2026-11-23 after F5 in VS Code launched the web app instead of debugging on the emulator: under WSL the Linux emulator of the WSL SDK is used (shown through WSLg), and F5 starts it and waits for it (option B). Extended by the owner on 2026-11-23: F5 step debugging must work both on a physical device and on the emulator, as separate launch configurations if one cannot serve both.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -114,6 +114,34 @@ dragging stops at the limit, and that dragging back aligns the newest candle wit
 
 ---
 
+### User Story 5 - Starting an Android emulator from the project (Priority: P5)
+
+The developer wants to try the app on Android without a device. From the project's shell (WSL or a
+Linux desktop) one script starts an emulator that the project's Flutter can debug on: the Linux emulator
+of the Linux / WSL Android SDK (under WSL shown through WSLg). Pressing F5 in VS Code with the Android
+configuration starts it when needed, waits until it has booted and debugs the app on it. Under WSL the
+Windows emulator can still be opened for viewing. When something is missing on Linux (emulator package, an emulator
+device, access to hardware acceleration), the script says what and how to fix it instead of installing.
+
+**Why this priority**: a development tool that supports the Android validation of stories 1–4
+(quickstart section 3); it does not change the app.
+
+**Independent Test**: With fake emulator programs in a temporary SDK, run the script for each platform
+and confirm which program it starts with which device, and what it reports when parts are missing.
+
+**Acceptance Scenarios**:
+
+1. **Given** a WSL shell with the Linux emulator, a device and KVM access, **When** the developer runs `scripts/emulator.sh`, **Then** the Linux emulator starts the first device (or the one named) in the background, shown through WSLg, and the script returns; with `--windows` the Windows SDK's emulator starts instead, for viewing only.
+2. **Given** a device name that does not exist, **When** the script runs, **Then** it lists the available devices and exits with an error without starting anything.
+3. **Given** a Linux desktop with the emulator package, a device and access to hardware acceleration, **When** the script runs, **Then** the Linux emulator starts the device in the background.
+4. **Given** a Linux desktop where the emulator package, a device or hardware acceleration access is missing, **When** the script runs, **Then** it names every missing part with the command that fixes it, installs nothing and exits with an error.
+5. **Given** any supported platform, **When** the developer runs `scripts/emulator.sh --list`, **Then** the available devices are listed.
+6. **Given** VS Code with the Android emulator launch configuration, **When** the developer presses F5, **Then** the emulator is started unless one is running, the launch waits until it has booted, and the app is debugged on it, never on the web server.
+7. **Given** a phone connected to WSL's adb (wireless debugging, or USB attached through usbipd) and selected in the VS Code status bar, **When** the developer presses F5 with the Android device launch configuration, **Then** the app is debugged on the phone.
+8. **Given** the Android device launch configuration while the status bar selects the web server, the emulator or nothing, or no phone is connected, **When** the developer presses F5, **Then** the launch stops before starting and says how to connect or select the phone.
+
+---
+
 ### Edge Cases
 
 - An update arrives for a candle older than the newest one shown: it is ignored and never reorders or duplicates candles.
@@ -129,6 +157,8 @@ dragging stops at the limit, and that dragging back aligns the newest candle wit
 - The price scale with an empty area: the price and sub-pane scales are computed from the candles in view only; the empty area does not widen them.
 - A chart with fewer candles than the minimum visible count: the empty area is still limited to half of the chart width, and the candles keep their usual width.
 - Time axis labels are shown for candles only; the empty area has no time labels.
+- The emulator script on a platform other than WSL or Linux (macOS, Git Bash): it says the platform is not supported and exits.
+- The emulator script under WSL with `--windows`: `flutter devices` in WSL does not list the Windows emulator; the script says so (connecting adb is out of scope), and `--wait` cannot be combined with it.
 
 ## Requirements *(mandatory)*
 
@@ -152,6 +182,14 @@ dragging stops at the limit, and that dragging back aligns the newest candle wit
 - **FR-016**: The empty area MUST contain no candles, indicator lines, bands or bars in any pane; the horizontal grid lines and pane separators MUST continue across it.
 - **FR-017**: The crosshair MUST select no candle inside the empty area; the legends then show the newest candle's values.
 - **FR-018**: A view with an empty area counts as following the newest candle: live updates (FR-004) MUST keep the same empty area to the right of the newest candle when a new candle is appended.
+- **FR-020**: `scripts/emulator.sh` MUST detect WSL, Linux and other platforms by itself and start an emulator the project's Flutter can reach: the Linux SDK's emulator on Linux and under WSL (WSLg); under WSL `--windows` starts the Windows SDK's emulator for viewing; other platforms are reported as unsupported.
+- **FR-021**: The script MUST start the first listed emulator device, or the one named on the command line, detached so it returns at once; `--list` MUST list the devices.
+- **FR-022**: Before starting, the script MUST check the SDK, the emulator program, the device and (Linux) hardware acceleration access, and report every missing part with the command that fixes it; it MUST NOT install anything.
+- **FR-023**: The script MUST NOT change the adb or network setup (no connection of WSL's adb to the Windows emulator, no WSL networking change).
+- **FR-026**: `scripts/android_device.sh` MUST list the physical devices WSL's / Linux's adb sees, pair and connect a phone for wireless debugging (remembering the address), attach a USB device to WSL through usbipd when it is installed, and report states that block debugging (`unauthorized`, `no permissions`, `offline`) with their fixes; it MUST NOT install anything.
+- **FR-027**: A separate VS Code launch configuration MUST debug on the physical device selected in the status bar, with a pre-launch check that stops the launch when the selection is not a ready physical device.
+- **FR-025**: `scripts/emulator.sh --wait` MUST make an emulator ready for debugging (start it unless one is running, wait until adb reports it booted, time out with an error), and the VS Code Android launch configuration MUST use it as its pre-launch task and target only emulator devices.
+- **FR-024**: The script's behavior MUST be testable without an emulator: platform and paths can be overridden, and a dry run prints the start command.
 - **FR-019**: Loads (opening the chart, switching the interval, manual refresh) MUST reset the view to aligned with the newest candle with no empty area, as today. Catching up after reconnecting or returning from the background is not a load in this sense and MUST keep the view (FR-004).
 
 ### Key Entities
@@ -171,6 +209,7 @@ dragging stops at the limit, and that dragging back aligns the newest candle wit
 - **SC-004**: During continuous updates the user can scroll, zoom and hold the crosshair with no visible jump of the candles in view.
 - **SC-005**: Watchlist rows show price changes within 2 seconds, for watchlists of up to 50 symbols.
 - **SC-006**: Existing behavior is preserved: every existing automated test still passes, and the new behavior (stories 1–4 and the edge cases above) is covered by automated tests that run without the network.
+- **SC-008**: Under WSL on the owner's machine, after the one-time setup the script prints (emulator package, system image, AVD, kvm group), F5 with the Android configuration debugs the app on the Linux emulator without other commands; every platform branch and missing-part report is covered by `scripts/test_emulator.sh`, run by `scripts/check.sh`.
 - **SC-007**: The user can open an empty area of up to half of the chart width in one continuous drag and close it again in one drag back, on both Android and Web, with nothing but grid lines drawn in it.
 
 ## Assumptions

@@ -72,7 +72,7 @@ files and `app_flow_test.dart` extended; `pubspec.yaml` / `pubspec.lock`
 
 | Principle | Gate | Status |
 | --- | --- | --- |
-| I. Design First | Spec exists on branch `005-live-updates`; Design Delta below is complete; design confirmed by the user before implementation | pass: design summarized to the owner on 2026-11-21 (six points: `web_socket`, kline / miniTicker streams, feeds with buffering, backoff and silent retry, visibility rules, negative offset with `viewResetCount`); the owner confirmed it by starting `/speckit-tasks` without changes |
+| I. Design First | Spec exists on branch `005-live-updates`; Design Delta below is complete; design confirmed by the user before implementation | pass: US5 (emulator script) decided by the owner on 2026-11-23 through four questions (in 005, WSL → Windows emulator, start only, report missing parts on Linux); design summarized to the owner on 2026-11-21 (six points: `web_socket`, kline / miniTicker streams, feeds with buffering, backoff and silent retry, visibility rules, negative offset with `viewResetCount`); the owner confirmed it by starting `/speckit-tasks` without changes |
 | II. Testability First | Every change has a planned verification; logic is testable without UI or network | pass: merge, parsing and viewport math are pure functions; reconnect logic takes an injected connect function; feeds are `ChangeNotifier`s tested with a fake repository; widget tests cover the pages; the real network is checked manually (quickstart 2–3) |
 | III. Never Weaken Checks | No planned test removal, assertion loosening, `// ignore:`, analyzer or language-check relaxation | pass: existing tests keep their assertions; `FakeRepository` gains the two `watch*` methods returning empty streams by default, so existing flows keep their meaning |
 | IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | pass: one package, `web_socket` (dart-lang), reason in research Decision 1; `web_socket_channel` and `fake_async` rejected |
@@ -94,6 +94,8 @@ candles", "Painting the chart", class diagrams, Design Principles), `specs/legac
 | Flows | "Opening a chart and loading candles": fetch → `setState`; view reset on every new list | Subscribe → fetch with buffering → merge; live updates merged without a reset; catch-up after reconnect / show; new flows "Live update", "Reconnect and catch up"; "Painting the chart": visible range may end right of the newest candle | flow diagrams in `architecture.md` updated / added (from data-model.md) |
 | Classes | `MarketRepository { fetchCandles, fetchPrices }`; `CandleChart { candles, overlays, bands, subPanes, pricePaneIndex, showTime }`; `_CandleChartState` holds `_visible`, `_offset`, clamping and `_indexAt` | `MarketRepository` + `watchCandles`, `watchPrices`; new `LiveEvent` (sealed: `LiveUpdate`, `LiveStatusChanged`, `LiveResumed`), `LiveStatus`, `CandleUpdate`, `PriceUpdate`, `LiveSocket`, `LiveConnection`, `CandleFeed`, `PriceFeed`, `ChartViewport`; `CandleChart` + `int viewResetCount`; `_CandleChartState` delegates clamping, `indexAt` and `follow` to `ChartViewport`; `AppStrings` + `liveReconnecting` | `BinanceRepository` + `streamBaseUrl` and an injectable socket connector (tests); `FakeRepository` (tests) implements `watch*` |
 | Stored data | keys in "Stored Data" | unchanged | none |
+| Development scripts, physical device (US5, 2026-11-23) | Android launch configuration without `deviceId` (falls back to the web server) | `scripts/android_device.sh` (list, check the VS Code selection, wireless pair / connect, usbipd attach) and a separate launch configuration on the selected device | add `scripts/android_device.sh`, `scripts/test_android_device.sh`, `contracts/android-device-script.md`; change `scripts/check.sh`, `dev_config/vscode/{launch,tasks,settings}.json` |
+| Development scripts (US5, added 2026-11-23) | `scripts/` has checks, tests and setup scripts; no emulator tooling; `bootstrap.sh` installs no emulator | `scripts/emulator.sh` starts the platform's emulator (WSL → Windows SDK, Linux → Linux SDK), reports missing parts, installs nothing; `scripts/test_emulator.sh` tests it with fake SDKs; `scripts/check.sh` runs those tests like the language-check tests | add `scripts/emulator.sh`, `scripts/test_emulator.sh`, `contracts/emulator-script.md`; change `scripts/check.sh` (new result line, log `.dev/logs/emulator-tests-latest.log`); `CLAUDE.md` Common Commands; `architecture.md` development checks subgraph |
 
 **Conflicts with the current design**:
 
@@ -161,6 +163,19 @@ test/
 (unchanged REST behavior, plus `StreamController`-backed `watchCandles` / `watchPrices` that return
 `Stream.empty()` unless a test enables them), so the feed tests and the widget tests share one fake.
 Moving it changes no assertion.
+
+Added during T058 (owner decision, 2026-11-23): the repository had no `android/` platform folder (only
+`web/`), so `flutter build apk` could not run here. `android/` was generated with
+`flutter create --platforms=android --org com.example --project-name fin_chart .` and committed (19 files;
+`local.properties`, `*.iml`, `GeneratedPluginRegistrant.java` and the Gradle wrapper jar / scripts stay
+ignored). Follow-up of the generator's side effects: the generated `test/widget_test.dart` (refers to a
+missing `MyApp`) was deleted; its addition of `android/**` to the analyzer excludes in
+`analysis_options.yaml` was first reverted (Constitution III), but Flutter's `AnalysisOptionsMigration`
+(`flutter_tools/lib/src/migrations/analysis_options_migration.dart`) adds it again on every `flutter pub get`
+or build while `android/` exists, with no opt-out; the owner approved keeping `android/**` on 2026-11-23,
+like the existing `web/**` (`android/` holds no Dart files, so no Dart code leaves the analysis); `.metadata` keeps the new android platform entry; the `INTERNET` permission was added to
+`android/app/src/main/AndroidManifest.xml` (the generator adds it only to the debug / profile manifests,
+and release builds need it for REST and WebSocket).
 
 **Structure Decision**: single Flutter project as before; live data follows the existing layers
 (transport in `data/`, page state in `state/`, pure math next to its widget), so a new market adds only a

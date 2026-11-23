@@ -54,6 +54,23 @@
       "group": "build",
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
       "problemMatcher": []
+    },
+    {
+      "label": "Android: start the emulator and wait",
+      "detail": "Pre-launch task of 'fin_chart: Android emulator (debug)': starts the Linux emulator unless one runs, waits for the boot",
+      "type": "shell",
+      "command": "bash scripts/emulator.sh --wait",
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
+    },
+    {
+      "label": "Android: check the selected device",
+      "detail": "Pre-launch task of 'fin_chart: Android device (debug)': the device selected in the status bar must be a ready phone",
+      "type": "shell",
+      "command": "bash",
+      "args": ["scripts/android_device.sh", "--check", "${command:flutter.getSelectedDeviceId}"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true },
+      "problemMatcher": []
     }
   ]
 }
