@@ -185,6 +185,20 @@ void main() {
       expect(en.paneOff('MACD'), 'MACD (off)');
     });
 
+    test('group texts place each value once', () {
+      for (final strings in [zh, en]) {
+        expect(occurrences(strings.deleteGroupMessage('Qwerty'), 'Qwerty'), 1);
+        final already = strings.symbolAlreadyInGroup('XYZUSDT', 'Qwerty');
+        expect(occurrences(already, 'XYZUSDT'), 1);
+        expect(occurrences(already, 'Qwerty'), 1);
+        expect(occurrences(strings.groupNameTooLong(40), '40'), 1);
+      }
+      expect(en.symbolAlreadyInGroup('BTCUSDT', 'Majors'),
+          'BTCUSDT is already in Majors');
+      expect(en.groupNameTooLong(40), 'At most 40 characters');
+      expect(en.listAll, 'All');
+    });
+
     test('reset and default dialogs place the symbol once', () {
       for (final strings in [zh, en]) {
         expect(occurrences(strings.resetChartMessage('XYZUSDT'), 'XYZUSDT'), 1);

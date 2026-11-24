@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/models/candle.dart';
+import 'package:fin_chart/models/day_open.dart';
 
 /// Market data source for tests: sine-wave candles (one per day from
 /// 2024-01-01 UTC), fixed prices, and, after [enableLive], live streams the
@@ -159,6 +160,66 @@ class FakeRepository implements MarketRepository {
       throw error;
     }
     return snapshot;
+  }
+
+  /// The start of the current UTC day (start of the default day opens).
+  static DateTime todayUtc() {
+    final now = DateTime.now().toUtc();
+    return DateTime.utc(now.year, now.month, now.day);
+  }
+
+  /// Overrides the day opens [fetchDayOpens] returns; by default every
+  /// symbol of [prices] opened 2 % lower, so its change is `+2.00%`.
+  Map<String, DayOpen>? dayOpens;
+
+  /// Sets [dayOpens] so each symbol's current price in [prices] is
+  /// [percents] of that symbol away from its day open.
+  void setChanges(Map<String, double> percents) {
+    dayOpens = {
+      for (final MapEntry(key: symbol, value: percent) in percents.entries)
+        if (prices[symbol] case final price?)
+          symbol: DayOpen(open: price / (1 + percent / 100), start: todayUtc()),
+    };
+  }
+
+  /// When set, [fetchDayOpens] throws it.
+  Object? dayOpensError;
+
+  /// Number of further [fetchDayOpens] calls that throw
+  /// `MarketDataException.network` before answering again.
+  int dayOpensFailures = 0;
+
+  /// When set, [fetchDayOpens] waits for it before answering.
+  Completer<void>? dayOpensGate;
+
+  /// Arguments of each [fetchDayOpens] call.
+  final dayOpenFetchArgs = <Set<String>>[];
+
+  @override
+  Future<Map<String, DayOpen>> fetchDayOpens(Set<String> symbols) async {
+    calls.add('fetchDayOpens');
+    dayOpenFetchArgs.add(Set.of(symbols));
+    final gate = dayOpensGate;
+    if (gate != null) {
+      await gate.future;
+    }
+    final error = dayOpensError;
+    if (error != null) {
+      throw error;
+    }
+    if (dayOpensFailures > 0) {
+      dayOpensFailures--;
+      throw const MarketDataException.network('fake day-open failure');
+    }
+    final source = dayOpens ??
+        {
+          for (final e in prices.entries)
+            e.key: DayOpen(open: e.value / 1.02, start: todayUtc()),
+        };
+    return {
+      for (final symbol in symbols)
+        if (source[symbol] case final open?) symbol: open,
+    };
   }
 
   @override

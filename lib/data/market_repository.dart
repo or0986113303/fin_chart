@@ -1,4 +1,5 @@
 import '../models/candle.dart';
+import '../models/day_open.dart';
 
 /// Why fetching market data failed.
 enum MarketDataErrorKind {
@@ -164,4 +165,9 @@ abstract class MarketRepository {
   /// Live last prices of [symbols]; same rules as [watchCandles]. An empty
   /// set returns `Stream.empty()`.
   Stream<LiveEvent<PriceUpdate>> watchPrices(Set<String> symbols);
+
+  /// The open of the current UTC day of each of [symbols]; symbols the source
+  /// has no data for are left out. An empty set returns `{}` without a
+  /// request.
+  Future<Map<String, DayOpen>> fetchDayOpens(Set<String> symbols);
 }

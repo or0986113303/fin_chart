@@ -359,3 +359,24 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Merge `007-per-symbol-settings` into `develop` (and `main` if wanted).
 2. Roadmap item 2 (renumbered): watchlist sorting, groups, change percentage, as `008` through `/speckit-specify` on `develop`.
+
+## 2026-11-24 Watchlist change percentage, sorting and groups (feature 008)
+
+**Done**
+- `007-per-symbol-settings` was committed (`a009624`) and merged into `develop` (`ccd8ab2`) before this branch started.
+- `008-watchlist-sort-groups` (this branch), roadmap item 2, full Spec Kit flow with both design formats: specify (owner answers: change since 00:00 UTC, sorting as a lasting mode, groups as separate lists) → plan → dual design documents → design confirmation (owner added: retry a failed day-open fetch 3 times before showing "—") → tasks → analyze (3 rounds: 1 HIGH, 4 MEDIUM, 7 LOW, all fixed) → implement, 44 tasks in 6 phases.
+  - US1 (MVP): change since 00:00 UTC per row. `MarketRepository.fetchDayOpens()` (Binance `ticker/tradingDay`, `type=MINI`, chunks of 100, a rejected chunk asked again symbol by symbol, `parseDayOpens()`); `PriceFeed` fetches day opens after every price fetch, retries after 2 / 4 / 8 s keeping the previous opens, drops opens of an earlier day after the third failed retry, refetches at 00:00:01 UTC (injectable `now`); pure `DayOpen` / `dayChangePercent()`, `formatPercent()` / `percentSign()` (colour by the rounded value).
+  - US2: manual order (`ReorderableListView`, drag handle, row menu move up / down) and a lasting sort per list (`ListSort`, pure `sortSymbols()`: stable, names ignoring case, missing values last); a sorted list keeps its order while a finger is down or it scrolls and re-sorts once on release; new key `listSorts`.
+  - US3: groups (`WatchGroup`, ids `g<n>`, `validateGroupName()`: trimmed, 40 characters, unique ignoring case, "All" reserved in both languages) as separate lists switched by chips; row menu → groups dialog with checkboxes; add while a group is shown adds to both; remove on "All" removes everywhere, in a group only there; rename / delete (confirmed) from the app bar menu; new keys `groups`, `shownList`.
+  - Found by existing tests and fixed: the row subtitle overflowed a 360 px screen (now `Wrap`); the pull-to-refresh test flung a `ListView`, which the manual order no longer is (fling target changed to `RefreshIndicator`, no expectation changed, so the assertion report lists nothing). Found by new tests: the name dialog disposed its controller during the closing animation (now `_GroupNameDialog` owns it).
+  - Documents: `specs/architecture.md` (component diagram, startup flow with day opens, new flows "Sorting and holding the order" and "Groups", class diagrams, Stored Data, Decision Log), `specs/README.md` row, `CLAUDE.md` (tree, AppState mutators, Market Data, Roadmap renumbered), `format-comparison.md` (actual scope, effort, manual validation, Verdict: Spec Kit predicted the changed files; legacy predicted a `WatchlistState` and `main.dart` / `app.dart` changes that did not happen), `legacy-design.md` Decision Log, contract (`groups-done`).
+  - Process slips: about ten edits used an import, type or private helper before adding it, or added it one edit before its use (US1–US3); each was fixed by the next edit and the analyzer hook caught all of them. Cause: one change split into too many small Edits; keep import and first use (or definition and use) in one Edit, or Write the whole file.
+
+**Status**
+- Branch `008-watchlist-sort-groups`, nothing committed yet; `develop` at `ccd8ab2`.
+- `scripts/check.sh` passes: zero analyzer issues, all 569 tests pass (464 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped since `develop`; lock file report: no change.
+- Manual validation: the owner validated US1, US2 and US3 on the web after each phase (2026-11-24). "Update from an earlier version" is covered by automated tests only. All 44 tasks are done.
+
+**Next**
+1. Commit `008-watchlist-sort-groups` and merge it into `develop` (and `main` if wanted).
+2. Roadmap item 2 (renumbered): drawing tools (trend lines, horizontal lines), price alerts; or item 1, more indicators.

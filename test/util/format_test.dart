@@ -2,6 +2,31 @@ import 'package:fin_chart/util/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('formatPercent', () {
+    test('two decimals with the sign', () {
+      expect(formatPercent(2.346), '+2.35%');
+      expect(formatPercent(-1.2), '-1.20%');
+      expect(formatPercent(1250), '+1250.00%');
+    });
+
+    test('zero and values that round to zero are 0.00%', () {
+      expect(formatPercent(0), '0.00%');
+      expect(formatPercent(-0.004), '0.00%');
+      expect(formatPercent(0.004), '0.00%');
+    });
+  });
+
+  group('percentSign', () {
+    test('sign of the rounded value', () {
+      expect(percentSign(2.346), 1);
+      expect(percentSign(-1.2), -1);
+      expect(percentSign(0), 0);
+      expect(percentSign(-0.004), 0);
+      expect(percentSign(0.005), 1);
+      expect(percentSign(1250), 1);
+    });
+  });
+
   group('formatVolume', () {
     test('small values keep up to two decimals', () {
       expect(formatVolume(0), '0');

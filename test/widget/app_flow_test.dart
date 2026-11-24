@@ -9,6 +9,7 @@ import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
+import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
 import 'package:flutter/services.dart';
@@ -723,7 +724,11 @@ void main() {
       await openLiveWatchlist(tester);
       final fetches = repo.priceFetches;
       final streams = repo.priceStreams.length;
-      await tester.fling(find.byType(ListView), const Offset(0, 300), 1000);
+      await tester.fling(
+        find.byType(RefreshIndicator),
+        const Offset(0, 300),
+        1000,
+      );
       await tester.pumpAndSettle();
       expect(repo.priceFetches, greaterThan(fetches));
       expect(repo.priceStreams, hasLength(streams));
@@ -1374,6 +1379,515 @@ void main() {
         findsOneWidget,
       );
       await tapKey(tester, 'cancel-make-default');
+    });
+  });
+
+  group('change percentage', () {
+    late FakeRepository repo;
+
+    Future<void> openLiveWatchlist(WidgetTester tester) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+    }
+
+    Text changeText(WidgetTester tester, String symbol) =>
+        tester.widget<Text>(find.byKey(Key('change-$symbol')));
+
+    testWidgets('each row shows its change since the day open in color',
+        (tester) async {
+      await openLiveWatchlist(tester);
+      // Default fake day opens are 2 % below the prices.
+      final btc = changeText(tester, 'BTCUSDT');
+      expect(btc.data, '+2.00%');
+      expect(btc.style?.color, CandleChartPainter.bull);
+      expect(find.text('50000.00'), findsOneWidget, reason: 'price unchanged');
+
+      repo.pushPrice('ETHUSDT', 2000);
+      await tester.pumpAndSettle();
+      final eth = changeText(tester, 'ETHUSDT');
+      expect(eth.data, '-18.40%');
+      expect(eth.style?.color, CandleChartPainter.bear);
+    });
+
+    testWidgets('an unchanged price is 0.00% in the neutral color',
+        (tester) async {
+      await openLiveWatchlist(tester);
+      repo.pushPrice('BTCUSDT', 50000 / 1.02);
+      await tester.pumpAndSettle();
+      final btc = changeText(tester, 'BTCUSDT');
+      expect(btc.data, '0.00%');
+      final context = tester.element(find.byKey(const Key('change-BTCUSDT')));
+      expect(btc.style?.color, Theme.of(context).colorScheme.onSurfaceVariant);
+    });
+
+    testWidgets('a live price updates the change in the same frame',
+        (tester) async {
+      await openLiveWatchlist(tester);
+      repo.pushPrice('BTCUSDT', 50000 / 1.02 * 1.1);
+      await tester.pumpAndSettle();
+      expect(changeText(tester, 'BTCUSDT').data, '+10.00%');
+      expect(find.text('53921.57'), findsOneWidget);
+    });
+
+    testWidgets('a symbol without a day open shows a dash', (tester) async {
+      await state.addSymbol('XRPUSDT');
+      await openLiveWatchlist(tester);
+      expect(changeText(tester, 'XRPUSDT').data, '—');
+      expect(changeText(tester, 'BTCUSDT').data, '+2.00%');
+    });
+  });
+
+  group('order and sort', () {
+    late FakeRepository repo;
+
+    /// Watchlist BTCUSDT, ETHUSDT, SOLUSDT (plus [more]) with the changes
+    /// +3 %, -1 % and +1 %.
+    Future<void> openThree(
+      WidgetTester tester, {
+      List<String> more = const [],
+    }) async {
+      await state.addSymbol('SOLUSDT');
+      for (final symbol in more) {
+        await state.addSymbol(symbol);
+      }
+      repo = FakeRepository()..enableLive();
+      repo.setChanges({'BTCUSDT': 3, 'ETHUSDT': -1, 'SOLUSDT': 1});
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+    }
+
+    /// [symbols] in the order their rows are shown, top first.
+    List<String> shown(WidgetTester tester, List<String> symbols) =>
+        List.of(symbols)
+          ..sort(
+            (a, b) => tester
+                .getTopLeft(find.text(a))
+                .dy
+                .compareTo(tester.getTopLeft(find.text(b)).dy),
+          );
+
+    const three = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+
+    Future<void> tapKey(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> chooseSort(WidgetTester tester, String key) async {
+      await tapKey(tester, 'sort-button');
+      await tapKey(tester, key);
+    }
+
+    Future<void> moveRow(WidgetTester tester, String symbol, String key) async {
+      await tapKey(tester, 'row-menu-$symbol');
+      await tapKey(tester, key);
+    }
+
+    /// A point inside the list below its rows (no row is tapped).
+    const belowRows = Offset(200, 550);
+
+    testWidgets('the row menu moves rows and the order survives a restart',
+        (tester) async {
+      await openThree(tester);
+      await moveRow(tester, 'SOLUSDT', 'move-up');
+      await moveRow(tester, 'SOLUSDT', 'move-up');
+      expect(shown(tester, three), ['SOLUSDT', 'BTCUSDT', 'ETHUSDT']);
+      await moveRow(tester, 'BTCUSDT', 'move-down');
+      expect(shown(tester, three), ['SOLUSDT', 'ETHUSDT', 'BTCUSDT']);
+
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await tester.pumpWidget(
+        FinChartApp(state: restarted, repository: FakeRepository()),
+      );
+      await tester.pumpAndSettle();
+      expect(shown(tester, three), ['SOLUSDT', 'ETHUSDT', 'BTCUSDT']);
+    });
+
+    testWidgets('sorting by change descending puts the largest gainer first',
+        (tester) async {
+      await openThree(tester);
+      await chooseSort(tester, 'sort-change-desc');
+      expect(shown(tester, three), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+    });
+
+    testWidgets('a live price that changes the leader reorders the rows',
+        (tester) async {
+      await openThree(tester);
+      await chooseSort(tester, 'sort-change-desc');
+      repo.pushPrice('ETHUSDT', 2700);
+      await tester.pumpAndSettle();
+      expect(shown(tester, three), ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+    });
+
+    testWidgets('a reorder waits while a pointer is held on the list',
+        (tester) async {
+      await openThree(tester);
+      await chooseSort(tester, 'sort-change-desc');
+      final gesture = await tester.startGesture(belowRows);
+      repo.pushPrice('ETHUSDT', 2700);
+      await tester.pumpAndSettle();
+      expect(shown(tester, three), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+      expect(find.text('2700.00'), findsOneWidget, reason: 'prices still move');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(shown(tester, three), ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+    });
+
+    testWidgets('a reorder waits while the list scrolls', (tester) async {
+      final padding = [
+        for (var i = 10; i < 25; i++) 'A${i}USDT',
+      ];
+      await openThree(tester, more: padding);
+      await chooseSort(tester, 'sort-change-desc');
+      final scrollable = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: find.byType(RefreshIndicator),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      unawaited(
+        scrollable.position.animateTo(
+          40,
+          duration: const Duration(seconds: 1),
+          curve: Curves.linear,
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      repo.pushPrice('ETHUSDT', 2700);
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(shown(tester, three), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+      await tester.pumpAndSettle();
+      expect(shown(tester, three), ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+    });
+
+    testWidgets('a symbol added during a hold waits at the end of the list',
+        (tester) async {
+      await openThree(tester);
+      repo.prices = {...repo.prices, 'XRPUSDT': 1};
+      repo.setChanges({
+        'BTCUSDT': 3,
+        'ETHUSDT': -1,
+        'SOLUSDT': 1,
+        'XRPUSDT': 9,
+      });
+      await chooseSort(tester, 'sort-change-desc');
+      final gesture = await tester.startGesture(belowRows);
+      await state.addSymbol('XRPUSDT');
+      await tester.pumpAndSettle();
+      const four = [...three, 'XRPUSDT'];
+      expect(shown(tester, four), ['BTCUSDT', 'SOLUSDT', 'ETHUSDT', 'XRPUSDT']);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(shown(tester, four), ['XRPUSDT', 'BTCUSDT', 'SOLUSDT', 'ETHUSDT']);
+    });
+
+    testWidgets('moves are disabled while sorted; manual order comes back',
+        (tester) async {
+      await openThree(tester);
+      await chooseSort(tester, 'sort-change-desc');
+      await tapKey(tester, 'row-menu-ETHUSDT');
+      for (final key in ['move-up', 'move-down']) {
+        final item = tester.widget<PopupMenuItem<Object?>>(
+          find.byKey(Key(key)),
+        );
+        expect(item.enabled, isFalse, reason: key);
+      }
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      await chooseSort(tester, 'sort-manual');
+      expect(shown(tester, three), three);
+    });
+
+    testWidgets('a new symbol under a name sort appears at its place',
+        (tester) async {
+      await openThree(tester);
+      await chooseSort(tester, 'sort-name-desc');
+      expect(shown(tester, three), ['SOLUSDT', 'ETHUSDT', 'BTCUSDT']);
+      await state.addSymbol('CRVUSDT');
+      await tester.pumpAndSettle();
+      expect(shown(tester, [...three, 'CRVUSDT']), [
+        'SOLUSDT',
+        'ETHUSDT',
+        'CRVUSDT',
+        'BTCUSDT',
+      ]);
+    });
+  });
+
+  group('groups', () {
+    late FakeRepository repo;
+
+    Future<void> openApp(WidgetTester tester, {AppState? appState}) async {
+      repo = FakeRepository();
+      await tester.pumpWidget(
+        FinChartApp(state: appState ?? state, repository: repo),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapKey(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    /// Types [name] into the open name dialog and saves it.
+    Future<void> saveName(WidgetTester tester, String name) async {
+      await tester.enterText(find.byKey(const Key('group-name-field')), name);
+      await tapKey(tester, 'group-name-save');
+    }
+
+    Future<void> createGroup(WidgetTester tester, String name) async {
+      await tapKey(tester, 'new-group');
+      await saveName(tester, name);
+    }
+
+    /// Sets the membership of [symbol] in group [id] from its row menu.
+    Future<void> toggleMembership(
+      WidgetTester tester,
+      String symbol,
+      String id,
+    ) async {
+      await tapKey(tester, 'row-menu-$symbol');
+      await tapKey(tester, 'edit-groups');
+      await tapKey(tester, 'group-check-$id');
+      await tapKey(tester, 'groups-done');
+    }
+
+    bool selected(WidgetTester tester, String key) =>
+        tester.widget<ChoiceChip>(find.byKey(Key(key))).selected;
+
+    testWidgets('a new group is shown; symbols are added from All and kept',
+        (tester) async {
+      await openApp(tester);
+      expect(selected(tester, 'list-all'), isTrue);
+      await createGroup(tester, 'Majors');
+      expect(find.widgetWithText(ChoiceChip, 'Majors'), findsOneWidget);
+      expect(selected(tester, 'list-g1'), isTrue);
+      expect(find.text(zh.emptyGroupHint), findsOneWidget);
+
+      await tapKey(tester, 'list-all');
+      await toggleMembership(tester, 'BTCUSDT', 'g1');
+      expect(find.text('ETHUSDT'), findsOneWidget, reason: 'All unchanged');
+      await tapKey(tester, 'list-g1');
+      expect(find.text('BTCUSDT'), findsOneWidget);
+      expect(find.text('ETHUSDT'), findsNothing);
+
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await openApp(tester, appState: restarted);
+      expect(selected(tester, 'list-g1'), isTrue);
+      expect(find.text('BTCUSDT'), findsOneWidget);
+      expect(find.text('ETHUSDT'), findsNothing);
+      await tapKey(tester, 'list-all');
+      expect(find.text('ETHUSDT'), findsOneWidget);
+    });
+
+    testWidgets('a symbol can be in several groups', (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await createGroup(tester, 'Watching');
+      await tapKey(tester, 'list-all');
+      await toggleMembership(tester, 'BTCUSDT', 'g1');
+      await toggleMembership(tester, 'BTCUSDT', 'g2');
+      await tapKey(tester, 'row-menu-BTCUSDT');
+      await tapKey(tester, 'edit-groups');
+      for (final id in ['g1', 'g2']) {
+        expect(
+          tester
+              .widget<CheckboxListTile>(find.byKey(Key('group-check-$id')))
+              .value,
+          isTrue,
+        );
+      }
+      await tapKey(tester, 'groups-done');
+      expect(find.text('BTCUSDT'), findsOneWidget);
+      expect(state.symbolsOf(const ListId.group('g2')), ['BTCUSDT']);
+    });
+
+    testWidgets('the groups dialog shows a hint without groups',
+        (tester) async {
+      await openApp(tester);
+      await tapKey(tester, 'row-menu-BTCUSDT');
+      await tapKey(tester, 'edit-groups');
+      expect(find.text(zh.noGroupsHint), findsOneWidget);
+      await tapKey(tester, 'groups-done');
+    });
+
+    testWidgets('adding while a group is shown adds to the group too',
+        (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'add-symbol');
+      await tester.enterText(
+        find.byKey(const Key('symbol-search-field')),
+        'sol',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'SOLUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.text('SOLUSDT'), findsOneWidget);
+      expect(state.watchlist, contains('SOLUSDT'));
+      expect(state.symbolsOf(const ListId.group('g1')), ['SOLUSDT']);
+
+      await tapKey(tester, 'add-symbol');
+      await tester.enterText(
+        find.byKey(const Key('symbol-search-field')),
+        'sol',
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(ListTile, 'SOLUSDT'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text(zh.symbolAlreadyInGroup('SOLUSDT', 'Majors')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('removing in a group keeps the symbol in All, in All not',
+        (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await createGroup(tester, 'Watching');
+      await tapKey(tester, 'list-all');
+      await toggleMembership(tester, 'BTCUSDT', 'g1');
+      await toggleMembership(tester, 'BTCUSDT', 'g2');
+      await tapKey(tester, 'list-g1');
+      await tapKey(tester, 'remove-BTCUSDT');
+      expect(find.text('BTCUSDT'), findsNothing);
+      await tapKey(tester, 'list-all');
+      expect(find.text('BTCUSDT'), findsOneWidget);
+      await tapKey(tester, 'list-g2');
+      expect(find.text('BTCUSDT'), findsOneWidget);
+
+      await tapKey(tester, 'list-all');
+      await tapKey(tester, 'remove-BTCUSDT');
+      await tapKey(tester, 'list-g2');
+      expect(find.text('BTCUSDT'), findsNothing);
+      expect(state.watchlist, isNot(contains('BTCUSDT')));
+    });
+
+    testWidgets('rename refuses empty, duplicate and reserved names',
+        (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Watching');
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'list-g2');
+
+      Future<void> rename(String name) async {
+        await tapKey(tester, 'app-menu');
+        await tapKey(tester, 'menu-rename-group');
+        await saveName(tester, name);
+      }
+
+      await rename('  ');
+      expect(find.text(zh.groupNameEmpty), findsOneWidget);
+      await saveName(tester, 'watching');
+      expect(find.text(zh.groupNameDuplicate), findsOneWidget);
+      await saveName(tester, zh.listAll);
+      expect(find.text(zh.groupNameDuplicate), findsOneWidget);
+      await tapKey(tester, 'group-name-cancel');
+      expect(find.byKey(const Key('group-name-field')), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Majors'), findsOneWidget);
+
+      await rename('Large caps');
+      expect(find.byKey(const Key('group-name-field')), findsNothing);
+      expect(find.widgetWithText(ChoiceChip, 'Large caps'), findsOneWidget);
+      expect(find.widgetWithText(ChoiceChip, 'Majors'), findsNothing);
+    });
+
+    testWidgets('delete asks first and keeps the symbols in All',
+        (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'list-all');
+      await toggleMembership(tester, 'BTCUSDT', 'g1');
+      await tapKey(tester, 'list-g1');
+
+      await tapKey(tester, 'app-menu');
+      await tapKey(tester, 'menu-delete-group');
+      expect(find.text(zh.deleteGroupMessage('Majors')), findsOneWidget);
+      await tapKey(tester, 'cancel-delete-group');
+      expect(selected(tester, 'list-g1'), isTrue);
+
+      await tapKey(tester, 'app-menu');
+      await tapKey(tester, 'menu-delete-group');
+      await tapKey(tester, 'confirm-delete-group');
+      expect(find.byKey(const Key('list-g1')), findsNothing);
+      expect(selected(tester, 'list-all'), isTrue);
+      expect(find.text('BTCUSDT'), findsOneWidget);
+      expect(find.text('ETHUSDT'), findsOneWidget);
+    });
+
+    testWidgets('All cannot be renamed or deleted', (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'list-all');
+      await tapKey(tester, 'app-menu');
+      expect(find.byKey(const Key('menu-language')), findsOneWidget);
+      expect(find.byKey(const Key('menu-rename-group')), findsNothing);
+      expect(find.byKey(const Key('menu-delete-group')), findsNothing);
+    });
+
+    testWidgets('each list keeps its own sort', (tester) async {
+      await state.addSymbol('SOLUSDT');
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'list-all');
+      for (final symbol in ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']) {
+        await toggleMembership(tester, symbol, 'g1');
+      }
+      await tapKey(tester, 'list-g1');
+      await tapKey(tester, 'sort-button');
+      await tapKey(tester, 'sort-name-desc');
+
+      double top(String symbol) => tester.getTopLeft(find.text(symbol)).dy;
+      expect(top('SOLUSDT'), lessThan(top('ETHUSDT')));
+      expect(top('ETHUSDT'), lessThan(top('BTCUSDT')));
+      await tapKey(tester, 'list-all');
+      expect(top('BTCUSDT'), lessThan(top('ETHUSDT')));
+      expect(top('ETHUSDT'), lessThan(top('SOLUSDT')));
+      await tapKey(tester, 'list-g1');
+      expect(top('SOLUSDT'), lessThan(top('BTCUSDT')));
+    });
+
+    testWidgets('a chart opened from a group goes back to the group',
+        (tester) async {
+      await openApp(tester);
+      await createGroup(tester, 'Majors');
+      await tapKey(tester, 'list-all');
+      await toggleMembership(tester, 'ETHUSDT', 'g1');
+      await tapKey(tester, 'list-g1');
+      await tester.tap(find.text('ETHUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ChartScreen), findsOneWidget);
+      await tapBack(tester);
+      expect(selected(tester, 'list-g1'), isTrue);
+      expect(find.text('ETHUSDT'), findsOneWidget);
+      expect(find.text('BTCUSDT'), findsNothing);
+    });
+
+    testWidgets('chips and dialogs follow the language', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await openApp(tester);
+      expect(find.widgetWithText(ChoiceChip, 'All'), findsOneWidget);
+      expect(find.text('New group'), findsOneWidget);
+      await tapKey(tester, 'new-group');
+      expect(find.text('Group name'), findsOneWidget);
+      await saveName(tester, '');
+      expect(find.text('Enter a group name'), findsOneWidget);
+      await saveName(tester, 'Majors');
+      await tapKey(tester, 'app-menu');
+      await tapKey(tester, 'menu-delete-group');
+      expect(
+        find.text('Delete the group "Majors"? Its symbols stay in All.'),
+        findsOneWidget,
+      );
+      await tapKey(tester, 'cancel-delete-group');
     });
   });
 }

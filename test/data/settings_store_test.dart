@@ -2,10 +2,12 @@ import 'dart:convert';
 
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
+import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/watch_group.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -14,6 +16,167 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+  });
+
+  group('list sorts', () {
+    test('nothing stored reads as null', () async {
+      expect(await SettingsStore().loadListSorts(), isNull);
+    });
+
+    test('saved sorts are read back; manual ones are not stored', () async {
+      await SettingsStore().saveListSorts({
+        ListId.all: const ListSort(SortKey.change, descending: true),
+        const ListId.group('g1'): const ListSort(SortKey.name),
+        const ListId.group('g2'): ListSort.manual,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('listSorts')!),
+        {
+          'v': 1,
+          'sorts': {'all': 'change-desc', 'g1': 'name-asc'},
+        },
+      );
+      expect(await SettingsStore().loadListSorts(), {
+        ListId.all: const ListSort(SortKey.change, descending: true),
+        const ListId.group('g1'): const ListSort(SortKey.name),
+      });
+    });
+
+    test('an unreadable value reads as null', () async {
+      for (final Object value in [
+        '{',
+        '[]',
+        '{"v":2,"sorts":{"all":"name-asc"}}',
+        '{"v":1}',
+        '{"v":1,"sorts":[]}',
+        42,
+      ]) {
+        SharedPreferences.setMockInitialValues({'listSorts': value});
+        expect(await SettingsStore().loadListSorts(), isNull, reason: '$value');
+      }
+    });
+
+    test('entries with an unknown list or sort are skipped', () async {
+      SharedPreferences.setMockInitialValues({
+        'listSorts': jsonEncode({
+          'v': 1,
+          'sorts': {
+            'all': 'price-asc',
+            'g1': 'volume-desc',
+            '': 'name-asc',
+            'g2': 7,
+            'g3': 'change-asc',
+          },
+        }),
+      });
+      expect(await SettingsStore().loadListSorts(), {
+        ListId.all: const ListSort(SortKey.price),
+        const ListId.group('g3'): const ListSort(SortKey.change),
+      });
+    });
+  });
+
+  group('groups and shown list', () {
+    const majors = WatchGroup(
+      id: 'g1',
+      name: 'Majors',
+      symbols: ['BTCUSDT', 'ETHUSDT'],
+    );
+    const empty = WatchGroup(id: 'g3', name: 'Watching');
+
+    Future<void> storeGroups(List<Object?> groups) async {
+      SharedPreferences.setMockInitialValues({
+        'groups': jsonEncode({'v': 1, 'groups': groups}),
+      });
+    }
+
+    test('nothing stored reads as null', () async {
+      expect(await SettingsStore().loadGroups(), isNull);
+      expect(await SettingsStore().loadShownList(), isNull);
+    });
+
+    test('saved groups and the shown list are read back', () async {
+      await SettingsStore().saveGroups([majors, empty]);
+      await SettingsStore().saveShownList(const ListId.group('g3'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('groups')!), {
+        'v': 1,
+        'groups': [
+          {
+            'id': 'g1',
+            'name': 'Majors',
+            'symbols': ['BTCUSDT', 'ETHUSDT'],
+          },
+          {'id': 'g3', 'name': 'Watching', 'symbols': <String>[]},
+        ],
+      });
+      expect(prefs.getString('shownList'), 'g3');
+      expect(await SettingsStore().loadGroups(), [majors, empty]);
+      expect(
+        await SettingsStore().loadShownList(),
+        const ListId.group('g3'),
+      );
+      await SettingsStore().saveShownList(ListId.all);
+      expect(await SettingsStore().loadShownList(), ListId.all);
+    });
+
+    test('unreadable groups read as null', () async {
+      for (final Object value in [
+        '{',
+        '[]',
+        '{"v":2,"groups":[]}',
+        '{"v":1}',
+        '{"v":1,"groups":{}}',
+        42,
+      ]) {
+        SharedPreferences.setMockInitialValues({'groups': value});
+        expect(await SettingsStore().loadGroups(), isNull, reason: '$value');
+      }
+    });
+
+    test('an unreadable shown list reads as null', () async {
+      for (final Object value in ['', 42]) {
+        SharedPreferences.setMockInitialValues({'shownList': value});
+        expect(
+          await SettingsStore().loadShownList(),
+          isNull,
+          reason: '$value',
+        );
+      }
+    });
+
+    test('groups with an invalid id or name are skipped', () async {
+      await storeGroups([
+        {'id': 'x1', 'name': 'Bad id', 'symbols': <String>[]},
+        {'id': 'g0', 'name': 'Zero', 'symbols': <String>[]},
+        {'id': 'g2', 'name': '   ', 'symbols': <String>[]},
+        {'id': 'g4', 'name': 'n' * 41, 'symbols': <String>[]},
+        {'id': 'g5', 'name': 7, 'symbols': <String>[]},
+        'not a group',
+        {'id': 'g6', 'name': 'Bad symbols', 'symbols': 'BTCUSDT'},
+        {
+          'id': 'g1',
+          'name': ' Majors ',
+          'symbols': ['BTCUSDT', 'ETHUSDT'],
+        },
+      ]);
+      expect(await SettingsStore().loadGroups(), [majors]);
+    });
+
+    test('of groups sharing an id or a name the first is kept', () async {
+      await storeGroups([
+        {
+          'id': 'g1',
+          'name': 'Majors',
+          'symbols': ['BTCUSDT', 'ETHUSDT'],
+        },
+        {'id': 'g1', 'name': 'Other', 'symbols': <String>[]},
+        {'id': 'g2', 'name': 'MAJORS', 'symbols': <String>[]},
+        {'id': 'g3', 'name': 'Watching', 'symbols': <String>[]},
+      ]);
+      expect(await SettingsStore().loadGroups(), [majors, empty]);
+    });
   });
 
   group('indicator setups', () {

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fin_chart/data/market_repository.dart';
+import 'package:fin_chart/models/day_open.dart';
 import 'package:fin_chart/state/price_feed.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -165,6 +166,185 @@ void main() {
       feed.resume();
       await pumpEventQueue();
       expect(repo.priceWatchArgs.last, {'BTCUSDT', 'ETHUSDT'});
+    });
+  });
+
+  // Timers (retries, midnight) run on the fake clock of testWidgets; the
+  // feed's clock is moved in step with it.
+  group('day opens', () {
+    final nov24 = DateTime.utc(2026, 11, 24);
+    final nov25 = DateTime.utc(2026, 11, 25);
+    late DateTime clock;
+    late FakeRepository fake;
+    late PriceFeed dayFeed;
+
+    int dayOpenFetches() =>
+        fake.calls.where((c) => c == 'fetchDayOpens').length;
+
+    /// Moves both clocks by [d] and runs the timers due meanwhile.
+    Future<void> advance(WidgetTester tester, Duration d) async {
+      clock = clock.add(d);
+      await tester.pump(d);
+    }
+
+    Future<void> start(WidgetTester tester, Set<String> symbols) async {
+      fake = FakeRepository()
+        ..enableLive()
+        ..dayOpens = {
+          'BTCUSDT': DayOpen(open: 40000, start: nov24),
+          'ETHUSDT': DayOpen(open: 2000, start: nov24),
+        };
+      dayFeed = PriceFeed(repository: fake, now: () => clock);
+      addTearDown(dayFeed.dispose);
+      dayFeed.setSymbols(symbols);
+      await tester.pump();
+    }
+
+    testWidgets('fetched after the prices, also when the prices failed',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 12);
+      await start(tester, {'BTCUSDT', 'ETHUSDT'});
+      expect(
+          fake.calls.take(3), ['watchPrices', 'fetchPrices', 'fetchDayOpens']);
+      expect(fake.dayOpenFetchArgs.single, {'BTCUSDT', 'ETHUSDT'});
+      expect(dayFeed.dayOpens['BTCUSDT']!.open, 40000);
+      expect(dayFeed.changes['BTCUSDT'], closeTo(25, 1e-9));
+      expect(dayFeed.changes['ETHUSDT'], closeTo(25, 1e-9));
+
+      fake.pricesError = const MarketDataException.network('offline');
+      await dayFeed.refresh();
+      await tester.pump();
+      expect(dayOpenFetches(), 2);
+      expect(dayFeed.error, isNotNull);
+    });
+
+    testWidgets('a live price changes the change', (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 12);
+      await start(tester, {'BTCUSDT'});
+      fake.pushPrice('BTCUSDT', 44000);
+      await tester.pump();
+      expect(dayFeed.changes['BTCUSDT'], closeTo(10, 1e-9));
+    });
+
+    testWidgets('a new symbol set fetches the day opens of the new set',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 12);
+      await start(tester, {'BTCUSDT'});
+      dayFeed.setSymbols({'BTCUSDT', 'ETHUSDT'});
+      await tester.pump();
+      expect(fake.dayOpenFetchArgs.last, {'BTCUSDT', 'ETHUSDT'});
+      expect(dayFeed.changes.keys, unorderedEquals(['BTCUSDT', 'ETHUSDT']));
+    });
+
+    testWidgets('a failure is retried after 2, 4 and 8 s, keeping the values',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 12);
+      await start(tester, {'BTCUSDT'});
+      final before = dayFeed.changes['BTCUSDT'];
+      fake.dayOpensFailures = 2;
+      await dayFeed.refresh();
+      await tester.pump();
+      expect(dayOpenFetches(), 2);
+      expect(dayFeed.changes['BTCUSDT'], before, reason: 'kept while retrying');
+
+      await advance(tester, const Duration(milliseconds: 1999));
+      expect(dayOpenFetches(), 2);
+      await advance(tester, const Duration(milliseconds: 1));
+      expect(dayOpenFetches(), 3, reason: 'retry 1 after 2 s, fails');
+      await advance(tester, const Duration(seconds: 4));
+      expect(dayOpenFetches(), 4, reason: 'retry 2 after 4 s, succeeds');
+      await advance(tester, const Duration(seconds: 8));
+      expect(dayOpenFetches(), 4, reason: 'no retry after a success');
+      expect(dayFeed.changes['BTCUSDT'], before);
+      expect(dayFeed.error, isNull, reason: 'day opens never set error');
+    });
+
+    testWidgets('after three failed retries only today\'s opens stay',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 23, 59, 50);
+      await start(tester, {'BTCUSDT', 'ETHUSDT'});
+      // ETHUSDT's open is already the next day's (as if fetched just now).
+      fake.dayOpens = {
+        'BTCUSDT': DayOpen(open: 40000, start: nov24),
+        'ETHUSDT': DayOpen(open: 2000, start: nov25),
+      };
+      await dayFeed.refresh();
+      await tester.pump();
+      fake.dayOpensFailures = 4;
+
+      // The midnight timer fires at 00:00:01 UTC and fails.
+      await advance(tester, const Duration(seconds: 11));
+      expect(dayOpenFetches(), 3);
+      expect(dayFeed.changes.keys, unorderedEquals(['BTCUSDT', 'ETHUSDT']));
+      await advance(tester, const Duration(seconds: 2));
+      await advance(tester, const Duration(seconds: 4));
+      expect(dayFeed.changes.keys, unorderedEquals(['BTCUSDT', 'ETHUSDT']),
+          reason: 'still retrying');
+      await advance(tester, const Duration(seconds: 8));
+      expect(dayOpenFetches(), 6, reason: 'first try and three retries');
+      expect(dayFeed.changes.keys, ['ETHUSDT']);
+
+      // Still armed: the next midnight fetches again without a refresh.
+      await advance(tester, const Duration(days: 1));
+      expect(dayOpenFetches(), 7);
+    });
+
+    testWidgets('the midnight timer refetches at 00:00:01 UTC', (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 23, 59, 50);
+      await start(tester, {'BTCUSDT'});
+      fake.dayOpens = {'BTCUSDT': DayOpen(open: 50000, start: nov25)};
+      await advance(tester, const Duration(seconds: 10));
+      expect(dayOpenFetches(), 1);
+      await advance(tester, const Duration(seconds: 1));
+      expect(dayOpenFetches(), 2);
+      expect(dayFeed.dayOpens['BTCUSDT']!.start, nov25);
+      expect(dayFeed.changes['BTCUSDT'], closeTo(0, 1e-9));
+    });
+
+    testWidgets('pause() cancels the timers; resume() fetches again',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 23, 59, 50);
+      await start(tester, {'BTCUSDT'});
+      fake.dayOpensFailures = 1;
+      await dayFeed.refresh();
+      await tester.pump();
+      expect(dayOpenFetches(), 2);
+      dayFeed.pause();
+      await advance(tester, const Duration(seconds: 30));
+      expect(dayOpenFetches(), 2,
+          reason: 'no retry and no midnight while paused');
+      dayFeed.resume();
+      await tester.pump();
+      expect(dayOpenFetches(), 3);
+    });
+
+    testWidgets('a refresh during retries starts again with three retries',
+        (tester) async {
+      clock = DateTime.utc(2026, 11, 24, 12);
+      await start(tester, {'BTCUSDT'});
+      fake.dayOpensFailures = 100;
+      await dayFeed.refresh();
+      await tester.pump();
+      // t = 0: first failure; retries at t = 2 and t = 6; the old retry 3
+      // would be due at t = 14.
+      await advance(tester, const Duration(seconds: 2));
+      await advance(tester, const Duration(seconds: 4));
+      expect(dayOpenFetches(), 4);
+      // t = 6: a refresh fails again; new retries at t = 8, 12 and 20.
+      await dayFeed.refresh();
+      await tester.pump();
+      expect(dayOpenFetches(), 5);
+      await advance(tester, const Duration(seconds: 7));
+      expect(dayOpenFetches(), 7, reason: 'new retries 1 and 2 (t = 13)');
+      await advance(tester, const Duration(seconds: 2));
+      expect(dayOpenFetches(), 7, reason: 'the old retry 3 was cancelled');
+      await advance(tester, const Duration(seconds: 5));
+      expect(dayOpenFetches(), 8, reason: 'new retry 3 (t = 20)');
+      await advance(tester, const Duration(seconds: 60));
+      expect(dayOpenFetches(), 8);
+      expect(dayFeed.changes.keys, ['BTCUSDT'],
+          reason: "given up, but today's open is kept");
+      fake.dayOpensFailures = 0;
     });
   });
 }
