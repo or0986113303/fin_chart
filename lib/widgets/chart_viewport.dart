@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import '../models/candle.dart';
+import '../models/remembered_view.dart';
 
 /// The visible part of the candles: [visible] candles wide, ending [offset]
 /// candles left of the newest one. A negative [offset] leaves an empty area of
@@ -73,6 +74,53 @@ class ChartViewport {
       view: ChartViewport(visible: visible, offset: o).clamp(newCount),
       selected: s,
     );
+  }
+
+  /// This view as a [RememberedView] for [candles] (data-model.md
+  /// "Conversions").
+  ///
+  /// A view whose last candle at least partly in view is the newest one is
+  /// "at the newest candle"; a negative offset becomes the empty area on the right.
+  RememberedView remember(List<Candle> candles) {
+    final count = candles.length;
+    if (offset <= 0 || count == 0) {
+      return RememberedView(
+        visible: visible,
+        rightGap: math.max(0.0, -offset),
+      );
+    }
+    // The last candle at least partly in view, as the price legend shows it.
+    final last = (count - 1 - offset.floor()).clamp(0, count - 1);
+    if (last == count - 1) {
+      return RememberedView(visible: visible);
+    }
+    return RememberedView(visible: visible, lastTime: candles[last].time);
+  }
+
+  /// The view for [candles] that [view] describes, clamped; the default view
+  /// when [view] is null.
+  ///
+  /// A view at the newest candle ends at the newest candle of [candles]; a
+  /// scrolled-back one ends at the last candle starting at or before its
+  /// time, or at the oldest candle when every candle is later.
+  static ChartViewport restore(RememberedView? view, List<Candle> candles) {
+    final count = candles.length;
+    if (view == null) {
+      return const ChartViewport().clamp(count);
+    }
+    final time = view.lastTime;
+    if (time == null || count == 0) {
+      return ChartViewport(visible: view.visible, offset: -view.rightGap)
+          .clamp(count);
+    }
+    var last = count - 1;
+    while (last > 0 && candles[last].time.isAfter(time)) {
+      last--;
+    }
+    return ChartViewport(
+      visible: view.visible,
+      offset: (count - 1 - last).toDouble(),
+    ).clamp(count);
   }
 
   /// The candle index under [dx] (from the left of the chart area,

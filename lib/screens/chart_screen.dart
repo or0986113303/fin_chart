@@ -13,6 +13,7 @@ import '../models/candle.dart';
 import '../models/cvd_config.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
+import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../routing/app_routes.dart';
@@ -62,6 +63,9 @@ class _ChartScreenState extends State<ChartScreen> {
   @override
   void initState() {
     super.initState();
+    // A symbol opened for the first time keeps a copy of the default setup,
+    // so a later "make default" does not change it.
+    widget.state.openSymbol(widget.symbol).ignore();
     _feed.start();
     _lifecycle = AppLifecycleListener(
       onHide: _feed.pause,
@@ -89,12 +93,30 @@ class _ChartScreenState extends State<ChartScreen> {
     );
   }
 
+  /// Remembers the view the user left the chart in. Ignored while a load
+  /// runs: after an interval switch the previous interval's candles are
+  /// still shown, while [CandleFeed.interval] already names the new one.
+  void _saveView(RememberedView view) {
+    if (_feed.loading) {
+      return;
+    }
+    widget.state.saveView(widget.symbol, _feed.interval, view);
+  }
+
+  /// Confirmed resets of this symbol; added to the feed's count so the chart
+  /// returns to the default view.
+  int _manualResets = 0;
+
   void _openIndicators() {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
-      builder: (_) => IndicatorSheet(state: widget.state),
+      builder: (_) => IndicatorSheet(
+        state: widget.state,
+        symbol: widget.symbol,
+        onReset: () => setState(() => _manualResets++),
+      ),
     );
   }
 
@@ -166,12 +188,12 @@ class _ChartScreenState extends State<ChartScreen> {
     List<double> closes,
     List<double?> deltas,
   ) {
-    final state = widget.state;
+    final setup = widget.state.setupFor(widget.symbol);
     switch (pane) {
       case ChartPane.price:
         return null;
       case ChartPane.volume:
-        final config = state.volume;
+        final config = setup.volume;
         if (!config.enabled) {
           return null;
         }
@@ -182,8 +204,8 @@ class _ChartScreenState extends State<ChartScreen> {
         );
       case ChartPane.delta:
         // Delta histogram and CVD line share one sub-pane.
-        final delta = state.delta;
-        final cvd = state.cvd;
+        final delta = setup.delta;
+        final cvd = setup.cvd;
         if (!delta.enabled && !cvd.enabled) {
           return null;
         }
@@ -201,7 +223,7 @@ class _ChartScreenState extends State<ChartScreen> {
           cvdColor: const Color(CvdConfig.lineColor),
         );
       case ChartPane.rsi:
-        final config = state.rsi;
+        final config = setup.rsi;
         if (!config.enabled) {
           return null;
         }
@@ -213,7 +235,7 @@ class _ChartScreenState extends State<ChartScreen> {
           oversold: RsiConfig.oversold,
         );
       case ChartPane.macd:
-        final config = state.macd;
+        final config = setup.macd;
         if (!config.enabled) {
           return null;
         }
@@ -263,15 +285,16 @@ class _ChartScreenState extends State<ChartScreen> {
     );
     final interval = _feed.interval;
     final withTime = interval != '1d' && interval != '1w';
-    final viewResetCount = _feed.viewResetCount;
+    final viewResetCount = _feed.viewResetCount + _manualResets;
     return ListenableBuilder(
       listenable: widget.state,
       builder: (context, _) {
         // Enabled sub-panes in the user's order; the price pane goes after
         // the sub-panes listed before it.
+        final setup = widget.state.setupFor(widget.symbol);
         final subPanes = <SubPane>[];
         var pricePaneIndex = 0;
-        for (final pane in widget.state.paneOrder) {
+        for (final pane in setup.paneOrder) {
           if (pane == ChartPane.price) {
             pricePaneIndex = subPanes.length;
           } else if (_subPane(pane, candles, closes, deltas)
@@ -279,7 +302,7 @@ class _ChartScreenState extends State<ChartScreen> {
             subPanes.add(subPane);
           }
         }
-        final bbConfig = widget.state.bollinger;
+        final bbConfig = setup.bollinger;
         final bb = bbConfig.enabled
             ? bollinger(
                 closes,
@@ -290,6 +313,8 @@ class _ChartScreenState extends State<ChartScreen> {
         return CandleChart(
           candles: candles,
           viewResetCount: viewResetCount,
+          initialView: widget.state.viewFor(widget.symbol, interval),
+          onViewChanged: _saveView,
           showTime: withTime,
           bands: [
             if (bb != null)
@@ -304,7 +329,7 @@ class _ChartScreenState extends State<ChartScreen> {
           subPanes: subPanes,
           pricePaneIndex: pricePaneIndex,
           overlays: [
-            for (final indicator in widget.state.indicators)
+            for (final indicator in setup.indicators)
               ChartOverlay(
                 label: indicator.label,
                 color: Color(indicator.colorValue),

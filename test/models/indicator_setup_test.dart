@@ -1,0 +1,138 @@
+import 'dart:convert';
+
+import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/models/bollinger_config.dart';
+import 'package:fin_chart/models/cvd_config.dart';
+import 'package:fin_chart/models/delta_config.dart';
+import 'package:fin_chart/models/indicator_config.dart';
+import 'package:fin_chart/models/indicator_setup.dart';
+import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/pane_order.dart';
+import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/volume_config.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+/// A setup that differs from the defaults in every member.
+final IndicatorSetup custom = IndicatorSetup(
+  indicators: const [
+    IndicatorConfig(type: MaType.ema, period: 7, colorValue: 0xFF00BCD4),
+    IndicatorConfig(type: MaType.sma, period: 60, colorValue: 0xFFE91E63),
+  ],
+  bollinger: const BollingerConfig(enabled: true, period: 30, multiplier: 1.5),
+  volume: const VolumeConfig(enabled: true, maPeriod: 50),
+  delta: const DeltaConfig(enabled: true),
+  cvd: const CvdConfig(enabled: true, reset: CvdReset.weekly),
+  rsi: const RsiConfig(enabled: true, period: 7),
+  macd: const MacdConfig(enabled: true, fast: 8, slow: 21, signal: 5),
+  paneOrder: const [
+    ChartPane.macd,
+    ChartPane.price,
+    ChartPane.volume,
+    ChartPane.delta,
+    ChartPane.rsi,
+  ],
+);
+
+/// [custom] through a JSON string, as SharedPreferences stores it.
+Map<String, Object?> storedJson() =>
+    jsonDecode(jsonEncode(custom.toJson())) as Map<String, Object?>;
+
+void main() {
+  test('defaults are the built-in settings of every indicator', () {
+    final d = IndicatorSetup.defaults;
+    expect(d.indicators, IndicatorConfig.defaults);
+    expect(d.bollinger, BollingerConfig.defaults);
+    expect(d.volume, VolumeConfig.defaults);
+    expect(d.delta, DeltaConfig.defaults);
+    expect(d.cvd, CvdConfig.defaults);
+    expect(d.rsi, RsiConfig.defaults);
+    expect(d.macd, MacdConfig.defaults);
+    expect(d.paneOrder, ChartPane.defaultOrder);
+  });
+
+  test('a setup survives a JSON round trip', () {
+    expect(custom.toJson()['v'], 1);
+    expect(IndicatorSetup.fromJson(storedJson()), custom);
+    expect(
+      IndicatorSetup.fromJson(IndicatorSetup.defaults.toJson()),
+      IndicatorSetup.defaults,
+    );
+  });
+
+  test('a missing member takes its default', () {
+    final json = storedJson()
+      ..remove('rsi')
+      ..remove('indicators');
+    expect(
+      IndicatorSetup.fromJson(json),
+      custom.copyWith(
+        rsi: RsiConfig.defaults,
+        indicators: IndicatorConfig.defaults,
+      ),
+    );
+    expect(IndicatorSetup.fromJson({'v': 1}), IndicatorSetup.defaults);
+  });
+
+  test('a pane order without a pane gets it appended', () {
+    final json = storedJson()
+      ..['paneOrder'] = ['macd', 'price', 'volume', 'rsi'];
+    expect(IndicatorSetup.fromJson(json)!.paneOrder, [
+      ChartPane.macd,
+      ChartPane.price,
+      ChartPane.volume,
+      ChartPane.rsi,
+      ChartPane.delta,
+    ]);
+  });
+
+  test('unreadable values give null', () {
+    Map<String, Object?> withMember(String key, Object? value) =>
+        storedJson()..[key] = value;
+    final duplicate = custom.indicators.first.toJson();
+    final cases = <Object?>[
+      null,
+      'text',
+      [1, 2],
+      storedJson()..['v'] = 2,
+      storedJson()..remove('v'),
+      withMember('rsi', {'enabled': true, 'period': 1}),
+      withMember('macd', {'enabled': true, 'fast': 30, 'slow': 10}),
+      withMember('bollinger', 'oops'),
+      withMember('paneOrder', ['price', 'oops']),
+      withMember('paneOrder', 'price'),
+      withMember('indicators', [duplicate, duplicate]),
+      withMember('indicators', [
+        {'type': 'sma', 'period': 1, 'color': 0xFFFFFFFF},
+      ]),
+      withMember('indicators', 'none'),
+    ];
+    for (final json in cases) {
+      expect(IndicatorSetup.fromJson(json), isNull, reason: '$json');
+    }
+  });
+
+  test('moving averages are read back sorted by period', () {
+    final json = storedJson()
+      ..['indicators'] = [
+        for (final i in custom.indicators.reversed) i.toJson(),
+      ];
+    expect(IndicatorSetup.fromJson(json)!.indicators, custom.indicators);
+  });
+
+  test('copyWith and equality compare every member', () {
+    final other = custom.copyWith();
+    expect(other, custom);
+    expect(other.hashCode, custom.hashCode);
+    expect(custom.copyWith(rsi: RsiConfig.defaults), isNot(custom));
+    expect(
+      custom.copyWith(paneOrder: ChartPane.defaultOrder),
+      isNot(custom),
+    );
+    expect(
+      custom.copyWith(indicators: [custom.indicators.first]),
+      isNot(custom),
+    );
+    expect(() => custom.indicators.add(custom.indicators.first),
+        throwsUnsupportedError);
+  });
+}

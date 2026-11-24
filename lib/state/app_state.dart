@@ -6,14 +6,15 @@ import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
 import '../models/indicator_config.dart';
+import '../models/indicator_setup.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
+import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 
-/// App state: watchlist, price-chart indicators (moving averages, Bollinger
-/// Bands), sub-chart settings (volume, delta, CVD, RSI, MACD), pane order
-/// and the interface language.
+/// App state: watchlist, the indicator setup of each symbol, the remembered
+/// chart views and the interface language.
 /// Every change is persisted automatically.
 class AppState extends ChangeNotifier {
   AppState(this._store);
@@ -22,29 +23,88 @@ class AppState extends ChangeNotifier {
 
   final SettingsStore _store;
 
+  Map<ChartKey, RememberedView> _views = {};
+
+  /// The remembered view of [symbol] at [interval], or null for the default
+  /// view.
+  RememberedView? viewFor(String symbol, String interval) =>
+      _views[ChartKey(symbol, interval)];
+
+  /// Remembers [view] for [symbol] at [interval]. Never notifies listeners:
+  /// no widget shows remembered views; an unchanged view is not written.
+  Future<void> saveView(
+    String symbol,
+    String interval,
+    RememberedView view,
+  ) async {
+    final key = ChartKey(symbol, interval);
+    if (_views[key] == view) {
+      return;
+    }
+    _views[key] = view;
+    await _store.saveView(key, view);
+  }
+
   List<String> _watchlist = List.of(defaultWatchlist);
-  List<IndicatorConfig> _indicators = List.of(IndicatorConfig.defaults);
 
   List<String> get watchlist => List.unmodifiable(_watchlist);
-  List<IndicatorConfig> get indicators => List.unmodifiable(_indicators);
 
-  MacdConfig _macd = MacdConfig.defaults;
-  MacdConfig get macd => _macd;
+  IndicatorSetup _defaultSetup = IndicatorSetup.defaults;
+  Map<String, IndicatorSetup> _setups = {};
 
-  RsiConfig _rsi = RsiConfig.defaults;
-  RsiConfig get rsi => _rsi;
+  /// The setup a symbol without its own starts with.
+  IndicatorSetup get defaultSetup => _defaultSetup;
 
-  VolumeConfig _volume = VolumeConfig.defaults;
-  VolumeConfig get volume => _volume;
+  /// The own setup of [symbol], or [defaultSetup] when it has none yet.
+  IndicatorSetup setupFor(String symbol) => _setups[symbol] ?? _defaultSetup;
 
-  BollingerConfig _bollinger = BollingerConfig.defaults;
-  BollingerConfig get bollinger => _bollinger;
+  /// Whether [symbol] has its own setup.
+  bool hasOwnSetup(String symbol) => _setups.containsKey(symbol);
 
-  DeltaConfig _delta = DeltaConfig.defaults;
-  DeltaConfig get delta => _delta;
+  /// Gives [symbol] its own copy of [defaultSetup] when it has none. Never
+  /// notifies listeners: the copy equals what [setupFor] already returned,
+  /// and it is called from `initState`, during a build.
+  Future<void> openSymbol(String symbol) async {
+    if (hasOwnSetup(symbol)) {
+      return;
+    }
+    _setups[symbol] = _defaultSetup;
+    await _store.saveSetup(symbol, _defaultSetup);
+  }
 
-  CvdConfig _cvd = CvdConfig.defaults;
-  CvdConfig get cvd => _cvd;
+  /// Gives [symbol] a copy of [defaultSetup] and forgets the views of all of
+  /// its intervals. Other symbols keep their setups and views.
+  Future<void> resetSymbol(String symbol) async {
+    _setups[symbol] = _defaultSetup;
+    _views.removeWhere((key, _) => key.symbol == symbol);
+    notifyListeners();
+    await _store.saveSetup(symbol, _defaultSetup);
+    await _store.removeViews(symbol);
+  }
+
+  /// Makes the setup of [symbol] the default for symbols opened from now on;
+  /// no symbol's own setup changes. An unchanged default neither notifies
+  /// nor writes.
+  Future<void> makeDefault(String symbol) async {
+    final next = setupFor(symbol);
+    if (next == _defaultSetup) {
+      return;
+    }
+    _defaultSetup = next;
+    notifyListeners();
+    await _store.saveDefaultSetup(next);
+  }
+
+  /// Makes [next] the own setup of [symbol] unless it is unchanged; other
+  /// symbols and [defaultSetup] never change.
+  Future<void> _update(String symbol, IndicatorSetup next) async {
+    if (next == setupFor(symbol)) {
+      return;
+    }
+    _setups[symbol] = next;
+    notifyListeners();
+    await _store.saveSetup(symbol, next);
+  }
 
   AppLanguage _language = AppLanguage.defaultLanguage;
 
@@ -63,91 +123,69 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  List<ChartPane> _paneOrder = ChartPane.defaultOrder;
-
-  /// Top-to-bottom order of the price chart and the sub-charts.
-  List<ChartPane> get paneOrder => List.unmodifiable(_paneOrder);
-
-  /// Moves [pane] up (negative [step]) or down. Returns false when it is
-  /// already at that end.
-  Future<bool> movePaneBy(ChartPane pane, int step) async {
-    final next = movePane(_paneOrder, pane, step);
+  /// Moves [pane] of [symbol] up (negative [step]) or down. Returns false
+  /// when it is already at that end.
+  Future<bool> movePaneBy(String symbol, ChartPane pane, int step) async {
+    final next = movePane(setupFor(symbol).paneOrder, pane, step);
     if (next == null) {
       return false;
     }
-    return setPaneOrder(next);
+    return setPaneOrder(symbol, next);
   }
 
-  /// Replaces the whole pane order. Returns false unless [order] lists every
-  /// pane exactly once.
-  Future<bool> setPaneOrder(List<ChartPane> order) async {
+  /// Replaces the whole pane order of [symbol]. Returns false unless [order]
+  /// lists every pane exactly once.
+  Future<bool> setPaneOrder(String symbol, List<ChartPane> order) async {
     if (!isValidPaneOrder(order)) {
       return false;
     }
-    if (listEquals(order, _paneOrder)) {
-      return true;
-    }
-    _paneOrder = List.unmodifiable(order);
-    notifyListeners();
-    await _store.savePaneOrder(_paneOrder);
+    final next = setupFor(symbol).copyWith(paneOrder: order);
+    await _update(symbol, next);
     return true;
   }
 
   Future<void> load() async {
     _watchlist = await _store.loadWatchlist() ?? List.of(defaultWatchlist);
-    _indicators =
-        await _store.loadIndicators() ?? List.of(IndicatorConfig.defaults);
-    _macd = await _store.loadMacd() ?? MacdConfig.defaults;
-    _rsi = await _store.loadRsi() ?? RsiConfig.defaults;
-    _volume = await _store.loadVolume() ?? VolumeConfig.defaults;
-    _bollinger = await _store.loadBollinger() ?? BollingerConfig.defaults;
-    _delta = await _store.loadDelta() ?? DeltaConfig.defaults;
-    _cvd = await _store.loadCvd() ?? CvdConfig.defaults;
-    _paneOrder = await _store.loadPaneOrder() ?? ChartPane.defaultOrder;
+    // The stored default; an unreadable one gives the built-in defaults; none
+    // at all (an earlier version) gives the setup of the legacy keys.
+    final stored = await _store.loadDefaultSetup();
+    _defaultSetup = stored.present
+        ? stored.setup ?? IndicatorSetup.defaults
+        : await _store.loadLegacySetup();
+    _setups = await _store.loadSetups();
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
+    _views = await _store.loadViews();
     notifyListeners();
   }
 
-  /// Replaces the volume delta settings.
-  Future<bool> setDelta(DeltaConfig config) async {
+  /// Replaces the volume delta settings of [symbol].
+  Future<bool> setDelta(String symbol, DeltaConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _delta) {
-      return true;
-    }
-    _delta = config;
-    notifyListeners();
-    await _store.saveDelta(_delta);
+    final next = setupFor(symbol).copyWith(delta: config);
+    await _update(symbol, next);
     return true;
   }
 
-  /// Replaces the cumulative volume delta settings.
-  Future<bool> setCvd(CvdConfig config) async {
+  /// Replaces the cumulative volume delta settings of [symbol].
+  Future<bool> setCvd(String symbol, CvdConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _cvd) {
-      return true;
-    }
-    _cvd = config;
-    notifyListeners();
-    await _store.saveCvd(_cvd);
+    final next = setupFor(symbol).copyWith(cvd: config);
+    await _update(symbol, next);
     return true;
   }
 
-  /// Replaces the Bollinger Bands settings. Returns false (and keeps the old
-  /// settings) when [config] is invalid.
-  Future<bool> setBollinger(BollingerConfig config) async {
+  /// Replaces the Bollinger Bands settings of [symbol]. Returns false (and
+  /// keeps the old settings) when [config] is invalid.
+  Future<bool> setBollinger(String symbol, BollingerConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _bollinger) {
-      return true;
-    }
-    _bollinger = config;
-    notifyListeners();
-    await _store.saveBollinger(_bollinger);
+    final next = setupFor(symbol).copyWith(bollinger: config);
+    await _update(symbol, next);
     return true;
   }
 
@@ -173,77 +211,69 @@ class AppState extends ChangeNotifier {
     await _store.saveWatchlist(_watchlist);
   }
 
-  /// Adds a moving average, keeping the list sorted by period. Returns false
-  /// when the period is out of range or the same type and period already
-  /// exists.
-  Future<bool> addIndicator(IndicatorConfig config) async {
+  /// Adds a moving average to [symbol], keeping the list sorted by period.
+  /// Returns false when the period is out of range or the same type and
+  /// period already exists.
+  Future<bool> addIndicator(String symbol, IndicatorConfig config) async {
+    final current = setupFor(symbol).indicators;
     if (config.period < IndicatorConfig.minPeriod ||
         config.period > IndicatorConfig.maxPeriod ||
-        _indicators.any((i) => i.id == config.id)) {
+        current.any((i) => i.id == config.id)) {
       return false;
     }
-    _indicators = [..._indicators, config]
-      ..sort((a, b) => a.period.compareTo(b.period));
-    notifyListeners();
-    await _store.saveIndicators(_indicators);
+    final next = setupFor(symbol).copyWith(
+      indicators: [...current, config]
+        ..sort((a, b) => a.period.compareTo(b.period)),
+    );
+    await _update(symbol, next);
     return true;
   }
 
-  /// Replaces the MACD settings. Returns false (and keeps the old settings)
-  /// when [config] is invalid.
-  Future<bool> setMacd(MacdConfig config) async {
+  /// Replaces the MACD settings of [symbol]. Returns false (and keeps the old
+  /// settings) when [config] is invalid.
+  Future<bool> setMacd(String symbol, MacdConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _macd) {
-      return true;
-    }
-    _macd = config;
-    notifyListeners();
-    await _store.saveMacd(_macd);
+    final next = setupFor(symbol).copyWith(macd: config);
+    await _update(symbol, next);
     return true;
   }
 
-  /// Replaces the RSI settings. Returns false (and keeps the old settings)
-  /// when [config] is invalid.
-  Future<bool> setRsi(RsiConfig config) async {
+  /// Replaces the RSI settings of [symbol]. Returns false (and keeps the old
+  /// settings) when [config] is invalid.
+  Future<bool> setRsi(String symbol, RsiConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _rsi) {
-      return true;
-    }
-    _rsi = config;
-    notifyListeners();
-    await _store.saveRsi(_rsi);
+    final next = setupFor(symbol).copyWith(rsi: config);
+    await _update(symbol, next);
     return true;
   }
 
-  /// Replaces the volume settings. Returns false (and keeps the old settings)
-  /// when [config] is invalid.
-  Future<bool> setVolume(VolumeConfig config) async {
+  /// Replaces the volume settings of [symbol]. Returns false (and keeps the
+  /// old settings) when [config] is invalid.
+  Future<bool> setVolume(String symbol, VolumeConfig config) async {
     if (!config.isValid) {
       return false;
     }
-    if (config == _volume) {
-      return true;
-    }
-    _volume = config;
-    notifyListeners();
-    await _store.saveVolume(_volume);
+    final next = setupFor(symbol).copyWith(volume: config);
+    await _update(symbol, next);
     return true;
   }
 
-  Future<void> removeIndicator(String id) async {
+  /// Removes the moving average [id] from [symbol]; an unknown id does
+  /// nothing.
+  Future<void> removeIndicator(String symbol, String id) async {
+    final current = setupFor(symbol).indicators;
     final next = [
-      for (final i in _indicators)
+      for (final i in current)
         if (i.id != id) i,
     ];
-    if (next.length == _indicators.length) {
+    if (next.length == current.length) {
       return;
     }
-    _indicators = next;
-    notifyListeners();
-    await _store.saveIndicators(_indicators);
+    final setup = setupFor(symbol).copyWith(indicators: next);
+    await _update(symbol, setup);
   }
 }

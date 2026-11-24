@@ -7,6 +7,7 @@ import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
+import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -26,10 +27,191 @@ void main() {
     return state;
   }
 
+  group('remembered views', () {
+    const view = RememberedView(visible: 40, rightGap: 2);
+
+    test('a chart without a saved view has none', () async {
+      final state = await loadState();
+      expect(state.viewFor('BTCUSDT', '4h'), isNull);
+    });
+
+    test('a saved view is kept per symbol and interval, silently', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      await state.saveView('BTCUSDT', '4h', view);
+      expect(state.viewFor('BTCUSDT', '4h'), view);
+      expect(state.viewFor('BTCUSDT', '1d'), isNull);
+      expect(state.viewFor('ETHUSDT', '4h'), isNull);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('view.BTCUSDT.4h'), isNotNull);
+      expect((await loadState()).viewFor('BTCUSDT', '4h'), view);
+    });
+
+    test('an unchanged view is not written again', () async {
+      final state = await loadState();
+      await state.saveView('BTCUSDT', '4h', view);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('view.BTCUSDT.4h', 'marker');
+      await state.saveView('BTCUSDT', '4h', view);
+      expect(prefs.getString('view.BTCUSDT.4h'), 'marker');
+      await state.saveView('BTCUSDT', '4h', const RememberedView(visible: 41));
+      expect(prefs.getString('view.BTCUSDT.4h'), isNot('marker'));
+    });
+
+    test('load() with 200 view entries reads all of them quickly', () async {
+      SharedPreferences.setMockInitialValues({
+        for (var i = 0; i < 100; i++) ...{
+          'view.S$i.4h': '{"v":1,"visible":${20 + i},"rightGap":0}',
+          'view.S$i.1d': '{"v":1,"visible":40,"rightGap":0,"lastTime":0}',
+        },
+        'view.BAD.4h': '{',
+      });
+      final state = AppState(SettingsStore());
+      final watch = Stopwatch()..start();
+      await state.load();
+      watch.stop();
+      expect(watch.elapsedMilliseconds, lessThan(100));
+      expect(state.viewFor('S7', '4h'), const RememberedView(visible: 27));
+      expect(
+        state.viewFor('S99', '1d'),
+        RememberedView(
+          visible: 40,
+          lastTime: DateTime.fromMillisecondsSinceEpoch(0, isUtc: true),
+        ),
+      );
+      expect(state.viewFor('BAD', '4h'), isNull);
+    });
+  });
+
+  group('per-symbol setups', () {
+    const rsiOn = RsiConfig(enabled: true, period: 7);
+    const macdOn = MacdConfig(enabled: true);
+    const ma50 =
+        IndicatorConfig(type: MaType.sma, period: 50, colorValue: 0xFFE91E63);
+
+    test('changes on one symbol leave the others and the default', () async {
+      final state = await loadState();
+      final initial = state.defaultSetup;
+      await state.setRsi('BTCUSDT', rsiOn);
+      await state.setMacd('ETHUSDT', macdOn);
+      await state.addIndicator('SOLUSDT', ma50);
+
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').rsi, rsiOn);
+        expect(s.setupFor('BTCUSDT').macd, initial.macd);
+        expect(s.setupFor('ETHUSDT').macd, macdOn);
+        expect(s.setupFor('ETHUSDT').rsi, initial.rsi);
+        expect(
+          s.setupFor('SOLUSDT').indicators.map((i) => i.label),
+          ['MA50', 'MA100', 'MA200'],
+        );
+        expect(s.setupFor('BTCUSDT').indicators, initial.indicators);
+        expect(s.defaultSetup, initial);
+      }
+    });
+
+    test('opening a symbol copies the default once, silently', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(state.hasOwnSetup('BTCUSDT'), isFalse);
+
+      await state.openSymbol('BTCUSDT');
+      expect(state.hasOwnSetup('BTCUSDT'), isTrue);
+      expect(state.setupFor('BTCUSDT'), state.defaultSetup);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('setup.BTCUSDT', 'marker');
+
+      await state.openSymbol('BTCUSDT');
+      expect(prefs.getString('setup.BTCUSDT'), 'marker');
+      expect(notified, 0);
+    });
+
+    test('a change on a symbol without its own setup starts from the default',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'rsi': '{"enabled":true,"period":7}',
+      });
+      final state = await loadState();
+      await state.setMacd('NEWUSDT', macdOn);
+      expect(state.setupFor('NEWUSDT').rsi, rsiOn);
+      expect(state.setupFor('NEWUSDT').macd, macdOn);
+      expect(state.defaultSetup.macd, MacdConfig.defaults);
+    });
+
+    test('legacy keys become the default and are not written again', () async {
+      const legacy = '{"enabled":true,"period":7}';
+      SharedPreferences.setMockInitialValues({'rsi': legacy});
+      final state = await loadState();
+      expect(state.defaultSetup.rsi, rsiOn);
+      expect(state.setupFor('ETHUSDT').rsi, rsiOn);
+      await state.setRsi('BTCUSDT', RsiConfig.defaults);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('rsi'), legacy);
+      expect((await loadState()).defaultSetup.rsi, rsiOn);
+    });
+
+    test('an unreadable default setup gives the built-in defaults', () async {
+      SharedPreferences.setMockInitialValues({
+        'defaultSetup': '{',
+        'rsi': '{"enabled":true,"period":7}',
+      });
+      expect((await loadState()).defaultSetup.rsi, RsiConfig.defaults);
+    });
+
+    test('an unreadable symbol setup falls back for that symbol only',
+        () async {
+      final state = await loadState();
+      await state.setRsi('BTCUSDT', rsiOn);
+      await state.setRsi('ETHUSDT', rsiOn);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('setup.ETHUSDT', '{');
+
+      final reloaded = await loadState();
+      expect(reloaded.setupFor('BTCUSDT').rsi, rsiOn);
+      expect(reloaded.hasOwnSetup('ETHUSDT'), isFalse);
+      expect(reloaded.setupFor('ETHUSDT'), reloaded.defaultSetup);
+    });
+
+    test('removing a symbol from the watchlist keeps its setup', () async {
+      final state = await loadState();
+      await state.setRsi('ETHUSDT', rsiOn);
+      await state.removeSymbol('ETHUSDT');
+      await state.addSymbol('ETHUSDT');
+      expect(state.setupFor('ETHUSDT').rsi, rsiOn);
+      expect((await loadState()).setupFor('ETHUSDT').rsi, rsiOn);
+    });
+
+    test('load() with 200 entries reads all of them quickly', () async {
+      final first = await loadState();
+      await first.setRsi('X', rsiOn);
+      final prefs = await SharedPreferences.getInstance();
+      final setupJson = prefs.getString('setup.X')!;
+      SharedPreferences.setMockInitialValues({
+        for (var i = 0; i < 200; i++) ...{
+          'setup.S$i': setupJson,
+          'view.S$i.4h': '{"v":1,"visible":40,"rightGap":0}',
+        },
+      });
+      final state = AppState(SettingsStore());
+      final watch = Stopwatch()..start();
+      await state.load();
+      watch.stop();
+      expect(watch.elapsedMilliseconds, lessThan(100));
+      expect(state.setupFor('S0').rsi, rsiOn);
+      expect(state.setupFor('S199').rsi, rsiOn);
+      expect(state.viewFor('S199', '4h'), const RememberedView(visible: 40));
+    });
+  });
+
   test('first launch uses the default watchlist and MA100, MA200', () async {
     final state = await loadState();
     expect(state.watchlist, AppState.defaultWatchlist);
-    expect(state.indicators.map((i) => i.label), ['MA100', 'MA200']);
+    expect(state.setupFor('BTCUSDT').indicators.map((i) => i.label),
+        ['MA100', 'MA200']);
   });
 
   test('adding a symbol upper-cases, deduplicates and persists it', () async {
@@ -61,40 +243,131 @@ void main() {
     const invalid =
         IndicatorConfig(type: MaType.sma, period: 1, colorValue: 0xFFFFFFFF);
 
-    expect(await state.addIndicator(ma50), isTrue);
-    expect(await state.addIndicator(ma50), isFalse);
-    expect(await state.addIndicator(ema200), isTrue);
-    expect(await state.addIndicator(invalid), isFalse);
+    expect(await state.addIndicator('BTCUSDT', ma50), isTrue);
+    expect(await state.addIndicator('BTCUSDT', ma50), isFalse);
+    expect(await state.addIndicator('BTCUSDT', ema200), isTrue);
+    expect(await state.addIndicator('BTCUSDT', invalid), isFalse);
     expect(
-      state.indicators.map((i) => i.label),
+      state.setupFor('BTCUSDT').indicators.map((i) => i.label),
       ['MA50', 'MA100', 'MA200', 'EMA200'],
     );
 
     final reloaded = await loadState();
-    expect(reloaded.indicators, state.indicators);
+    expect(
+      reloaded.setupFor('BTCUSDT').indicators,
+      state.setupFor('BTCUSDT').indicators,
+    );
   });
 
   test('removing a moving average is persisted', () async {
     final state = await loadState();
-    await state.removeIndicator('sma-100');
-    expect(state.indicators.map((i) => i.label), ['MA200']);
-    expect((await loadState()).indicators.map((i) => i.label), ['MA200']);
+    await state.removeIndicator('BTCUSDT', 'sma-100');
+    expect(state.setupFor('BTCUSDT').indicators.map((i) => i.label), ['MA200']);
+    expect(
+      (await loadState()).setupFor('BTCUSDT').indicators.map((i) => i.label),
+      ['MA200'],
+    );
+  });
+
+  group('reset and default', () {
+    const rsiOn = RsiConfig(enabled: true, period: 7);
+    const macdOn = MacdConfig(enabled: true);
+    const view = RememberedView(visible: 40, rightGap: 2);
+
+    test('resetting a symbol restores the default setup and forgets its views',
+        () async {
+      final state = await loadState();
+      await state.setRsi('BTCUSDT', rsiOn);
+      await state.saveView('BTCUSDT', '4h', view);
+      await state.saveView('BTCUSDT', '1d', view);
+      await state.setMacd('ETHUSDT', macdOn);
+      await state.saveView('ETHUSDT', '4h', view);
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      await state.resetSymbol('BTCUSDT');
+      expect(notified, 1);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('view.BTCUSDT.4h'), isNull);
+      expect(prefs.getString('view.BTCUSDT.1d'), isNull);
+      expect(prefs.getString('view.ETHUSDT.4h'), isNotNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT'), s.defaultSetup);
+        expect(s.viewFor('BTCUSDT', '4h'), isNull);
+        expect(s.viewFor('BTCUSDT', '1d'), isNull);
+        expect(s.setupFor('ETHUSDT').macd, macdOn);
+        expect(s.viewFor('ETHUSDT', '4h'), view);
+      }
+    });
+
+    test('making a default changes only the default', () async {
+      final state = await loadState();
+      await state.setRsi('BTCUSDT', rsiOn);
+      await state.setMacd('ETHUSDT', macdOn);
+      final btc = state.setupFor('BTCUSDT');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      await state.makeDefault('ETHUSDT');
+      expect(notified, 1);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('defaultSetup'), isNotNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.defaultSetup.macd, macdOn);
+        expect(s.setupFor('BTCUSDT'), btc);
+        expect(s.setupFor('ETHUSDT').macd, macdOn);
+      }
+    });
+
+    test('a symbol opened after a new default copies it', () async {
+      final state = await loadState();
+      await state.setMacd('ETHUSDT', macdOn);
+      await state.makeDefault('ETHUSDT');
+
+      await state.openSymbol('SOLUSDT');
+      expect(state.setupFor('SOLUSDT').macd, macdOn);
+      expect((await loadState()).setupFor('SOLUSDT').macd, macdOn);
+    });
+
+    test('a symbol opened before a new default keeps its copy', () async {
+      final state = await loadState();
+      final initial = state.defaultSetup;
+      await state.openSymbol('BTCUSDT');
+      await state.setMacd('ETHUSDT', macdOn);
+
+      await state.makeDefault('ETHUSDT');
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT'), initial);
+      }
+    });
+
+    test('making an unchanged default does not notify', () async {
+      final state = await loadState();
+      await state.openSymbol('BTCUSDT');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      await state.makeDefault('BTCUSDT');
+      expect(notified, 0);
+    });
   });
 
   group('MACD settings', () {
     test('defaults to hidden 12 / 26 / 9', () async {
       final state = await loadState();
-      expect(state.macd, MacdConfig.defaults);
-      expect(state.macd.enabled, isFalse);
-      expect(state.macd.label, 'MACD(12, 26, 9)');
+      expect(state.setupFor('BTCUSDT').macd, MacdConfig.defaults);
+      expect(state.setupFor('BTCUSDT').macd.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').macd.label, 'MACD(12, 26, 9)');
     });
 
     test('enabling and changing parameters is persisted', () async {
       final state = await loadState();
       const custom = MacdConfig(enabled: true, fast: 8, slow: 21, signal: 5);
-      expect(await state.setMacd(custom), isTrue);
-      expect(state.macd, custom);
-      expect((await loadState()).macd, custom);
+      expect(await state.setMacd('BTCUSDT', custom), isTrue);
+      expect(state.setupFor('BTCUSDT').macd, custom);
+      expect((await loadState()).setupFor('BTCUSDT').macd, custom);
     });
 
     test('rejects invalid parameters and keeps previous settings', () async {
@@ -102,28 +375,29 @@ void main() {
       const fastNotShorter = MacdConfig(enabled: true, fast: 26, slow: 26);
       const zeroSignal = MacdConfig(enabled: true, signal: 0);
       const tooLong = MacdConfig(enabled: true, slow: 1000);
-      expect(await state.setMacd(fastNotShorter), isFalse);
-      expect(await state.setMacd(zeroSignal), isFalse);
-      expect(await state.setMacd(tooLong), isFalse);
-      expect(state.macd, MacdConfig.defaults);
+      expect(await state.setMacd('BTCUSDT', fastNotShorter), isFalse);
+      expect(await state.setMacd('BTCUSDT', zeroSignal), isFalse);
+      expect(await state.setMacd('BTCUSDT', tooLong), isFalse);
+      expect(state.setupFor('BTCUSDT').macd, MacdConfig.defaults);
     });
 
     test('corrupted saved data falls back to defaults', () async {
       SharedPreferences.setMockInitialValues({'macd': 'not json'});
-      expect((await loadState()).macd, MacdConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').macd, MacdConfig.defaults);
 
       SharedPreferences.setMockInitialValues({
         'macd': '{"enabled":true,"fast":30,"slow":10,"signal":9}',
       });
-      expect((await loadState()).macd, MacdConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').macd, MacdConfig.defaults);
     });
 
     test('notifies only when settings actually change', () async {
       final state = await loadState();
       var notified = 0;
       state.addListener(() => notified++);
-      await state.setMacd(MacdConfig.defaults);
-      await state.setMacd(MacdConfig.defaults.copyWith(enabled: true));
+      await state.setMacd('BTCUSDT', MacdConfig.defaults);
+      await state.setMacd(
+          'BTCUSDT', MacdConfig.defaults.copyWith(enabled: true));
       expect(notified, 1);
     });
   });
@@ -131,72 +405,76 @@ void main() {
   group('RSI settings', () {
     test('defaults to hidden RSI(14)', () async {
       final state = await loadState();
-      expect(state.rsi, RsiConfig.defaults);
-      expect(state.rsi.enabled, isFalse);
-      expect(state.rsi.label, 'RSI(14)');
+      expect(state.setupFor('BTCUSDT').rsi, RsiConfig.defaults);
+      expect(state.setupFor('BTCUSDT').rsi.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').rsi.label, 'RSI(14)');
     });
 
     test('enabling and changing period is persisted', () async {
       final state = await loadState();
       const custom = RsiConfig(enabled: true, period: 7);
-      expect(await state.setRsi(custom), isTrue);
-      expect(state.rsi, custom);
-      expect((await loadState()).rsi, custom);
+      expect(await state.setRsi('BTCUSDT', custom), isTrue);
+      expect(state.setupFor('BTCUSDT').rsi, custom);
+      expect((await loadState()).setupFor('BTCUSDT').rsi, custom);
     });
 
     test('rejects out-of-range period and keeps previous settings', () async {
       final state = await loadState();
-      expect(await state.setRsi(const RsiConfig(period: 1)), isFalse);
-      expect(await state.setRsi(const RsiConfig(period: 1000)), isFalse);
-      expect(state.rsi, RsiConfig.defaults);
+      expect(
+          await state.setRsi('BTCUSDT', const RsiConfig(period: 1)), isFalse);
+      expect(await state.setRsi('BTCUSDT', const RsiConfig(period: 1000)),
+          isFalse);
+      expect(state.setupFor('BTCUSDT').rsi, RsiConfig.defaults);
     });
 
     test('corrupted saved data falls back to defaults', () async {
       SharedPreferences.setMockInitialValues({'rsi': '[1, 2]'});
-      expect((await loadState()).rsi, RsiConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').rsi, RsiConfig.defaults);
 
       SharedPreferences.setMockInitialValues({
         'rsi': '{"enabled":true,"period":0}',
       });
-      expect((await loadState()).rsi, RsiConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').rsi, RsiConfig.defaults);
     });
   });
 
   group('Volume settings', () {
     test('defaults to hidden with MA20', () async {
       final state = await loadState();
-      expect(state.volume, VolumeConfig.defaults);
-      expect(state.volume.enabled, isFalse);
-      expect(state.volume.maLabel, 'MA20');
+      expect(state.setupFor('BTCUSDT').volume, VolumeConfig.defaults);
+      expect(state.setupFor('BTCUSDT').volume.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').volume.maLabel, 'MA20');
     });
 
     test('enabling and changing MA period is persisted', () async {
       final state = await loadState();
       const custom = VolumeConfig(enabled: true, maPeriod: 50);
-      expect(await state.setVolume(custom), isTrue);
-      expect(state.volume, custom);
-      expect((await loadState()).volume, custom);
+      expect(await state.setVolume('BTCUSDT', custom), isTrue);
+      expect(state.setupFor('BTCUSDT').volume, custom);
+      expect((await loadState()).setupFor('BTCUSDT').volume, custom);
     });
 
     test('rejects out-of-range MA period', () async {
       final state = await loadState();
-      expect(await state.setVolume(const VolumeConfig(maPeriod: 1)), isFalse);
-      expect(state.volume, VolumeConfig.defaults);
+      expect(await state.setVolume('BTCUSDT', const VolumeConfig(maPeriod: 1)),
+          isFalse);
+      expect(state.setupFor('BTCUSDT').volume, VolumeConfig.defaults);
     });
 
     test('corrupted saved data falls back to defaults', () async {
       SharedPreferences.setMockInitialValues({'volume': '{"maPeriod":"x"}'});
-      expect((await loadState()).volume, VolumeConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').volume,
+          VolumeConfig.defaults);
     });
 
     test('notifies only when settings actually change', () async {
       final state = await loadState();
       var notified = 0;
       state.addListener(() => notified++);
-      await state.setVolume(VolumeConfig.defaults);
-      await state.setRsi(RsiConfig.defaults);
-      await state.setVolume(const VolumeConfig(enabled: true));
-      await state.setRsi(const RsiConfig(enabled: true));
+      await state.setVolume('BTCUSDT', VolumeConfig.defaults);
+      await state.setRsi('BTCUSDT', RsiConfig.defaults);
+      await state.setVolume('BTCUSDT', const VolumeConfig(enabled: true));
+      await state.setRsi('BTCUSDT', const RsiConfig(enabled: true));
       expect(notified, 2);
     });
   });
@@ -204,9 +482,9 @@ void main() {
   group('Bollinger settings', () {
     test('defaults to hidden BB(20, 2)', () async {
       final state = await loadState();
-      expect(state.bollinger, BollingerConfig.defaults);
-      expect(state.bollinger.enabled, isFalse);
-      expect(state.bollinger.label, 'BB(20, 2)');
+      expect(state.setupFor('BTCUSDT').bollinger, BollingerConfig.defaults);
+      expect(state.setupFor('BTCUSDT').bollinger.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').bollinger.label, 'BB(20, 2)');
     });
 
     test('label keeps fractional multipliers', () {
@@ -218,41 +496,46 @@ void main() {
       final state = await loadState();
       const custom =
           BollingerConfig(enabled: true, period: 30, multiplier: 1.5);
-      expect(await state.setBollinger(custom), isTrue);
-      expect(state.bollinger, custom);
-      expect((await loadState()).bollinger, custom);
+      expect(await state.setBollinger('BTCUSDT', custom), isTrue);
+      expect(state.setupFor('BTCUSDT').bollinger, custom);
+      expect((await loadState()).setupFor('BTCUSDT').bollinger, custom);
     });
 
     test('rejects invalid parameters and keeps previous settings', () async {
       final state = await loadState();
       expect(
-          await state.setBollinger(const BollingerConfig(period: 1)), isFalse);
+          await state.setBollinger('BTCUSDT', const BollingerConfig(period: 1)),
+          isFalse);
       expect(
-        await state.setBollinger(const BollingerConfig(multiplier: 0)),
+        await state.setBollinger(
+            'BTCUSDT', const BollingerConfig(multiplier: 0)),
         isFalse,
       );
       expect(
-        await state.setBollinger(const BollingerConfig(multiplier: 10.5)),
+        await state.setBollinger(
+            'BTCUSDT', const BollingerConfig(multiplier: 10.5)),
         isFalse,
       );
-      expect(state.bollinger, BollingerConfig.defaults);
+      expect(state.setupFor('BTCUSDT').bollinger, BollingerConfig.defaults);
     });
 
     test('corrupted saved data falls back to defaults', () async {
       SharedPreferences.setMockInitialValues({'bollinger': 'oops'});
-      expect((await loadState()).bollinger, BollingerConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').bollinger,
+          BollingerConfig.defaults);
 
       SharedPreferences.setMockInitialValues({
         'bollinger': '{"enabled":true,"period":20,"multiplier":-1}',
       });
-      expect((await loadState()).bollinger, BollingerConfig.defaults);
+      expect((await loadState()).setupFor('BTCUSDT').bollinger,
+          BollingerConfig.defaults);
     });
 
     test('integer multiplier in saved JSON is accepted', () async {
       SharedPreferences.setMockInitialValues({
         'bollinger': '{"enabled":true,"period":20,"multiplier":3}',
       });
-      final loaded = (await loadState()).bollinger;
+      final loaded = (await loadState()).setupFor('BTCUSDT').bollinger;
       expect(loaded.multiplier, 3.0);
       expect(loaded.enabled, isTrue);
     });
@@ -261,25 +544,26 @@ void main() {
   group('Delta and CVD settings', () {
     test('both are hidden by default; CVD does not reset', () async {
       final state = await loadState();
-      expect(state.delta, DeltaConfig.defaults);
-      expect(state.delta.enabled, isFalse);
-      expect(state.cvd, CvdConfig.defaults);
-      expect(state.cvd.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').delta, DeltaConfig.defaults);
+      expect(state.setupFor('BTCUSDT').delta.enabled, isFalse);
+      expect(state.setupFor('BTCUSDT').cvd, CvdConfig.defaults);
+      expect(state.setupFor('BTCUSDT').cvd.enabled, isFalse);
       // The label of each reset mode is tested with AppStrings.cvdLabel()
       // in test/l10n/app_strings_test.dart.
-      expect(state.cvd.reset, CvdReset.none);
+      expect(state.setupFor('BTCUSDT').cvd.reset, CvdReset.none);
     });
 
     test('enabling and changing the CVD reset is persisted', () async {
       final state = await loadState();
-      expect(await state.setDelta(const DeltaConfig(enabled: true)), isTrue);
+      expect(await state.setDelta('BTCUSDT', const DeltaConfig(enabled: true)),
+          isTrue);
       const custom = CvdConfig(enabled: true, reset: CvdReset.weekly);
-      expect(await state.setCvd(custom), isTrue);
-      expect(state.cvd.reset, CvdReset.weekly);
+      expect(await state.setCvd('BTCUSDT', custom), isTrue);
+      expect(state.setupFor('BTCUSDT').cvd.reset, CvdReset.weekly);
 
       final reloaded = await loadState();
-      expect(reloaded.delta.enabled, isTrue);
-      expect(reloaded.cvd, custom);
+      expect(reloaded.setupFor('BTCUSDT').delta.enabled, isTrue);
+      expect(reloaded.setupFor('BTCUSDT').cvd, custom);
     });
 
     test('corrupted saved data falls back to defaults', () async {
@@ -288,18 +572,18 @@ void main() {
         'cvd': '{"enabled":true,"reset":"hourly"}',
       });
       final state = await loadState();
-      expect(state.delta, DeltaConfig.defaults);
-      expect(state.cvd, CvdConfig.defaults);
+      expect(state.setupFor('BTCUSDT').delta, DeltaConfig.defaults);
+      expect(state.setupFor('BTCUSDT').cvd, CvdConfig.defaults);
     });
 
     test('notifies only when settings actually change', () async {
       final state = await loadState();
       var notified = 0;
       state.addListener(() => notified++);
-      await state.setDelta(DeltaConfig.defaults);
-      await state.setCvd(CvdConfig.defaults);
-      await state.setDelta(const DeltaConfig(enabled: true));
-      await state.setCvd(const CvdConfig(reset: CvdReset.daily));
+      await state.setDelta('BTCUSDT', DeltaConfig.defaults);
+      await state.setCvd('BTCUSDT', CvdConfig.defaults);
+      await state.setDelta('BTCUSDT', const DeltaConfig(enabled: true));
+      await state.setCvd('BTCUSDT', const CvdConfig(reset: CvdReset.daily));
       expect(notified, 2);
     });
   });
@@ -307,13 +591,13 @@ void main() {
   group('Pane order', () {
     test('defaults to price on top, then volume, delta, RSI, MACD', () async {
       final state = await loadState();
-      expect(state.paneOrder, ChartPane.defaultOrder);
+      expect(state.setupFor('BTCUSDT').paneOrder, ChartPane.defaultOrder);
     });
 
     test('moving a pane is persisted', () async {
       final state = await loadState();
-      expect(await state.movePaneBy(ChartPane.price, 1), isTrue);
-      expect(await state.movePaneBy(ChartPane.macd, -4), isTrue);
+      expect(await state.movePaneBy('BTCUSDT', ChartPane.price, 1), isTrue);
+      expect(await state.movePaneBy('BTCUSDT', ChartPane.macd, -4), isTrue);
       const expected = [
         ChartPane.macd,
         ChartPane.volume,
@@ -321,33 +605,37 @@ void main() {
         ChartPane.delta,
         ChartPane.rsi,
       ];
-      expect(state.paneOrder, expected);
-      expect((await loadState()).paneOrder, expected);
+      expect(state.setupFor('BTCUSDT').paneOrder, expected);
+      expect((await loadState()).setupFor('BTCUSDT').paneOrder, expected);
     });
 
     test('moves past either end are rejected without notifying', () async {
       final state = await loadState();
       var notified = 0;
       state.addListener(() => notified++);
-      expect(await state.movePaneBy(ChartPane.price, -1), isFalse);
-      expect(await state.movePaneBy(ChartPane.macd, 1), isFalse);
+      expect(await state.movePaneBy('BTCUSDT', ChartPane.price, -1), isFalse);
+      expect(await state.movePaneBy('BTCUSDT', ChartPane.macd, 1), isFalse);
       expect(
-        await state.setPaneOrder(const [ChartPane.price, ChartPane.rsi]),
+        await state
+            .setPaneOrder('BTCUSDT', const [ChartPane.price, ChartPane.rsi]),
         isFalse,
       );
-      expect(await state.setPaneOrder(ChartPane.defaultOrder), isTrue);
+      expect(
+          await state.setPaneOrder('BTCUSDT', ChartPane.defaultOrder), isTrue);
       expect(notified, 0);
-      expect(state.paneOrder, ChartPane.defaultOrder);
+      expect(state.setupFor('BTCUSDT').paneOrder, ChartPane.defaultOrder);
     });
 
     test('corrupted saved order falls back to the default', () async {
       SharedPreferences.setMockInitialValues({
         'paneOrder': ['price', 'oops'],
       });
-      expect((await loadState()).paneOrder, ChartPane.defaultOrder);
+      expect((await loadState()).setupFor('BTCUSDT').paneOrder,
+          ChartPane.defaultOrder);
 
       SharedPreferences.setMockInitialValues({'paneOrder': 'price'});
-      expect((await loadState()).paneOrder, ChartPane.defaultOrder);
+      expect((await loadState()).setupFor('BTCUSDT').paneOrder,
+          ChartPane.defaultOrder);
     });
   });
 

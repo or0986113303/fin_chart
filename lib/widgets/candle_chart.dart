@@ -6,8 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../indicators/macd.dart';
 import '../l10n/app_strings.dart';
 import '../models/candle.dart';
+import '../models/remembered_view.dart';
 import '../util/format.dart';
 import 'chart_viewport.dart';
+
+/// Called with the view after the user moved or zoomed the chart.
+typedef ChartViewChanged = ValueChanged<RememberedView>;
 
 /// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
@@ -145,10 +149,19 @@ class CandleChart extends StatefulWidget {
     this.pricePaneIndex = 0,
     this.showTime = true,
     this.viewResetCount = 0,
+    this.initialView,
+    this.onViewChanged,
   });
 
   /// Changes when the view must be reset (a load of new candles).
   final int viewResetCount;
+
+  /// The view applied on every reset ([viewResetCount] change) and when the
+  /// chart is created; null gives the default view.
+  final RememberedView? initialView;
+
+  /// Called after a drag or pinch ends and after each wheel zoom step.
+  final ChartViewChanged? onViewChanged;
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
@@ -171,7 +184,8 @@ class CandleChart extends StatefulWidget {
 }
 
 class _CandleChartState extends State<CandleChart> {
-  ChartViewport _view = const ChartViewport();
+  /// Set from [CandleChart.initialView] in [initState] and on every reset.
+  late ChartViewport _view;
   double _startVisible = 120;
   int? _selected;
   Size _size = Size.zero;
@@ -182,10 +196,16 @@ class _CandleChartState extends State<CandleChart> {
       math.max(1.0, _size.width - CandleChartPainter.priceAxisWidth);
 
   @override
+  void initState() {
+    super.initState();
+    _view = ChartViewport.restore(widget.initialView, widget.candles);
+  }
+
+  @override
   void didUpdateWidget(CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.viewResetCount != widget.viewResetCount) {
-      _view = ChartViewport(visible: _view.visible).clamp(_count);
+      _view = ChartViewport.restore(widget.initialView, widget.candles);
       _selected = null;
     } else if (!identical(oldWidget.candles, widget.candles)) {
       final followed =
@@ -211,12 +231,17 @@ class _CandleChartState extends State<CandleChart> {
     });
   }
 
+  /// Reports the current view to [CandleChart.onViewChanged].
+  void _reportView() =>
+      widget.onViewChanged?.call(_view.remember(widget.candles));
+
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
       setState(() {
         final factor = event.scrollDelta.dy > 0 ? 1.1 : 0.9;
         _view = _view.zoom(_view.visible * factor, _count);
       });
+      _reportView();
     }
   }
 
@@ -251,6 +276,7 @@ class _CandleChartState extends State<CandleChart> {
             behavior: HitTestBehavior.opaque,
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
+            onScaleEnd: (_) => _reportView(),
             onLongPressStart: (d) =>
                 setState(() => _selected = _indexAt(d.localPosition.dx)),
             onLongPressMoveUpdate: (d) =>

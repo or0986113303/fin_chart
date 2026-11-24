@@ -153,4 +153,20 @@ final class AppStringsEn extends AppStrings {
   @override
   String get paneOrderHint =>
       'Top to bottom; sub-panes that are off are hidden but keep their place';
+  @override
+  String get resetChart => 'Reset this chart';
+  @override
+  String resetChartMessage(String symbol) =>
+      'The indicators of $symbol return to the default setup, and all of its '
+      'charts to the default view.';
+  @override
+  String get makeDefault => 'Make default';
+  @override
+  String makeDefaultMessage(String symbol) =>
+      'Symbols opened for the first time from now on start with the setup of '
+      '$symbol; other symbols stay unchanged.';
+  @override
+  String get cancel => 'Cancel';
+  @override
+  String get confirm => 'Confirm';
 }
