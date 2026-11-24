@@ -8,14 +8,140 @@ import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
+import '../models/list_sort.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
+import '../models/watch_group.dart';
 
 /// Saves the watchlist and indicator settings with SharedPreferences.
 class SettingsStore {
+  /// The stored sort of each list (`listSorts`); null when nothing is stored
+  /// or the value is unreadable. Entries with an unknown list or sort are
+  /// skipped.
+  Future<Map<ListId, ListSort>?> loadListSorts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = _decode(prefs.get(_listSortsKey));
+    if (json is! Map<String, dynamic> || json['v'] != 1) {
+      return null;
+    }
+    final sorts = json['sorts'];
+    if (sorts is! Map<String, dynamic>) {
+      return null;
+    }
+    return {
+      for (final MapEntry(:key, :value) in sorts.entries)
+        if (ListId.parse(key) case final list?)
+          if (value is String)
+            if (ListSort.parse(value) case final sort?) list: sort,
+    };
+  }
+
+  /// Writes the sorts of the lists that are not in their manual order.
+  Future<void> saveListSorts(Map<ListId, ListSort> sorts) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = {
+      'v': 1,
+      'sorts': {
+        for (final MapEntry(:key, :value) in sorts.entries)
+          if (!value.isManual) key.storageForm: value.storageForm,
+      },
+    };
+    await prefs.setString(_listSortsKey, jsonEncode(json));
+  }
+
+  static const String _listSortsKey = 'listSorts';
+
+  /// The stored groups (`groups`) in creation order; null when nothing is
+  /// stored or the value is unreadable. Groups with an invalid id, or a name
+  /// that is empty or too long, are skipped; of groups sharing an id or a
+  /// name (ignoring case) the first is kept.
+  Future<List<WatchGroup>?> loadGroups() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = _decode(prefs.get(_groupsKey));
+    if (json is! Map<String, dynamic> || json['v'] != 1) {
+      return null;
+    }
+    final items = json['groups'];
+    if (items is! List<dynamic>) {
+      return null;
+    }
+    final groups = <WatchGroup>[];
+    final ids = <String>{};
+    final names = <String>{};
+    for (final item in items) {
+      final group = _groupFromJson(item);
+      if (group == null) {
+        continue;
+      }
+      final name = group.name.toLowerCase();
+      if (ids.contains(group.id) || names.contains(name)) {
+        continue;
+      }
+      ids.add(group.id);
+      names.add(name);
+      groups.add(group);
+    }
+    return groups;
+  }
+
+  /// One stored group, or null when its id, name or symbols are invalid.
+  static WatchGroup? _groupFromJson(Object? item) {
+    if (item is! Map<String, dynamic>) {
+      return null;
+    }
+    final id = item['id'];
+    final name = item['name'];
+    final symbols = item['symbols'];
+    if (id is! String || !isGroupId(id) || name is! String) {
+      return null;
+    }
+    final error = validateGroupName(name, const []);
+    if (error != null || symbols is! List<dynamic>) {
+      return null;
+    }
+    if (symbols.any((s) => s is! String)) {
+      return null;
+    }
+    return WatchGroup(
+      id: id,
+      name: name.trim(),
+      symbols: List.unmodifiable(symbols.cast<String>()),
+    );
+  }
+
+  /// Writes [groups] in their order.
+  Future<void> saveGroups(List<WatchGroup> groups) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = {
+      'v': 1,
+      'groups': [
+        for (final group in groups)
+          {'id': group.id, 'name': group.name, 'symbols': group.symbols},
+      ],
+    };
+    await prefs.setString(_groupsKey, jsonEncode(json));
+  }
+
+  /// The list shown last (`shownList`); null when nothing readable is
+  /// stored. Whether a group exists is checked by the caller.
+  Future<ListId?> loadShownList() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.get(_shownListKey);
+    return raw is String ? ListId.parse(raw) : null;
+  }
+
+  /// Writes the list shown on the watchlist page.
+  Future<void> saveShownList(ListId list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_shownListKey, list.storageForm);
+  }
+
+  static const String _groupsKey = 'groups';
+  static const String _shownListKey = 'shownList';
+
   /// The stored default setup: `present` is false when nothing is stored;
   /// `setup` is null when the stored value is unreadable.
   Future<({bool present, IndicatorSetup? setup})> loadDefaultSetup() async {

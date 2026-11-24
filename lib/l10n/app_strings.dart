@@ -137,6 +137,29 @@ abstract class AppStrings {
   String makeDefaultMessage(String symbol);
   String get cancel;
   String get confirm;
+  String get sort;
+  String get sortManual;
+  String get sortNameAsc;
+  String get sortNameDesc;
+  String get sortPriceAsc;
+  String get sortPriceDesc;
+  String get sortChangeAsc;
+  String get sortChangeDesc;
+  String get rowMenu;
+  String get listAll;
+  String get newGroup;
+  String get renameGroup;
+  String get deleteGroup;
+  String deleteGroupMessage(String name);
+  String get groupName;
+  String get groupNameEmpty;
+  String get groupNameDuplicate;
+  String groupNameTooLong(int max);
+  String get save;
+  String get emptyGroupHint;
+  String get groups;
+  String get noGroupsHint;
+  String symbolAlreadyInGroup(String symbol, String group);
 
   // Helpers shared by all languages.
 

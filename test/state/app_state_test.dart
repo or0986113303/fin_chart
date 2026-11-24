@@ -1,15 +1,18 @@
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/cvd_config.dart';
 import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
+import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
+import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/state/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -26,6 +29,389 @@ void main() {
     await state.load();
     return state;
   }
+
+  group('groups', () {
+    const four = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT'];
+    const g1 = ListId.group('g1');
+    const g2 = ListId.group('g2');
+    const byChange = ListSort(SortKey.change, descending: true);
+
+    Future<AppState> loadFour() async {
+      SharedPreferences.setMockInitialValues({'watchlist': four});
+      return loadState();
+    }
+
+    /// [four] with the stored values [values].
+    Future<AppState> loadWith(Map<String, Object> values) async {
+      SharedPreferences.setMockInitialValues({'watchlist': four, ...values});
+      return loadState();
+    }
+
+    test('createGroup adds an empty group with the next id and shows it',
+        () async {
+      final state = await loadFour();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final created = await state.createGroup('  Majors ');
+      expect((created.error, created.id), (null, 'g1'));
+      expect(state.groups, [const WatchGroup(id: 'g1', name: 'Majors')]);
+      expect(state.shownList, g1);
+      expect(state.symbolsOf(g1), isEmpty);
+      expect(notified, 1);
+      expect((await state.createGroup('Watching')).id, 'g2');
+      expect(state.shownList, g2);
+
+      final reloaded = await loadState();
+      expect(reloaded.groups, state.groups);
+      expect(reloaded.shownList, g2);
+      expect(reloaded.watchlist, four);
+    });
+
+    test('refused names return their error and change nothing', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      var notified = 0;
+      state.addListener(() => notified++);
+      for (final (name, error) in [
+        ('  ', GroupNameError.empty),
+        ('a' * 41, GroupNameError.tooLong),
+        ('MAJORS', GroupNameError.duplicate),
+        ('all', GroupNameError.duplicate),
+        (const AppStringsZhHant().listAll, GroupNameError.duplicate),
+      ]) {
+        final created = await state.createGroup(name);
+        expect((created.error, created.id), (error, null), reason: name);
+      }
+      expect(state.groups, hasLength(1));
+      expect(state.shownList, g1);
+      expect(notified, 0);
+    });
+
+    test('renameGroup keeps the id, symbols and sort', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      await state.createGroup('Watching');
+      await state.setGroupMembership('BTCUSDT', 'g1', true);
+      await state.setSort(g1, byChange);
+      expect(await state.renameGroup('g1', ' Large caps '), isNull);
+      expect(
+        state.groups.first,
+        const WatchGroup(id: 'g1', name: 'Large caps', symbols: ['BTCUSDT']),
+      );
+      expect(state.sortOf(g1), byChange);
+      expect(await state.renameGroup('g1', 'LARGE CAPS'), isNull);
+      expect(state.groups.first.name, 'LARGE CAPS');
+      expect(
+          await state.renameGroup('g1', 'watching'), GroupNameError.duplicate);
+      expect(await state.renameGroup('g1', ''), GroupNameError.empty);
+      expect(state.groups.first.name, 'LARGE CAPS');
+      expect((await loadState()).groups.first.name, 'LARGE CAPS');
+    });
+
+    test('deleteGroup removes the group and its sort and shows All', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      await state.setGroupMembership('BTCUSDT', 'g1', true);
+      await state.setSort(g1, byChange);
+      expect(await state.deleteGroup('g1'), isTrue);
+      expect(state.groups, isEmpty);
+      expect(state.shownList, ListId.all);
+      expect(state.sortOf(g1), ListSort.manual);
+      expect(state.watchlist, four);
+      expect(await state.deleteGroup('g1'), isFalse);
+
+      final reloaded = await loadState();
+      expect(reloaded.groups, isEmpty);
+      expect(reloaded.shownList, ListId.all);
+      expect((await state.createGroup('New')).id, 'g1');
+      expect(reloaded.sortOf(g1), ListSort.manual);
+    });
+
+    test('deleting a hidden group keeps the shown list', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      await state.createGroup('Watching');
+      expect(await state.deleteGroup('g1'), isTrue);
+      expect(state.shownList, g2);
+      expect(state.groups.map((g) => g.id), ['g2']);
+    });
+
+    test('setGroupMembership adds to and removes from groups', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      await state.createGroup('Watching');
+      expect(await state.setGroupMembership('BTCUSDT', 'g1', true), isTrue);
+      expect(await state.setGroupMembership('ETHUSDT', 'g1', true), isTrue);
+      expect(await state.setGroupMembership('BTCUSDT', 'g2', true), isTrue);
+      expect(state.symbolsOf(g1), ['BTCUSDT', 'ETHUSDT']);
+      expect(state.symbolsOf(g2), ['BTCUSDT']);
+      expect(state.watchlist, four);
+
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setGroupMembership('BTCUSDT', 'g1', true), isTrue);
+      expect(await state.setGroupMembership('SOLUSDT', 'g1', false), isTrue);
+      expect(notified, 0);
+      expect(await state.setGroupMembership('BTCUSDT', 'g9', true), isFalse);
+      expect(await state.setGroupMembership('DOGEUSDT', 'g1', true), isFalse);
+      expect(notified, 0);
+
+      expect(await state.setGroupMembership('BTCUSDT', 'g1', false), isTrue);
+      expect(state.symbolsOf(g1), ['ETHUSDT']);
+      expect(state.symbolsOf(g2), ['BTCUSDT']);
+      expect((await loadState()).symbolsOf(g2), ['BTCUSDT']);
+    });
+
+    test('addSymbol with a group adds to the watchlist and the group',
+        () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      expect(await state.addSymbol('adausdt', groupId: 'g1'), isTrue);
+      expect(state.watchlist, [...four, 'ADAUSDT']);
+      expect(state.symbolsOf(g1), ['ADAUSDT']);
+      expect(await state.addSymbol('BTCUSDT', groupId: 'g1'), isTrue);
+      expect(state.watchlist, [...four, 'ADAUSDT']);
+      expect(state.symbolsOf(g1), ['ADAUSDT', 'BTCUSDT']);
+      expect(await state.addSymbol('BTCUSDT', groupId: 'g1'), isFalse);
+      expect(await state.addSymbol('DOGEUSDT', groupId: 'g9'), isFalse);
+      expect(state.watchlist, isNot(contains('DOGEUSDT')));
+      expect(await state.addSymbol('BTCUSDT'), isFalse);
+
+      final reloaded = await loadState();
+      expect(reloaded.symbolsOf(g1), ['ADAUSDT', 'BTCUSDT']);
+    });
+
+    test('removeFromGroup keeps the symbol elsewhere; removeSymbol does not',
+        () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      await state.createGroup('Watching');
+      await state.setGroupMembership('BTCUSDT', 'g1', true);
+      await state.setGroupMembership('BTCUSDT', 'g2', true);
+      expect(await state.removeFromGroup('g1', 'BTCUSDT'), isTrue);
+      expect(state.symbolsOf(g1), isEmpty);
+      expect(state.symbolsOf(g2), ['BTCUSDT']);
+      expect(state.watchlist, four);
+      expect(await state.removeFromGroup('g1', 'BTCUSDT'), isFalse);
+      expect(await state.removeFromGroup('g9', 'BTCUSDT'), isFalse);
+
+      await state.removeSymbol('BTCUSDT');
+      expect(state.watchlist, isNot(contains('BTCUSDT')));
+      expect(state.symbolsOf(g2), isEmpty);
+      final reloaded = await loadState();
+      expect(reloaded.symbolsOf(g2), isEmpty);
+    });
+
+    test('a group has its own manual order and sort', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      for (final symbol in ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']) {
+        await state.setGroupMembership(symbol, 'g1', true);
+      }
+      expect(await state.moveSymbol(g1, 'SOLUSDT', 0), isTrue);
+      expect(state.symbolsOf(g1), ['SOLUSDT', 'BTCUSDT', 'ETHUSDT']);
+      expect(state.watchlist, four);
+      expect(await state.moveSymbol(g1, 'XRPUSDT', 0), isFalse);
+      expect(await state.setSort(g1, byChange), isTrue);
+      expect(state.sortOf(g1), byChange);
+      expect(state.sortOf(ListId.all), ListSort.manual);
+      expect(await state.moveSymbol(g1, 'BTCUSDT', 0), isFalse);
+
+      final reloaded = await loadState();
+      expect(reloaded.symbolsOf(g1), ['SOLUSDT', 'BTCUSDT', 'ETHUSDT']);
+      expect(reloaded.sortOf(g1), byChange);
+    });
+
+    test('showList shows existing lists only', () async {
+      final state = await loadFour();
+      await state.createGroup('Majors');
+      expect(await state.showList(ListId.all), isTrue);
+      expect(state.shownList, ListId.all);
+      expect(await state.showList(g2), isFalse);
+      expect(state.shownList, ListId.all);
+      expect(await state.showList(g1), isTrue);
+      expect((await loadState()).shownList, g1);
+    });
+
+    test('load drops unknown and repeated group symbols and bad groups',
+        () async {
+      final state = await loadWith({
+        'groups': '{"v":1,"groups":['
+            '{"id":"g1","name":"Majors",'
+            '"symbols":["BTCUSDT","DOGEUSDT","BTCUSDT","ETHUSDT"]},'
+            '{"id":"g2","name":"","symbols":[]},'
+            '{"id":"g3","name":"majors","symbols":[]},'
+            '{"id":"g4","name":"Watching","symbols":["XRPUSDT"]}]}',
+      });
+      expect(state.groups, [
+        const WatchGroup(
+          id: 'g1',
+          name: 'Majors',
+          symbols: ['BTCUSDT', 'ETHUSDT'],
+        ),
+        const WatchGroup(id: 'g4', name: 'Watching', symbols: ['XRPUSDT']),
+      ]);
+      expect((await state.createGroup('New')).id, 'g5');
+    });
+
+    test('the shown list and sorts of missing groups are dropped', () async {
+      final state = await loadWith({
+        'groups': '{"v":1,"groups":[{"id":"g1","name":"Majors","symbols":[]}]}',
+        'listSorts': '{"v":1,"sorts":{"g1":"name-asc","g9":"price-asc"}}',
+        'shownList': 'g9',
+      });
+      expect(state.shownList, ListId.all);
+      expect(state.sortOf(g1), const ListSort(SortKey.name));
+      expect(
+        state.sortOf(const ListId.group('g9')),
+        ListSort.manual,
+      );
+      final shown = await loadWith({
+        'groups': '{"v":1,"groups":[{"id":"g1","name":"Majors","symbols":[]}]}',
+        'shownList': 'g1',
+      });
+      expect(shown.shownList, g1);
+    });
+
+    test('each unreadable key keeps the others and the watchlist', () async {
+      final noGroups = await loadWith({
+        'groups': '{',
+        'listSorts': '{"v":1,"sorts":{"all":"name-desc"}}',
+        'shownList': 'g1',
+      });
+      expect(noGroups.watchlist, four);
+      expect(noGroups.groups, isEmpty);
+      expect(noGroups.shownList, ListId.all);
+      expect(
+        noGroups.sortOf(ListId.all),
+        const ListSort(SortKey.name, descending: true),
+      );
+
+      final noSorts = await loadWith({
+        'groups': '{"v":1,"groups":[{"id":"g1","name":"Majors",'
+            '"symbols":["BTCUSDT"]}]}',
+        'listSorts': '[',
+        'shownList': 'g1',
+      });
+      expect(noSorts.watchlist, four);
+      expect(noSorts.symbolsOf(g1), ['BTCUSDT']);
+      expect(noSorts.shownList, g1);
+      expect(noSorts.sortOf(ListId.all), ListSort.manual);
+
+      final noShown = await loadWith({
+        'groups': '{"v":1,"groups":[{"id":"g1","name":"Majors",'
+            '"symbols":[]}]}',
+        'shownList': 42,
+      });
+      expect(noShown.groups, hasLength(1));
+      expect(noShown.shownList, ListId.all);
+    });
+  });
+
+  group('order and sort', () {
+    const three = ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'];
+    const byChange = ListSort(SortKey.change, descending: true);
+
+    Future<AppState> loadThree() async {
+      SharedPreferences.setMockInitialValues({'watchlist': three});
+      return loadState();
+    }
+
+    test('the manual order of All is the watchlist', () async {
+      final state = await loadThree();
+      expect(state.symbolsOf(ListId.all), three);
+      expect(state.sortOf(ListId.all), ListSort.manual);
+    });
+
+    test('moveSymbol reorders, notifies once and persists', () async {
+      final state = await loadThree();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.moveSymbol(ListId.all, 'SOLUSDT', 0), isTrue);
+      expect(state.watchlist, ['SOLUSDT', 'BTCUSDT', 'ETHUSDT']);
+      expect(notified, 1);
+      expect(await state.moveSymbol(ListId.all, 'SOLUSDT', 2), isTrue);
+      expect(state.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+      expect(await state.moveSymbol(ListId.all, 'BTCUSDT', 1), isTrue);
+      final reloaded = await loadState();
+      expect(reloaded.watchlist, ['ETHUSDT', 'BTCUSDT', 'SOLUSDT']);
+    });
+
+    test('a move to the same place changes nothing', () async {
+      final state = await loadThree();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.moveSymbol(ListId.all, 'ETHUSDT', 1), isTrue);
+      expect(state.watchlist, three);
+      expect(notified, 0);
+    });
+
+    test('invalid moves return false and change nothing', () async {
+      final state = await loadThree();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.moveSymbol(ListId.all, 'BTCUSDT', -1), isFalse);
+      expect(await state.moveSymbol(ListId.all, 'BTCUSDT', 3), isFalse);
+      expect(await state.moveSymbol(ListId.all, 'XRPUSDT', 0), isFalse);
+      expect(
+        await state.moveSymbol(const ListId.group('g1'), 'BTCUSDT', 0),
+        isFalse,
+      );
+      await state.setSort(ListId.all, byChange);
+      notified = 0;
+      expect(await state.moveSymbol(ListId.all, 'SOLUSDT', 0), isFalse);
+      expect(state.watchlist, three);
+      expect(notified, 0);
+    });
+
+    test('setSort persists, survives a load and keeps the manual order',
+        () async {
+      final state = await loadThree();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setSort(ListId.all, byChange), isTrue);
+      expect(state.sortOf(ListId.all), byChange);
+      expect(notified, 1);
+      expect(state.watchlist, three);
+      final reloaded = await loadState();
+      expect(reloaded.sortOf(ListId.all), byChange);
+      expect(reloaded.watchlist, three);
+      expect(await reloaded.setSort(ListId.all, ListSort.manual), isTrue);
+      expect((await loadState()).sortOf(ListId.all), ListSort.manual);
+    });
+
+    test('an unchanged sort neither notifies nor writes', () async {
+      final state = await loadThree();
+      await state.setSort(ListId.all, byChange);
+      var notified = 0;
+      state.addListener(() => notified++);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('listSorts');
+      expect(await state.setSort(ListId.all, byChange), isTrue);
+      expect(notified, 0);
+      expect(prefs.containsKey('listSorts'), isFalse);
+    });
+
+    test('an unknown group has no symbols and takes no sort', () async {
+      final state = await loadThree();
+      const group = ListId.group('g1');
+      expect(state.symbolsOf(group), isEmpty);
+      expect(state.sortOf(group), ListSort.manual);
+      expect(await state.setSort(group, byChange), isFalse);
+      expect(state.sortOf(group), ListSort.manual);
+    });
+
+    test('stored sorts of lists that do not exist are dropped', () async {
+      SharedPreferences.setMockInitialValues({
+        'watchlist': three,
+        'listSorts': '{"v":1,"sorts":{"all":"name-desc","g9":"name-asc"}}',
+      });
+      final state = await loadState();
+      expect(state.sortOf(ListId.all),
+          const ListSort(SortKey.name, descending: true));
+      expect(state.sortOf(const ListId.group('g9')), ListSort.manual);
+    });
+  });
 
   group('remembered views', () {
     const view = RememberedView(visible: 40, rightGap: 2);

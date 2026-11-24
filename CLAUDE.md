@@ -240,33 +240,45 @@ lib/
                                  pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
   models/remembered_view.dart    ChartKey (symbol + interval, storageKey `view.<SYMBOL>.<interval>`) and RememberedView (visible, lastTime = start time
                                  of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
+  models/day_open.dart           DayOpen (open, start = 00:00 UTC; isFor(now)) and dayChangePercent(price, open), pure
+  models/list_sort.dart          SortKey (name / price / change), ListSort (manual or key + descending; storage form `manual`, `change-desc`, ...),
+                                 sortSymbols(manual, sort, prices, changes): stable, names ignoring case, missing values last, pure
+  models/watch_group.dart        ListId (ListId.all or ListId.group(id); storage form `all` / `g<n>`), WatchGroup (id `g<n>`, name, symbols = its manual
+                                 order), GroupNameError, validateGroupName() (trimmed, empty / > 40 / duplicate ignoring case), nextGroupId(), pure
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
   indicators/bollinger.dart      bollinger() → BollingerResult (middle / upper / lower), population standard deviation, pure function
   indicators/volume_delta.dart   volumeDelta() (2·taker buy volume − volume), cumulativeDelta() (running sum, drawn as a line),
                                  reset per UTC day / week by CvdReset; estimated from candle-level taker buy volume, not a per-trade footprint
-  data/market_repository.dart    market data interface (fetchCandles / fetchPrices, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
+  data/market_repository.dart    market data interface (fetchCandles / fetchPrices / fetchDayOpens, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
                                  (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
-  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() are testable top-level functions; watch* build a LiveConnection
-                                 over binanceStreamUri(); optional streamBaseUrl and connect (tests)
+  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() / parseDayOpens() are testable top-level functions; watch* build a
+                                 LiveConnection over binanceStreamUri(); fetchDayOpens(): ticker/tradingDay in chunks of 100, a rejected chunk asked
+                                 again symbol by symbol; optional streamBaseUrl and connect (tests)
   data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
-                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(); the legacy keys indicators / macd / ... / paneOrder
+                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList;
+                                 the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
-  state/app_state.dart           ChangeNotifier: watchlist, language, defaultSetup, one IndicatorSetup per symbol (setupFor(), openSymbol() copies the
-                                 default on first open), one RememberedView per chart (viewFor() / saveView(), never notifies), resetSymbol(),
-                                 makeDefault(); saved on change
+  state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
+                                 moveSymbol(), setSort(), group mutators, addSymbol(symbol, {groupId})), language, defaultSetup, one IndicatorSetup
+                                 per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
+                                 saveView(), never notifies), resetSymbol(), makeDefault(); saved on change
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
-  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume()
-  util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime()
-  screens/watchlist_screen.dart  home: watchlist and live prices from PriceFeed (pull to refresh), live only while its route is current and the app
-                                 visible; app bar menu → language dialog; not-live indication
+  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
+                                 day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
+  util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
+                                 formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour)
+  screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
+                                 only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
+                                 (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
+                                 rename / delete dialogs; app bar menu → language dialog; not-live indication
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
@@ -278,17 +290,22 @@ lib/
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
   util/                          formatting functions
-  models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data
+  models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
+                                 (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
-                                 settings_store_test: setup / view keys, legacy keys, unreadable values, 200 entries
-  state/                         AppState behavior and persistence (per symbol, views, reset and default); CandleFeed / PriceFeed
+                                 settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
+                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry)
+  state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
+                                 PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock)
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories)
-  widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area
+  widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
+                                 (hold under a pointer / scroll), groups
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
-  support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams
+  support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
+                                 day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
@@ -320,6 +337,8 @@ Principles (architecture conventions; the general principles are in the constitu
   `defaultSetup` when it has none) and writes only `setup.<SYMBOL>`; read them with `setupFor(symbol)`. `ChartScreen.initState()` calls
   `openSymbol(symbol)`, which copies the default on first open without notifying (safe during a build). A new indicator setting goes into
   `IndicatorSetup` (field, `copyWith`, `==`, JSON with its default for older stored values), not into a new key.
+  Watchlist lists are addressed by `ListId` (`ListId.all` = the `watchlist`, `ListId.group(id)`): `moveSymbol` / `setSort` take the list,
+  a sort never rewrites a manual order, an unknown group is invalid; `removeSymbol` removes from every group, `removeFromGroup` from one.
   Other setting types follow the same pattern with a new key in `SettingsStore`;
   read failures or corrupt data always return `null`, and `AppState` falls back to the default.
 - **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices with the settings of
@@ -401,6 +420,8 @@ Principles (architecture conventions; the general principles are in the constitu
 - REST: `https://data-api.binance.vision` (public market data, no key)
   - Candles: `GET /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000`
   - Prices and symbol list: `GET /api/v3/ticker/price`
+  - Day opens (00:00 UTC): `GET /api/v3/ticker/tradingDay?symbols=["BTCUSDT",...]&type=MINI` (at most 100 symbols; one unknown symbol
+    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol)
 - Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
   symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
 
@@ -418,10 +439,12 @@ newest candle).
 Done: `007-per-symbol-settings` (indicator setup per symbol shared by its intervals, remembered view per symbol and interval,
 "Reset this chart" and "Make default"; the settings of earlier versions become the default setup).
 
+Done: `008-watchlist-sort-groups` (change since 00:00 UTC with retries and a midnight refetch, manual order and a lasting sort per
+list held under a finger, groups as separate lists switched by chips).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-2. Watchlist sorting, groups, change percentage.
-3. Drawing tools (trend lines, horizontal lines), price alerts.
-4. Other market data sources.
+2. Drawing tools (trend lines, horizontal lines), price alerts.
+3. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

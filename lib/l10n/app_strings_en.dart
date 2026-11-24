@@ -169,4 +169,54 @@ final class AppStringsEn extends AppStrings {
   String get cancel => 'Cancel';
   @override
   String get confirm => 'Confirm';
+  @override
+  String get sort => 'Sort';
+  @override
+  String get sortManual => 'Manual order';
+  @override
+  String get sortNameAsc => 'Name A to Z';
+  @override
+  String get sortNameDesc => 'Name Z to A';
+  @override
+  String get sortPriceAsc => 'Price, low to high';
+  @override
+  String get sortPriceDesc => 'Price, high to low';
+  @override
+  String get sortChangeAsc => 'Change, low to high';
+  @override
+  String get sortChangeDesc => 'Change, high to low';
+  @override
+  String get rowMenu => 'More actions';
+  @override
+  String get listAll => 'All';
+  @override
+  String get newGroup => 'New group';
+  @override
+  String get renameGroup => 'Rename group';
+  @override
+  String get deleteGroup => 'Delete group';
+  @override
+  String deleteGroupMessage(String name) =>
+      'Delete the group "$name"? Its symbols stay in All.';
+  @override
+  String get groupName => 'Group name';
+  @override
+  String get groupNameEmpty => 'Enter a group name';
+  @override
+  String get groupNameDuplicate => 'This name is already used';
+  @override
+  String groupNameTooLong(int max) => 'At most $max characters';
+  @override
+  String get save => 'Save';
+  @override
+  String get emptyGroupHint =>
+      'No symbols in this group yet. Add one with +, or from a row menu in All.';
+  @override
+  String get groups => 'Groups';
+  @override
+  String get noGroupsHint =>
+      'No groups yet. Create one with New group at the top of the list.';
+  @override
+  String symbolAlreadyInGroup(String symbol, String group) =>
+      '$symbol is already in $group';
 }
