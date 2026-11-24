@@ -147,4 +147,65 @@ final class AppStringsZhHant extends AppStrings {
   String get paneOrderTitle => '圖表順序';
   @override
   String get paneOrderHint => '由上到下排列；未開啟的副圖不會顯示，但會保留位置';
+  @override
+  String get resetChart => '重設此圖表';
+  @override
+  String resetChartMessage(String symbol) =>
+      '$symbol 的指標會回到預設組，所有週期的圖表都會回到預設視圖。';
+  @override
+  String get makeDefault => '設為預設';
+  @override
+  String makeDefaultMessage(String symbol) =>
+      '之後第一次開啟的商品會使用 $symbol 的指標設定；其他商品維持不變。';
+  @override
+  String get cancel => '取消';
+  @override
+  String get confirm => '確定';
+  @override
+  String get sort => '排序';
+  @override
+  String get sortManual => '手動順序';
+  @override
+  String get sortNameAsc => '名稱 A 到 Z';
+  @override
+  String get sortNameDesc => '名稱 Z 到 A';
+  @override
+  String get sortPriceAsc => '價格由低到高';
+  @override
+  String get sortPriceDesc => '價格由高到低';
+  @override
+  String get sortChangeAsc => '漲跌幅由低到高';
+  @override
+  String get sortChangeDesc => '漲跌幅由高到低';
+  @override
+  String get rowMenu => '更多操作';
+  @override
+  String get listAll => '全部';
+  @override
+  String get newGroup => '新增群組';
+  @override
+  String get renameGroup => '重新命名群組';
+  @override
+  String get deleteGroup => '刪除群組';
+  @override
+  String deleteGroupMessage(String name) => '要刪除群組「$name」嗎？其中的商品仍會留在「全部」。';
+  @override
+  String get groupName => '群組名稱';
+  @override
+  String get groupNameEmpty => '請輸入群組名稱';
+  @override
+  String get groupNameDuplicate => '這個名稱已被使用';
+  @override
+  String groupNameTooLong(int max) => '名稱最多 $max 個字';
+  @override
+  String get save => '儲存';
+  @override
+  String get emptyGroupHint => '這個群組還沒有商品；可以按 + 新增，或從「全部」的列選單加入。';
+  @override
+  String get groups => '群組';
+  @override
+  String get noGroupsHint => '還沒有群組；請先在清單上方按「新增群組」。';
+  @override
+  String symbolAlreadyInGroup(String symbol, String group) =>
+      '$symbol 已在「$group」中';
 }

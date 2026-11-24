@@ -1,21 +1,144 @@
 import 'package:fin_chart/models/candle.dart';
+import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/widgets/chart_viewport.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Daily candles with indices [from] until [to] (exclusive).
 List<Candle> _candles(int from, int to) => [
-      for (var i = from; i < to; i++)
-        Candle(
-          time: DateTime.utc(2024).add(Duration(days: i)),
-          open: 1,
-          high: 2,
-          low: 0,
-          close: 1,
-          volume: 1,
-        ),
+      for (var i = from; i < to; i++) _candle(i),
     ];
 
+/// The daily candle of day [i] after 2024-01-01 UTC.
+Candle _candle(int i) => Candle(
+      time: DateTime.utc(2024).add(Duration(days: i)),
+      open: 1,
+      high: 2,
+      low: 0,
+      close: 1,
+      volume: 1,
+    );
+
+/// Expects [view] to show [visible] candles at [offset].
+void _expectView(ChartViewport view, double visible, double offset) {
+  expect((view.visible, view.offset), (visible, offset));
+}
+
 void main() {
+  group('ChartViewport.remember', () {
+    final candles = _candles(0, 100);
+
+    test('an aligned view is at the newest candle', () {
+      expect(
+        const ChartViewport(visible: 50).remember(candles),
+        const RememberedView(visible: 50),
+      );
+    });
+
+    test('a view in the empty area keeps its gap', () {
+      expect(
+        const ChartViewport(visible: 50, offset: -10).remember(candles),
+        const RememberedView(visible: 50, rightGap: 10),
+      );
+    });
+
+    test('a scrolled-back view keeps the time of its last candle', () {
+      expect(
+        const ChartViewport(visible: 50, offset: 30).remember(candles),
+        RememberedView(visible: 50, lastTime: candles[69].time),
+      );
+    });
+
+    test('an offset below one candle counts as at the newest candle', () {
+      expect(
+        const ChartViewport(visible: 50, offset: 0.9).remember(candles),
+        const RememberedView(visible: 50),
+      );
+    });
+
+    test('the last candle is the one at least partly in view', () {
+      // As the price legend: ceil(100 - 30.6) - 1 = 69.
+      expect(
+        const ChartViewport(visible: 50, offset: 30.6).remember(candles),
+        RememberedView(visible: 50, lastTime: candles[69].time),
+      );
+    });
+
+    test('without candles the view is at the newest candle', () {
+      expect(
+        const ChartViewport(visible: 50, offset: 30).remember(const []),
+        const RememberedView(visible: 50),
+      );
+    });
+  });
+
+  group('ChartViewport.restore', () {
+    test('no remembered view gives the default view', () {
+      _expectView(ChartViewport.restore(null, _candles(0, 200)), 120, 0);
+    });
+
+    test('a scrolled-back view ends at the same candle after an append', () {
+      final before = _candles(0, 100);
+      final remembered =
+          const ChartViewport(visible: 40, offset: 30).remember(before);
+      final after = _candles(0, 110);
+      final view = ChartViewport.restore(remembered, after);
+      _expectView(view, 40, 40);
+      // The last candle in view is still day 69.
+      expect(
+          after[after.length - 1 - view.offset.round()].time, before[69].time);
+    });
+
+    test('a view at the newest candle follows new candles', () {
+      final remembered =
+          const ChartViewport(visible: 40).remember(_candles(0, 100));
+      _expectView(ChartViewport.restore(remembered, _candles(0, 110)), 40, 0);
+    });
+
+    test('a last candle older than every candle gives the oldest, clamped', () {
+      final remembered =
+          RememberedView(visible: 40, lastTime: _candle(10).time);
+      final candles = _candles(50, 150);
+      // Index 0 would be offset 99; the highest offset is 100 - 10 = 90.
+      _expectView(ChartViewport.restore(remembered, candles), 40, 90);
+    });
+
+    test('a missing last candle gives the earlier one', () {
+      // Days 0, 2, 4, ..., 98.
+      final candles = [for (var i = 0; i < 100; i += 2) _candle(i)];
+      final remembered = RememberedView(visible: 20, lastTime: _candle(3).time);
+      // Day 2 is index 1 of 50 candles: offset 50 - 1 - 1 = 48 clamps to 40.
+      _expectView(ChartViewport.restore(remembered, candles), 20, 40);
+      final later = RememberedView(visible: 20, lastTime: _candle(61).time);
+      // Day 60 is index 30: offset 50 - 1 - 30 = 19.
+      _expectView(ChartViewport.restore(later, candles), 20, 19);
+    });
+
+    test('a gap wider than the limit is clamped', () {
+      const remembered = RememberedView(visible: 40, rightGap: 100);
+      _expectView(
+        ChartViewport.restore(remembered, _candles(0, 100)),
+        40,
+        ChartViewport.minOffset(40),
+      );
+    });
+
+    test('remember and restore round trip', () {
+      final candles = _candles(0, 200);
+      for (final (visible, offset) in [
+        (50.0, 0.0),
+        (50.0, -10.0),
+        (50.0, 30.0),
+        (50.0, 190.0),
+        (10.0, 1.0),
+        (200.0, 0.0),
+      ]) {
+        final view = ChartViewport(visible: visible, offset: offset).clamp(200);
+        final back = ChartViewport.restore(view.remember(candles), candles);
+        _expectView(back, view.visible, view.offset);
+      }
+    });
+  });
+
   group('ChartViewport.follow', () {
     final old = _candles(0, 100);
     final appended = _candles(0, 101);

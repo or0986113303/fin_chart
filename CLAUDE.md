@@ -10,6 +10,10 @@ details and the architecture conventions; it does not repeat the principles.
 ## Response Language
 
 - Reply to the user in Traditional Chinese, including explanations, summaries and questions.
+  This covers messages between tool calls, questions with choices (question, header, labels, descriptions)
+  and Bash command descriptions too.
+- Visible thinking is written in Traditional Chinese as well (best effort: hidden thinking cannot be checked;
+  readable thinking in English is reported after each step).
 - Everything written to a file is English: code, comments, test names, documents, specs, commit
   messages, PR descriptions, script output. Only the conversation with the user is in Chinese.
 - Keep code, identifiers, commands, file paths and error messages as-is in replies (do not translate).
@@ -25,7 +29,7 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion report) | `scripts/check.sh` |
+| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion and lock file reports) | `scripts/check.sh` |
 | Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
@@ -38,7 +42,9 @@ details and the architecture conventions; it does not repeat the principles.
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
-| Judge a reply text like the Stop hook (`pass` or `send back`) | `dart tool/reply_language.dart --file <path>` |
+| Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
+| Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
+| Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -69,7 +75,7 @@ details and the architecture conventions; it does not repeat the principles.
 All test, analyzer and language check output is saved in `.dev/logs/`:
 `test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `emulator-tests-latest.log`,
 `android-device-tests-latest.log`,
-`assertions-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
+`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -82,7 +88,7 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 | 1. Specify (start on `develop`) | `/speckit-specify <description>` | branch `NNN-slug`, `specs/NNN-slug/spec.md` |
 | 2. Clarify (when the spec is ambiguous) | `/speckit-clarify` | answers recorded in `spec.md` |
 | 3. Plan | `/speckit-plan` | `plan.md` (with **Design Delta**), `research.md`, `data-model.md`, `quickstart.md`, `contracts/` |
-| 4. Transition documents | write by hand | `legacy-design.md`, `format-comparison.md` (see below) |
+| 4. Dual design documents | write by hand | `legacy-design.md`, `format-comparison.md` (see below) |
 | 5. Confirm | summarize the design to the user and wait | — |
 | 6. Tasks | `/speckit-tasks` | `tasks.md` |
 | 7. Consistency | `/speckit-analyze` | report; fix the documents until it is clean |
@@ -96,13 +102,14 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 - **Design Delta**: `plan.md` compares the plan with `specs/architecture.md` and the related
   `specs/NNN-*/` and `specs/legacy/` documents (components, flows, classes, stored data → files and
   classes added / changed / removed, conflicts, whether `architecture.md` must change).
-- **Transition period** (until three features have finished it, counting from `002`):
-  each feature also gets `legacy-design.md` (from `.specify/templates/overrides/legacy-design-template.md`;
+- **Dual design documents** (Constitution "Dual Design Documents", v1.1.0, adopted permanently on 2026-11-23
+  after the transition period of `002`–`004` and `005`): every feature, bug fixes included, also gets
+  `legacy-design.md` (from `.specify/templates/overrides/legacy-design-template.md`;
   background, at least two options, component / flow / class Mermaid diagrams), written from the spec
   without copying `plan.md`, and `format-comparison.md` (from `format-comparison-template.md`), which
   records how the two formats differ and, after implementation, which predicted the actual changes better.
-  Spec Kit documents are authoritative for implementation. After the third feature, the comparisons decide
-  whether the legacy format is dropped (a constitution amendment).
+  Spec Kit documents are authoritative for implementation. A bug fix may keep both short; dropping the
+  requirement is a constitution amendment.
 - **Templates**: Spec Kit resolves `.specify/templates/overrides/` first. `plan-template.md` and
   `tasks-template.md` there are copies of the 1.4.3 built-ins extended for this project; after a Spec Kit
   upgrade, merge upstream template changes into them by hand. Do not edit `.claude/skills/speckit-*` or the
@@ -146,12 +153,21 @@ every change yourself and `scripts/session_show.sh` at the start.)
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
 errors or warnings are reported back immediately. Fix them before continuing.
 
-Two hooks guard the reply language (`004-dev-guardrails`, contract `specs/004-dev-guardrails/contracts/guardrails.md`):
+Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
+`specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
+prose the same way (code, paths and identifiers removed: English when it has no Han ideograph and at least 30 Latin letters,
+10 for a command description) through `tool/reply_language.dart`:
 - `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
-- `Stop` (`stop_reply_language.sh` → `tool/reply_language.dart`) checks the final reply: when its prose (code, paths and
-  identifiers removed) has no Han ideograph and at least 30 Latin letters, the turn is sent back once to be rewritten in
-  Traditional Chinese. A turn already sent back, unreadable input or a missing `dart` always passes, so the hook never blocks
-  the session. Messages between tool calls and sub-agent reports are covered only by the reminder.
+- `PreToolUse` for `AskUserQuestion|Bash` (`pre_tool_language.sh`, `--hook pre-tool`): an English question with choices or Bash
+  `description` is denied once, so it is asked or run again in Traditional Chinese; the same input again passes.
+- `PostToolUse` for every tool (`post_tool_language.sh`, `--hook post-tool`): English text, and readable English thinking, written
+  since the last step is reported back once (from the transcript, read incrementally; offset and denied inputs per session in
+  `.dev/hooks/<session_id>.json`).
+- `Stop` (`stop_reply_language.sh`): judges every text of the turn from the transcript (the final reply alone when the transcript
+  cannot be read) and sends the turn back once: with the 004 reason when only the final reply is English, otherwise quoting the
+  English messages to be restated. Thinking is never judged here.
+A turn already sent back, unreadable input or a missing `dart` always passes, so the hooks never block the session.
+Sub-agent reports (sidechain lines) are not checked.
 
 `scripts/check.sh` ends with the assertion report (`scripts/assertion_report.sh` → `tool/assertion_report.dart`): assertions and
 test cases under `test/` changed or removed since the branch forked from `develop`, and added `skip:` markers, with the old
@@ -220,52 +236,83 @@ lib/
   models/delta_config.dart       volume Delta settings (enabled)
   models/cvd_config.dart         cumulative volume Delta (CVD) settings (enabled, reset: CvdReset none/daily/weekly, UTC)
   models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
+  models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
+                                 pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
+  models/remembered_view.dart    ChartKey (symbol + interval, storageKey `view.<SYMBOL>.<interval>`) and RememberedView (visible, lastTime = start time
+                                 of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
+  models/day_open.dart           DayOpen (open, start = 00:00 UTC; isFor(now)) and dayChangePercent(price, open), pure
+  models/list_sort.dart          SortKey (name / price / change), ListSort (manual or key + descending; storage form `manual`, `change-desc`, ...),
+                                 sortSymbols(manual, sort, prices, changes): stable, names ignoring case, missing values last, pure
+  models/watch_group.dart        ListId (ListId.all or ListId.group(id); storage form `all` / `g<n>`), WatchGroup (id `g<n>`, name, symbols = its manual
+                                 order), GroupNameError, validateGroupName() (trimmed, empty / > 40 / duplicate ignoring case), nextGroupId(), pure
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
   indicators/bollinger.dart      bollinger() → BollingerResult (middle / upper / lower), population standard deviation, pure function
   indicators/volume_delta.dart   volumeDelta() (2·taker buy volume − volume), cumulativeDelta() (running sum, drawn as a line),
                                  reset per UTC day / week by CvdReset; estimated from candle-level taker buy volume, not a per-trade footprint
-  data/market_repository.dart    market data interface (fetchCandles / fetchPrices, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
+  data/market_repository.dart    market data interface (fetchCandles / fetchPrices / fetchDayOpens, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
                                  (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
-  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() are testable top-level functions; watch* build a LiveConnection
-                                 over binanceStreamUri(); optional streamBaseUrl and connect (tests)
+  data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() / parseDayOpens() are testable top-level functions; watch* build a
+                                 LiveConnection over binanceStreamUri(); fetchDayOpens(): ticker/tradingDay in chunks of 100, a rejected chunk asked
+                                 again symbol by symbol; optional streamBaseUrl and connect (tests)
   data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
-  data/settings_store.dart       SharedPreferences: watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd (JSON), paneOrder (string list),
-                                 language (tag string)
-  state/app_state.dart           ChangeNotifier: watchlist, moving averages, Bollinger Bands, volume / Delta / CVD / RSI / MACD settings, pane order,
-                                 language; saved on change
+  data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
+                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList;
+                                 the legacy keys indicators / macd / ... / paneOrder
+                                 are only read (loadLegacySetup(), while defaultSetup is absent), never written
+  state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
+                                 moveSymbol(), setSort(), group mutators, addSymbol(symbol, {groupId})), language, defaultSetup, one IndicatorSetup
+                                 per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
+                                 saveView(), never notifies), resetSymbol(), makeDefault(); saved on change
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
-  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume()
-  util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime()
-  screens/watchlist_screen.dart  home: watchlist and live prices from PriceFeed (pull to refresh), live only while its route is current and the app
-                                 visible; app bar menu → language dialog; not-live indication
+  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
+                                 day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
+  util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
+                                 formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour)
+  screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
+                                 only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
+                                 (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
+                                 rename / delete dialogs; app bar menu → language dialog; not-live indication
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
-  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators and passes
-                                 them to CandleChart; not-live indication
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount) + CandleChartPainter (price pane + bands + sub-panes)
-  widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt), pure
-  widgets/indicator_sheet.dart   indicator bottom sheet (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches and parameters; pane order)
+  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
+                                 setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
+                                 not-live indication
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged) + CandleChartPainter (price pane + bands + sub-panes)
+  widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
+  widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
+                                 and parameters; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
   util/                          formatting functions
-  data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock)
-  state/                         AppState behavior and persistence; CandleFeed / PriceFeed
+  models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
+                                 (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId
+  data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
+                                 settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
+                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry)
+  state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
+                                 PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock)
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
-  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O,
-                                 both hook wrappers), assertion_report (scanner, diff parser, end to end in throwaway git repositories)
-  widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area
+  tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
+                                 over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
+                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories)
+  widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
+                                 (hold under a pointer / scroll), groups
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
-  support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams
+  support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
+                                 day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
-  reply_language.dart            Stop hook logic: is the final reply's prose Chinese? (pass / send back once); `--file` for manual use
+  reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
+                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
+  transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
   assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
+  lock_report.dart               report of pubspec.lock package version changes since HEAD and whether pubspec.yaml changed
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```
@@ -283,14 +330,22 @@ Principles (architecture conventions; the general principles are in the constitu
   **not** `package:flutter/material.dart`. New files use the same import (`gestures` and `foundation` still come from `flutter/`).
 - **Passing state**: no provider or similar package. `AppState` and `MarketRepository` are passed down through constructors
   (`FinChartApp` → `WatchlistScreen` → `ChartScreen` → `IndicatorSheet`); screens listen with `ListenableBuilder`.
-- **AppState mutators**: validate first and return `false` without changing state when invalid; when valid, update →
-  `notifyListeners()` → write to `SettingsStore`. Moving averages are deduplicated by `id` (`'<type>-<period>'`) and sorted by period.
-  New setting types follow the same pattern with a new key in `SettingsStore`;
+- **AppState mutators**: validate first and return `false` without changing state when invalid; an unchanged value returns `true`
+  without notifying or writing; when valid and changed, update → `notifyListeners()` → write to `SettingsStore`. Moving averages are
+  deduplicated by `id` (`'<type>-<period>'`) and sorted by period.
+  Indicator settings are per symbol: every indicator mutator takes `String symbol` first, changes only that symbol's own setup (a copy of
+  `defaultSetup` when it has none) and writes only `setup.<SYMBOL>`; read them with `setupFor(symbol)`. `ChartScreen.initState()` calls
+  `openSymbol(symbol)`, which copies the default on first open without notifying (safe during a build). A new indicator setting goes into
+  `IndicatorSetup` (field, `copyWith`, `==`, JSON with its default for older stored values), not into a new key.
+  Watchlist lists are addressed by `ListId` (`ListId.all` = the `watchlist`, `ListId.group(id)`): `moveSymbol` / `setSort` take the list,
+  a sort never rewrites a manual order, an unknown group is invalid; `removeSymbol` removes from every group, `removeFromGroup` from one.
+  Other setting types follow the same pattern with a new key in `SettingsStore`;
   read failures or corrupt data always return `null`, and `AppState` falls back to the default.
-- **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices;
+- **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices with the settings of
+  `state.setupFor(symbol)`;
   price pane overlay lines are wrapped in `ChartOverlay`, price pane bands (upper / middle / lower + fill, e.g. Bollinger Bands) in `ChartBand`,
   and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`);
-  `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `AppState.paneOrder`, by default
+  `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `setupFor(symbol).paneOrder`, by default
   price → volume → Delta/CVD → RSI → MACD; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
   is passed as `CandleChart.pricePaneIndex` (the number of sub-panes above the price pane), and `PaneLayout` computes each pane's top.
   A new sub-pane type also needs a `ChartPane` value (previously saved orders get it appended automatically).
@@ -302,7 +357,11 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
   and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
   `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
-  view only when `viewResetCount` changes (loads); other candle list changes keep it with `ChartViewport.follow()`. The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
+  view only when `viewResetCount` changes (loads, and a confirmed "Reset this chart" through `ChartScreen._manualResets`), to
+  `ChartViewport.restore(initialView, candles)`: the chart's remembered view (`AppState.viewFor(symbol, interval)`) or the default view;
+  other candle list changes keep it with `ChartViewport.follow()`. The view is reported with `onViewChanged(viewport.remember(candles))`
+  when a drag or pinch ends and after each wheel zoom step (never per frame, live update or crosshair), and `ChartScreen._saveView()`
+  ignores it while the feed is loading (the previous interval's candles are still shown). The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
   each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
   Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
   pane and the sub-panes.
@@ -361,6 +420,8 @@ Principles (architecture conventions; the general principles are in the constitu
 - REST: `https://data-api.binance.vision` (public market data, no key)
   - Candles: `GET /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000`
   - Prices and symbol list: `GET /api/v3/ticker/price`
+  - Day opens (00:00 UTC): `GET /api/v3/ticker/tradingDay?symbols=["BTCUSDT",...]&type=MINI` (at most 100 symbols; one unknown symbol
+    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol)
 - Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
   symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
 
@@ -375,11 +436,15 @@ ARB can be reconsidered (`AppStrings` member names already follow ARB key style)
 Done: `005-live-updates` (live newest candle and watchlist prices over WebSocket, reconnect with catch-up, empty area right of the
 newest candle).
 
+Done: `007-per-symbol-settings` (indicator setup per symbol shared by its intervals, remembered view per symbol and interval,
+"Reset this chart" and "Make default"; the settings of earlier versions become the default setup).
+
+Done: `008-watchlist-sort-groups` (change since 00:00 UTC with retries and a midnight refetch, manual order and a lasting sort per
+list held under a finger, groups as separate lists switched by chips).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-2. Indicator settings and visible range remembered per symbol / interval.
-3. Watchlist sorting, groups, change percentage.
-4. Drawing tools (trend lines, horizontal lines), price alerts.
-5. Other market data sources.
+2. Drawing tools (trend lines, horizontal lines), price alerts.
+3. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

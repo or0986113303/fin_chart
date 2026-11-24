@@ -5,18 +5,33 @@ import '../indicators/volume_delta.dart';
 import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
 import '../models/indicator_config.dart';
+import '../models/indicator_setup.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
 
-/// Indicator panel: moving averages and Bollinger Bands on the price chart,
-/// plus the volume, delta, CVD, RSI and MACD sub-charts.
+/// Indicator panel of one symbol: moving averages and Bollinger Bands on the
+/// price chart, plus the volume, delta, CVD, RSI and MACD sub-charts.
 class IndicatorSheet extends StatefulWidget {
-  const IndicatorSheet({super.key, required this.state});
+  const IndicatorSheet({
+    super.key,
+    required this.state,
+    required this.symbol,
+    this.onReset,
+  });
 
   final AppState state;
+
+  /// The symbol whose setup is shown and changed.
+  final String symbol;
+
+  /// Called after a confirmed reset of [symbol], before the sheet closes.
+  final VoidCallback? onReset;
+
+  /// The setup of [symbol].
+  IndicatorSetup get setup => state.setupFor(symbol);
 
   @override
   State<IndicatorSheet> createState() => _IndicatorSheetState();
@@ -34,25 +49,25 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
   _MaError? _maError;
 
   late final TextEditingController _macdFast =
-      TextEditingController(text: '${widget.state.macd.fast}');
+      TextEditingController(text: '${widget.setup.macd.fast}');
   late final TextEditingController _macdSlow =
-      TextEditingController(text: '${widget.state.macd.slow}');
+      TextEditingController(text: '${widget.setup.macd.slow}');
   late final TextEditingController _macdSignal =
-      TextEditingController(text: '${widget.state.macd.signal}');
+      TextEditingController(text: '${widget.setup.macd.signal}');
   bool _macdInvalid = false;
 
   late final TextEditingController _volumeMa =
-      TextEditingController(text: '${widget.state.volume.maPeriod}');
+      TextEditingController(text: '${widget.setup.volume.maPeriod}');
   bool _volumeInvalid = false;
 
   late final TextEditingController _rsiPeriod =
-      TextEditingController(text: '${widget.state.rsi.period}');
+      TextEditingController(text: '${widget.setup.rsi.period}');
   bool _rsiInvalid = false;
 
   late final TextEditingController _bbPeriod =
-      TextEditingController(text: '${widget.state.bollinger.period}');
+      TextEditingController(text: '${widget.setup.bollinger.period}');
   late final TextEditingController _bbMultiplier = TextEditingController(
-    text: BollingerConfig.formatMultiplier(widget.state.bollinger.multiplier),
+    text: BollingerConfig.formatMultiplier(widget.setup.bollinger.multiplier),
   );
   bool _bbInvalid = false;
 
@@ -77,7 +92,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
         slow != null &&
         signal != null &&
         await widget.state.setMacd(
-          widget.state.macd.copyWith(fast: fast, slow: slow, signal: signal),
+          widget.symbol,
+          widget.setup.macd.copyWith(fast: fast, slow: slow, signal: signal),
         );
     if (!mounted) {
       return;
@@ -89,7 +105,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     final period = int.tryParse(_volumeMa.text.trim());
     final ok = period != null &&
         await widget.state.setVolume(
-          widget.state.volume.copyWith(maPeriod: period),
+          widget.symbol,
+          widget.setup.volume.copyWith(maPeriod: period),
         );
     if (!mounted) {
       return;
@@ -103,7 +120,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     final ok = period != null &&
         multiplier != null &&
         await widget.state.setBollinger(
-          widget.state.bollinger.copyWith(
+          widget.symbol,
+          widget.setup.bollinger.copyWith(
             period: period,
             multiplier: multiplier,
           ),
@@ -117,7 +135,10 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
   Future<void> _applyRsi() async {
     final period = int.tryParse(_rsiPeriod.text.trim());
     final ok = period != null &&
-        await widget.state.setRsi(widget.state.rsi.copyWith(period: period));
+        await widget.state.setRsi(
+          widget.symbol,
+          widget.setup.rsi.copyWith(period: period),
+        );
     if (!mounted) {
       return;
     }
@@ -154,19 +175,19 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
 
   /// Whether [pane] is currently drawn on the chart.
   bool _paneShown(ChartPane pane) {
-    final state = widget.state;
+    final setup = widget.setup;
     return switch (pane) {
       ChartPane.price => true,
-      ChartPane.volume => state.volume.enabled,
-      ChartPane.delta => state.delta.enabled || state.cvd.enabled,
-      ChartPane.rsi => state.rsi.enabled,
-      ChartPane.macd => state.macd.enabled,
+      ChartPane.volume => setup.volume.enabled,
+      ChartPane.delta => setup.delta.enabled || setup.cvd.enabled,
+      ChartPane.rsi => setup.rsi.enabled,
+      ChartPane.macd => setup.macd.enabled,
     };
   }
 
   /// One row per pane in the current order, with move up / down buttons.
   List<Widget> _paneOrderRows(AppStrings strings) {
-    final order = widget.state.paneOrder;
+    final order = widget.setup.paneOrder;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return [
       for (var i = 0; i < order.length; i++)
@@ -185,8 +206,9 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
               key: ValueKey('pane-up-${order[i].name}'),
               tooltip: strings.moveUp,
               icon: const Icon(Icons.arrow_upward),
-              onPressed:
-                  i == 0 ? null : () => widget.state.movePaneBy(order[i], -1),
+              onPressed: i == 0
+                  ? null
+                  : () => widget.state.movePaneBy(widget.symbol, order[i], -1),
             ),
             IconButton(
               key: ValueKey('pane-down-${order[i].name}'),
@@ -194,7 +216,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
               icon: const Icon(Icons.arrow_downward),
               onPressed: i == order.length - 1
                   ? null
-                  : () => widget.state.movePaneBy(order[i], 1),
+                  : () => widget.state.movePaneBy(widget.symbol, order[i], 1),
             ),
           ],
         ),
@@ -289,6 +311,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       return;
     }
     final added = await widget.state.addIndicator(
+      widget.symbol,
       IndicatorConfig(type: _type, period: period, colorValue: _color),
     );
     if (!mounted) {
@@ -300,6 +323,69 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
         _period.clear();
       }
     });
+  }
+
+  /// Asks for confirmation; true only when the confirm button was tapped.
+  Future<bool> _confirm({
+    required String title,
+    required String message,
+    required String keyPrefix,
+  }) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final strings = AppStrings.of(context);
+        return AlertDialog(
+          title: Text(title),
+          content: Text(message),
+          actions: [
+            TextButton(
+              key: Key('cancel-$keyPrefix'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(strings.cancel),
+            ),
+            TextButton(
+              key: Key('confirm-$keyPrefix'),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(strings.confirm),
+            ),
+          ],
+        );
+      },
+    );
+    return confirmed ?? false;
+  }
+
+  /// Resets the symbol after confirmation, then closes the sheet.
+  Future<void> _reset(AppStrings strings) async {
+    final confirmed = await _confirm(
+      title: strings.resetChart,
+      message: strings.resetChartMessage(widget.symbol),
+      keyPrefix: 'reset',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    await widget.state.resetSymbol(widget.symbol);
+    if (!mounted) {
+      return;
+    }
+    widget.onReset?.call();
+    Navigator.of(context).pop();
+  }
+
+  /// Makes the symbol's setup the default after confirmation; the sheet
+  /// stays open.
+  Future<void> _makeDefault(AppStrings strings) async {
+    final confirmed = await _confirm(
+      title: strings.makeDefault,
+      message: strings.makeDefaultMessage(widget.symbol),
+      keyPrefix: 'make-default',
+    );
+    if (!confirmed || !mounted) {
+      return;
+    }
+    await widget.state.makeDefault(widget.symbol);
   }
 
   String? _maErrorText(AppStrings strings) => switch (_maError) {
@@ -332,7 +418,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
         child: ListenableBuilder(
           listenable: widget.state,
           builder: (context, _) {
-            final indicators = widget.state.indicators;
+            final indicators = widget.setup.indicators;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -357,8 +443,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                         key: ValueKey('remove-indicator-${indicator.id}'),
                         tooltip: strings.remove,
                         icon: const Icon(Icons.delete_outline),
-                        onPressed: () =>
-                            widget.state.removeIndicator(indicator.id),
+                        onPressed: () => widget.state
+                            .removeIndicator(widget.symbol, indicator.id),
                       ),
                     ],
                   ),
@@ -424,9 +510,10 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 _subChartHeader(
                   strings.bollingerTitle,
                   const Key('bollinger-switch'),
-                  widget.state.bollinger.enabled,
+                  widget.setup.bollinger.enabled,
                   (value) => widget.state.setBollinger(
-                    widget.state.bollinger.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.bollinger.copyWith(enabled: value),
                   ),
                 ),
                 Row(
@@ -488,9 +575,10 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 _subChartHeader(
                   strings.volumeTitle,
                   const Key('volume-switch'),
-                  widget.state.volume.enabled,
+                  widget.setup.volume.enabled,
                   (value) => widget.state.setVolume(
-                    widget.state.volume.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.volume.copyWith(enabled: value),
                   ),
                 ),
                 _periodRow(
@@ -516,18 +604,20 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   strings.deltaHistogram,
                   strings.deltaHistogramHint,
                   const Key('delta-switch'),
-                  widget.state.delta.enabled,
+                  widget.setup.delta.enabled,
                   (value) => widget.state.setDelta(
-                    widget.state.delta.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.delta.copyWith(enabled: value),
                   ),
                 ),
                 _switchRow(
                   strings.cvdLine,
                   strings.cvdLineHint,
                   const Key('cvd-switch'),
-                  widget.state.cvd.enabled,
+                  widget.setup.cvd.enabled,
                   (value) => widget.state.setCvd(
-                    widget.state.cvd.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.cvd.copyWith(enabled: value),
                   ),
                 ),
                 const SizedBox(height: 8),
@@ -556,18 +646,20 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                       ),
                     ),
                   ],
-                  selected: {widget.state.cvd.reset},
+                  selected: {widget.setup.cvd.reset},
                   onSelectionChanged: (selection) => widget.state.setCvd(
-                    widget.state.cvd.copyWith(reset: selection.single),
+                    widget.symbol,
+                    widget.setup.cvd.copyWith(reset: selection.single),
                   ),
                 ),
                 const Divider(height: 32),
                 _subChartHeader(
                   strings.rsiTitle,
                   const Key('rsi-switch'),
-                  widget.state.rsi.enabled,
+                  widget.setup.rsi.enabled,
                   (value) => widget.state.setRsi(
-                    widget.state.rsi.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.rsi.copyWith(enabled: value),
                   ),
                 ),
                 _periodRow(
@@ -588,9 +680,10 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 _subChartHeader(
                   strings.macdTitle,
                   const Key('macd-switch'),
-                  widget.state.macd.enabled,
+                  widget.setup.macd.enabled,
                   (value) => widget.state.setMacd(
-                    widget.state.macd.copyWith(enabled: value),
+                    widget.symbol,
+                    widget.setup.macd.copyWith(enabled: value),
                   ),
                 ),
                 Row(
@@ -641,6 +734,22 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                 _hint(strings.paneOrderHint),
                 const SizedBox(height: 4),
                 ..._paneOrderRows(strings),
+                const Divider(height: 32),
+                Wrap(
+                  spacing: 8,
+                  children: [
+                    TextButton(
+                      key: const Key('reset-symbol'),
+                      onPressed: () => _reset(strings),
+                      child: Text(strings.resetChart),
+                    ),
+                    TextButton(
+                      key: const Key('make-default'),
+                      onPressed: () => _makeDefault(strings),
+                      child: Text(strings.makeDefault),
+                    ),
+                  ],
+                ),
               ],
             );
           },

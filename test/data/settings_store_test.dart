@@ -1,0 +1,304 @@
+import 'dart:convert';
+
+import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/indicator_setup.dart';
+import 'package:fin_chart/models/list_sort.dart';
+import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/pane_order.dart';
+import 'package:fin_chart/models/remembered_view.dart';
+import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/watch_group.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  setUp(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('list sorts', () {
+    test('nothing stored reads as null', () async {
+      expect(await SettingsStore().loadListSorts(), isNull);
+    });
+
+    test('saved sorts are read back; manual ones are not stored', () async {
+      await SettingsStore().saveListSorts({
+        ListId.all: const ListSort(SortKey.change, descending: true),
+        const ListId.group('g1'): const ListSort(SortKey.name),
+        const ListId.group('g2'): ListSort.manual,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('listSorts')!),
+        {
+          'v': 1,
+          'sorts': {'all': 'change-desc', 'g1': 'name-asc'},
+        },
+      );
+      expect(await SettingsStore().loadListSorts(), {
+        ListId.all: const ListSort(SortKey.change, descending: true),
+        const ListId.group('g1'): const ListSort(SortKey.name),
+      });
+    });
+
+    test('an unreadable value reads as null', () async {
+      for (final Object value in [
+        '{',
+        '[]',
+        '{"v":2,"sorts":{"all":"name-asc"}}',
+        '{"v":1}',
+        '{"v":1,"sorts":[]}',
+        42,
+      ]) {
+        SharedPreferences.setMockInitialValues({'listSorts': value});
+        expect(await SettingsStore().loadListSorts(), isNull, reason: '$value');
+      }
+    });
+
+    test('entries with an unknown list or sort are skipped', () async {
+      SharedPreferences.setMockInitialValues({
+        'listSorts': jsonEncode({
+          'v': 1,
+          'sorts': {
+            'all': 'price-asc',
+            'g1': 'volume-desc',
+            '': 'name-asc',
+            'g2': 7,
+            'g3': 'change-asc',
+          },
+        }),
+      });
+      expect(await SettingsStore().loadListSorts(), {
+        ListId.all: const ListSort(SortKey.price),
+        const ListId.group('g3'): const ListSort(SortKey.change),
+      });
+    });
+  });
+
+  group('groups and shown list', () {
+    const majors = WatchGroup(
+      id: 'g1',
+      name: 'Majors',
+      symbols: ['BTCUSDT', 'ETHUSDT'],
+    );
+    const empty = WatchGroup(id: 'g3', name: 'Watching');
+
+    Future<void> storeGroups(List<Object?> groups) async {
+      SharedPreferences.setMockInitialValues({
+        'groups': jsonEncode({'v': 1, 'groups': groups}),
+      });
+    }
+
+    test('nothing stored reads as null', () async {
+      expect(await SettingsStore().loadGroups(), isNull);
+      expect(await SettingsStore().loadShownList(), isNull);
+    });
+
+    test('saved groups and the shown list are read back', () async {
+      await SettingsStore().saveGroups([majors, empty]);
+      await SettingsStore().saveShownList(const ListId.group('g3'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('groups')!), {
+        'v': 1,
+        'groups': [
+          {
+            'id': 'g1',
+            'name': 'Majors',
+            'symbols': ['BTCUSDT', 'ETHUSDT'],
+          },
+          {'id': 'g3', 'name': 'Watching', 'symbols': <String>[]},
+        ],
+      });
+      expect(prefs.getString('shownList'), 'g3');
+      expect(await SettingsStore().loadGroups(), [majors, empty]);
+      expect(
+        await SettingsStore().loadShownList(),
+        const ListId.group('g3'),
+      );
+      await SettingsStore().saveShownList(ListId.all);
+      expect(await SettingsStore().loadShownList(), ListId.all);
+    });
+
+    test('unreadable groups read as null', () async {
+      for (final Object value in [
+        '{',
+        '[]',
+        '{"v":2,"groups":[]}',
+        '{"v":1}',
+        '{"v":1,"groups":{}}',
+        42,
+      ]) {
+        SharedPreferences.setMockInitialValues({'groups': value});
+        expect(await SettingsStore().loadGroups(), isNull, reason: '$value');
+      }
+    });
+
+    test('an unreadable shown list reads as null', () async {
+      for (final Object value in ['', 42]) {
+        SharedPreferences.setMockInitialValues({'shownList': value});
+        expect(
+          await SettingsStore().loadShownList(),
+          isNull,
+          reason: '$value',
+        );
+      }
+    });
+
+    test('groups with an invalid id or name are skipped', () async {
+      await storeGroups([
+        {'id': 'x1', 'name': 'Bad id', 'symbols': <String>[]},
+        {'id': 'g0', 'name': 'Zero', 'symbols': <String>[]},
+        {'id': 'g2', 'name': '   ', 'symbols': <String>[]},
+        {'id': 'g4', 'name': 'n' * 41, 'symbols': <String>[]},
+        {'id': 'g5', 'name': 7, 'symbols': <String>[]},
+        'not a group',
+        {'id': 'g6', 'name': 'Bad symbols', 'symbols': 'BTCUSDT'},
+        {
+          'id': 'g1',
+          'name': ' Majors ',
+          'symbols': ['BTCUSDT', 'ETHUSDT'],
+        },
+      ]);
+      expect(await SettingsStore().loadGroups(), [majors]);
+    });
+
+    test('of groups sharing an id or a name the first is kept', () async {
+      await storeGroups([
+        {
+          'id': 'g1',
+          'name': 'Majors',
+          'symbols': ['BTCUSDT', 'ETHUSDT'],
+        },
+        {'id': 'g1', 'name': 'Other', 'symbols': <String>[]},
+        {'id': 'g2', 'name': 'MAJORS', 'symbols': <String>[]},
+        {'id': 'g3', 'name': 'Watching', 'symbols': <String>[]},
+      ]);
+      expect(await SettingsStore().loadGroups(), [majors, empty]);
+    });
+  });
+
+  group('indicator setups', () {
+    final custom = IndicatorSetup.defaults.copyWith(
+      rsi: const RsiConfig(enabled: true, period: 7),
+      macd: const MacdConfig(enabled: true),
+    );
+    final customJson = jsonEncode(custom.toJson());
+
+    test('an absent default setup is reported as absent', () async {
+      final stored = await SettingsStore().loadDefaultSetup();
+      expect((stored.present, stored.setup), (false, null));
+    });
+
+    test('an unreadable default setup is present without a setup', () async {
+      for (final Object value in ['{', '{"v":2}', 42]) {
+        SharedPreferences.setMockInitialValues({'defaultSetup': value});
+        final stored = await SettingsStore().loadDefaultSetup();
+        expect((stored.present, stored.setup), (true, null), reason: '$value');
+      }
+    });
+
+    test('a saved default setup is read back', () async {
+      await SettingsStore().saveDefaultSetup(custom);
+      final stored = await SettingsStore().loadDefaultSetup();
+      expect((stored.present, stored.setup), (true, custom));
+    });
+
+    test('the legacy keys give the setup of earlier versions', () async {
+      SharedPreferences.setMockInitialValues({
+        'rsi': '{"enabled":true,"period":7}',
+        'macd': 'not json',
+        'paneOrder': ['macd', 'price', 'volume', 'delta', 'rsi'],
+      });
+      expect(
+        await SettingsStore().loadLegacySetup(),
+        IndicatorSetup.defaults.copyWith(
+          rsi: const RsiConfig(enabled: true, period: 7),
+          paneOrder: const [
+            ChartPane.macd,
+            ChartPane.price,
+            ChartPane.volume,
+            ChartPane.delta,
+            ChartPane.rsi,
+          ],
+        ),
+      );
+    });
+
+    test('an empty store gives the built-in defaults as legacy setup',
+        () async {
+      expect(await SettingsStore().loadLegacySetup(), IndicatorSetup.defaults);
+    });
+
+    test('symbol setups are saved and loaded, skipping unreadable ones',
+        () async {
+      SharedPreferences.setMockInitialValues({
+        'setup.ETHUSDT': '{',
+        'setup.SOLUSDT': 7,
+        'setup.': customJson,
+        'defaultSetup': customJson,
+      });
+      await SettingsStore().saveSetup('BTCUSDT', custom);
+      expect(await SettingsStore().loadSetups(), {'BTCUSDT': custom});
+    });
+  });
+
+  group('remembered views', () {
+    final time = DateTime.utc(2024, 3, 1);
+
+    test('saved views are loaded per symbol and interval', () async {
+      final store = SettingsStore();
+      final views = {
+        const ChartKey('BTCUSDT', '4h'): const RememberedView(visible: 40),
+        const ChartKey('BTCUSDT', '1d'):
+            RememberedView(visible: 60, lastTime: time),
+        const ChartKey('ETHUSDT', '4h'):
+            const RememberedView(visible: 30, rightGap: 5),
+        const ChartKey('ETHUSDT', '1d'): const RememberedView(visible: 120),
+      };
+      for (final MapEntry(:key, :value) in views.entries) {
+        await store.saveView(key, value);
+      }
+      expect(await SettingsStore().loadViews(), views);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+          prefs.getKeys(), containsAll(['view.BTCUSDT.4h', 'view.ETHUSDT.1d']));
+    });
+
+    test('an unreadable view skips only its own key', () async {
+      SharedPreferences.setMockInitialValues({
+        'view.BTCUSDT.4h': '{"v":1,"visible":40,"rightGap":0}',
+        'view.BTCUSDT.1d': 'not json',
+        'view.ETHUSDT.4h': '{"v":2,"visible":40}',
+        'view.ETHUSDT.1d': 42,
+        'view.': '{"v":1,"visible":40,"rightGap":0}',
+        'view.SOLUSDT': '{"v":1,"visible":40,"rightGap":0}',
+        'watchlist': <String>['BTCUSDT'],
+      });
+      expect(await SettingsStore().loadViews(), {
+        const ChartKey('BTCUSDT', '4h'): const RememberedView(visible: 40),
+      });
+    });
+
+    test('nothing saved gives no views', () async {
+      expect(await SettingsStore().loadViews(), isEmpty);
+    });
+
+    test('removeViews removes every interval of one symbol only', () async {
+      SharedPreferences.setMockInitialValues({
+        'view.BTCUSDT.4h': '{"v":1,"visible":40,"rightGap":0}',
+        'view.BTCUSDT.1d': '{"v":1,"visible":50,"rightGap":0}',
+        'view.BTCUSDT2.1d': '{"v":1,"visible":50,"rightGap":0}',
+        'view.ETHUSDT.4h': '{"v":1,"visible":60,"rightGap":0}',
+        'watchlist': <String>['BTCUSDT'],
+      });
+      await SettingsStore().removeViews('BTCUSDT');
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        prefs.getKeys(),
+        {'view.BTCUSDT2.1d', 'view.ETHUSDT.4h', 'watchlist'},
+      );
+    });
+  });
+}

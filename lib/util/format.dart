@@ -30,6 +30,28 @@ String formatVolume(double value) {
 String formatSignedVolume(double value) =>
     value > 0 ? '+${formatVolume(value)}' : formatVolume(value);
 
+/// A change in percent with two decimals and its sign: `+2.35%`, `-1.20%`;
+/// a value that rounds to zero is `0.00%`.
+String formatPercent(double value) {
+  final sign = percentSign(value);
+  final digits = value.abs().toStringAsFixed(2);
+  return switch (sign) {
+    1 => '+$digits%',
+    -1 => '-$digits%',
+    _ => '0.00%',
+  };
+}
+
+/// The sign (1, -1 or 0) of [value] rounded to two decimals, so a colour
+/// chosen by it always agrees with [formatPercent].
+int percentSign(double value) {
+  final rounded = double.parse(value.abs().toStringAsFixed(2));
+  if (rounded == 0) {
+    return 0;
+  }
+  return value > 0 ? 1 : -1;
+}
+
 String _two(int v) => v.toString().padLeft(2, '0');
 
 /// Time axis label. Shows only the date when [withTime] is false.

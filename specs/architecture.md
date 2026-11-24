@@ -1,6 +1,7 @@
 # Architecture
 
-- Describes: `develop` (after Delta/CVD, pane order, URL routing, localization and live updates were merged)
+- Describes: `develop` (after Delta/CVD, pane order, URL routing, localization, live updates and per-symbol settings were
+  merged)
 - Status: Implemented (written after the fact)
 
 ## Background and Goals
@@ -25,7 +26,8 @@ on the same branch.
 | UI text from a strings layer | Every user-visible text is a member of the abstract `AppStrings` (`lib/l10n/`), implemented by `AppStringsZhHant` (default) and `AppStringsEn`; widgets read `AppStrings.of(context)`; models and data carry no display text (`AppStrings.paneName()`, `cvdLabel()`, `errorText()`) | A text missing in one language is an analyzer error; the language follows only `AppState.language`, never the device; no generated code or new packages |
 | Live data through the repository | `MarketRepository.watchCandles()` / `watchPrices()` return `Stream<LiveEvent<T>>` (sealed: `LiveUpdate`, `LiveStatusChanged`, `LiveResumed`); `LiveConnection` turns a connect function into a reconnecting stream; a source without live data returns `Stream.empty()` | Pages do not know WebSockets; tests drive live data, loss and recovery with `StreamController`s in `FakeRepository` |
 | Page data in feeds | `CandleFeed` / `PriceFeed` (`ChangeNotifier`, one per page, `lib/state/`) open the live stream before every fetch, buffer updates during the fetch and merge them by start time (`mergeCandle()`), catch up on `LiveResumed`, pause while the page is not visible | No gaps between a fetch and the stream; the rules are unit-tested without widgets; screens only listen and forward user and lifecycle events |
-| View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
+| View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
+| Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -44,7 +46,7 @@ flowchart TB
   end
 
   subgraph screenLayer["screens"]
-    watch["WatchlistScreen<br/>watchlist and prices"]
+    watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger"]
     search["SymbolSearchScreen<br/>symbol search"]
     chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order"]
   end
@@ -54,7 +56,7 @@ flowchart TB
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
     painter["CandleChartPainter<br/>price pane + bands + sub-panes"]
-    sheet["IndicatorSheet<br/>indicator settings, pane order"]
+    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
   end
 
   subgraph l10nLayer["l10n (strings layer)"]
@@ -64,9 +66,9 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
-    priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause"]
+    priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
   end
 
   subgraph dataLayer["data"]
@@ -91,6 +93,11 @@ flowchart TB
     configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig"]
     order["ChartPane (pane order)"]
     lang["AppLanguage<br/>zh-Hant / en"]
+    setupM["IndicatorSetup<br/>all indicator settings of one symbol, versioned JSON"]
+    viewM["ChartKey / RememberedView<br/>zoom and last candle time of one chart"]
+    dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
+    sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
+    groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -99,7 +106,10 @@ flowchart TB
     check["scripts/check.sh<br/>analyzer + tests + language check"]
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
-    replyTool["tool/reply_language.dart<br/>Stop hook: reply in Chinese?"]
+    replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?"]
+    transcriptTool["tool/transcript.dart<br/>assistant text / thinking blocks, current turn"]
+    lockSh["scripts/lock_report.sh<br/>report only, never fails"]
+    lockTool["tool/lock_report.dart<br/>pubspec.lock versions vs HEAD, pubspec.yaml changed?"]
     emuSh["scripts/emulator.sh<br/>Linux emulator (WSLg under WSL), --wait for VS Code F5"]
     emuTest["scripts/test_emulator.sh<br/>fake SDKs"]
     devSh["scripts/android_device.sh<br/>phone: check, wireless connect, usbipd"]
@@ -131,8 +141,7 @@ flowchart TB
   painter --> layout
 
   watch --> appState
-  chart --> appState
-  sheet --> appState
+  sheet -- "mutators with the symbol, resetSymbol(), makeDefault()" --> appState
   watch --> priceFeed
   chart --> candleFeed
   priceFeed --> repo
@@ -147,9 +156,26 @@ flowchart TB
 
   appState --> store
   store --> prefs
-  appState --> configs
-  appState --> order
+  appState --> setupM
+  appState --> viewM
+  setupM --> configs
+  setupM --> order
+  store --> setupM
+  store --> viewM
   store --> order
+  viewport -- "remember() / restore()" --> viewM
+  chart -- "openSymbol(), setupFor(), viewFor(), saveView()" --> appState
+  watch -- "symbolsOf(), sortOf(), group mutators, showList()" --> appState
+  watch -- "sortSymbols(manual, sort, prices, changes)" --> sortM
+  watch --> groupM
+  appState --> groupM
+  appState --> sortM
+  store --> groupM
+  store --> sortM
+  priceFeed -- "fetchDayOpens(watchlist)" --> repo
+  priceFeed --> dayOpenM
+  bin -- "ticker/tradingDay" --> dayOpenM
+  watch -- "formatPercent(), percentSign()" --> util
 
   chart --> ma
   chart --> bb
@@ -179,13 +205,20 @@ flowchart TB
   scan -. "text allowed only in" .-> zhHant
   check --> checkLang
   check -- "last, exit code ignored" --> assertSh
+  check -- "after the assertion report, exit code ignored" --> lockSh
+  lockSh --> lockTool
+  lockTool -. "git show HEAD:pubspec.lock" .-> lockFile[("pubspec.lock / pubspec.yaml")]
   check --> emuTest
   emuTest --> emuSh
   check --> devTest
   devTest --> devSh
   assertSh --> assertTool
   assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
-  stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] --> replyTool
+  stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] -- "whole turn, final reply as fallback" --> replyTool
+  preHook[("PreToolUse AskUserQuestion|Bash<br/>pre_tool_language.sh")] -- "deny once" --> replyTool
+  postHook[("PostToolUse, every tool<br/>post_tool_language.sh")] -- "report new blocks once" --> replyTool
+  replyTool --> transcriptTool
+  replyTool -. "offset, denied hashes" .-> hookState[(".dev/hooks/#lt;session_id#gt;.json")]
 ```
 
 ## Main Flows
@@ -204,11 +237,14 @@ sequenceDiagram
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
-  AS->>SS: loadWatchlist / loadIndicators / loadBollinger / loadVolume / loadDelta / loadCvd / loadRsi / loadMacd / loadPaneOrder / loadLanguage
-  SS->>P: getString / getStringList / get
+  AS->>SS: loadWatchlist / loadDefaultSetup / loadSetups / loadLanguage / loadViews /<br/>loadGroups / loadShownList / loadListSorts
+  SS->>P: getString / getStringList / get / getKeys
   P-->>SS: JSON, tag or null
-  SS-->>AS: settings, or null (missing, corrupt, invalid)
-  Note over AS: defaults are used for null (language: zh-Hant)
+  SS-->>AS: settings, or null (missing, corrupt, invalid); unreadable setup.* / view.* keys skipped
+  opt defaultSetup absent (an earlier version)
+    AS->>SS: loadLegacySetup() (indicators, bollinger, ..., paneOrder; read only)
+  end
+  Note over AS: defaults are used for null (setup: IndicatorSetup.defaults, language: zh-Hant,<br/>no groups, every list in manual order, All shown); group symbols not in the watchlist<br/>and sorts or a shown list of missing groups are dropped
   M->>W: runApp(FinChartApp(state, BinanceRepository()))
   Note over W: MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
   W->>AS: read watchlist (ListenableBuilder, listener)
@@ -217,14 +253,80 @@ sequenceDiagram
   PF->>R: fetchPrices()
   R-->>PF: Map symbol → price, or MarketDataException (kept as the error object)
   Note over PF: prices = fetched ∪ buffered live prices
+  PF->>R: fetchDayOpens(watchlist) (also after a failed price fetch)
+  R-->>PF: Map symbol → DayOpen (ticker/tradingDay, chunks of 100), or MarketDataException
+  alt failure
+    Note over PF: previous day opens kept; retried after 2, 4, 8 s;<br/>after the third failed retry, opens not for today are dropped ("—")
+  end
+  Note over PF: a timer to the next 00:00 UTC + 1 s fetches the day opens again
   R-->>PF: LiveUpdate(PriceUpdate) ... (miniTicker, about every second)
-  PF-->>W: notifyListeners() → rows show formatPrice(price)
+  PF-->>W: notifyListeners() → rows show formatPrice(price) and<br/>formatPercent(dayChangePercent(price, dayOpen)) in the rising / falling / neutral colour
 ```
 
 The watchlist is live only while its route is current and the app is visible
 (`ModalRoute.isCurrentOf`, `AppLifecycleListener`): a chart or the symbol search on top pauses the feed
-(`pause()` cancels the stream), coming back resumes it and fetches again. A watchlist change
-resubscribes with the new symbol set.
+(`pause()` cancels the stream, the day-open retries and the midnight timer), coming back resumes it and
+fetches again. A watchlist change resubscribes with the new symbol set. A failed day-open fetch never sets
+`PriceFeed.error` (the banner is only for prices); refresh, resume and reconnect catch-up start a fresh
+attempt with three retries.
+
+### Sorting and holding the order
+
+```mermaid
+sequenceDiagram
+  actor U as user
+  participant W as WatchlistScreen
+  participant AS as AppState
+  participant PF as PriceFeed
+
+  U->>W: sort button → "Change, high to low"
+  W->>AS: setSort(shownList, ListSort(change, descending))
+  AS-->>W: notifyListeners() (listSorts written)
+  W->>W: rows = sortSymbols(symbolsOf(shownList), sortOf(shownList), prices, changes)
+  U->>W: finger down on the list (Listener) or a scroll starts (ScrollStartNotification)
+  PF-->>W: live price → notifyListeners()
+  Note over W: order held: the rows shown last (removed symbols left out,<br/>new ones at the end); prices and changes still update in place
+  U->>W: last finger up and no scroll running
+  W->>W: setState() → sorted once again
+```
+
+The manual order of "All" is the stored `watchlist`, each group has its own; a sort never rewrites it. In the
+manual order the list is a `ReorderableListView` (long press, or the drag handle on the web) and the row menu
+moves a row up or down (`moveSymbol`); while a sort is chosen it is a plain `ListView` and the move items are
+disabled. The hold applies only to a sorted list.
+
+### Groups
+
+```mermaid
+sequenceDiagram
+  actor U as user
+  participant W as WatchlistScreen
+  participant AS as AppState
+  participant SS as SettingsStore
+
+  U->>W: chip "New group" → name dialog → Save
+  W->>AS: createGroup(name)
+  Note over AS: validateGroupName(name, other names + listAll of every language)
+  alt refused (empty, longer than 40, duplicate ignoring case)
+    AS-->>W: (error, null) → error under the field, dialog stays open
+  else accepted
+    AS->>SS: saveGroups / saveShownList (new group g<n>, shown)
+    AS-->>W: notifyListeners()
+  end
+  U->>W: row menu → Groups → checkbox of a group
+  W->>AS: setGroupMembership(symbol, groupId, member)
+  U->>W: chip of a list
+  W->>AS: showList(list) (shownList written)
+  U->>W: + while a group is shown
+  W->>AS: addSymbol(symbol, groupId) (watchlist when new, and the group)
+  U->>W: remove button
+  W->>AS: removeSymbol(symbol) on All (every group too) / removeFromGroup(groupId, symbol)
+  U->>W: menu → Delete group → Confirm
+  W->>AS: deleteGroup(id) (its sort dropped, All shown; symbols stay in the watchlist)
+```
+
+"All" always exists and cannot be renamed or deleted (the app bar menu offers rename / delete only while a group
+is shown). Opening a chart from any list works as before; going back shows the same list.
 
 ### Changing the language
 
@@ -268,7 +370,8 @@ flowchart TD
   R0["Reload or open a chart URL directly"] --> R1["AppRoute.parse(defaultRouteName)<br/>initial stack: home + chart"]
   A1 --> A["onGenerateRoute → ChartScreen(symbol, initialInterval)"]
   R1 --> A
-  A --> B["ChartScreen.initState(): CandleFeed.start()"]
+  A --> B0["ChartScreen.initState(): AppState.openSymbol(symbol)<br/>first open: own copy of defaultSetup (no notification)"]
+  B0 --> B["CandleFeed.start()"]
   B --> S["subscribe watchCandles(symbol, interval)"]
   S --> C["load: id = ++requestId, buffering, loading = true (progress bar)"]
   C --> D["repository.fetchCandles(symbol, interval)"]
@@ -278,9 +381,16 @@ flowchart TD
   E -- yes --> H["candles = mergeCandles(result, buffer)<br/>viewResetCount++"]
   E -- no --> I["error = error object, buffer cleared<br/>build shows AppStrings.errorText(error) and a retry button"]
   H --> J["_buildChart() (ListenableBuilder on the feed)"]
-  J --> K["Close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
-  K --> K2["Walk paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
-  K2 --> L["CandleChart(candles, viewResetCount, overlays, bands, subPanes, pricePaneIndex)"]
+  J --> K["setupFor(symbol): close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
+  K --> K2["Walk the setup's paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
+  K2 --> L["CandleChart(candles, viewResetCount + manual resets, initialView: viewFor(symbol, interval),<br/>onViewChanged, overlays, bands, subPanes, pricePaneIndex)"]
+  L --> V1{"viewResetCount changed?"}
+  V1 -- yes --> V2["ChartViewport.restore(initialView, candles)<br/>null → default view; at newest → newest + empty area;<br/>else ends at the last candle starting at or before lastTime"]
+  V1 -- no --> V3["ChartViewport.follow() (live update)"]
+  G0["Drag or pinch ends, wheel zoom step"] --> G1["onViewChanged(viewport.remember(candles))"]
+  G1 --> G2{"feed loading?"}
+  G2 -- yes --> G3["ignore (previous interval's candles still shown)"]
+  G2 -- no --> G4["AppState.saveView(symbol, interval, view)<br/>unchanged → no write; never notifies"]
   M["Interval ChoiceChip"] --> M2["routeInformationUpdated(replace)<br/>URL changes to the new interval"]
   M2 --> M3["CandleFeed.select(interval): cancel old stream, ++requestId, clear buffer"]
   M3 --> S
@@ -344,21 +454,72 @@ sequenceDiagram
   participant CC as CandleChart
 
   U->>S: toggle or enter parameters, then tap Apply
-  S->>AS: setRsi(config.copyWith(...))
+  S->>AS: setRsi(symbol, setupFor(symbol).rsi.copyWith(...))
   alt invalid parameters
     AS-->>S: false
     S->>S: show error text, settings unchanged
   else same as current
-    AS-->>S: true (no notification)
+    AS-->>S: true (no notification, no write)
   else valid and changed
-    AS->>AS: update field
+    AS->>AS: own setup of symbol (or a copy of defaultSetup) with the change
     AS-->>C: notifyListeners()
-    C->>C: recalculate indicators
+    C->>C: recalculate indicators from setupFor(symbol)
     C->>CC: new overlays / bands / subPanes
-    AS->>SS: saveRsi(config)
+    AS->>SS: saveSetup(symbol, setup) → key setup.SYMBOL
     AS-->>S: true
   end
 ```
+
+The default setup and the other symbols never change through a mutator. Every interval of a symbol shows the same setup.
+
+### Resetting a chart and making a setup the default
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant S as IndicatorSheet
+  participant D as AlertDialog
+  participant AS as AppState
+  participant SS as SettingsStore
+  participant C as ChartScreen
+  participant CC as CandleChart
+
+  U->>S: Key('reset-symbol')
+  S->>D: resetChart, resetChartMessage(symbol)
+  alt cancel-reset
+    D-->>S: false (nothing changes)
+  else confirm-reset
+    D-->>S: true
+    S->>AS: resetSymbol(symbol)
+    AS->>AS: own setup = defaultSetup; views of every interval forgotten
+    AS-->>C: notifyListeners()
+    AS->>SS: saveSetup(symbol, defaultSetup), removeViews(symbol)
+    S->>C: onReset() → _manualResets++
+    C->>CC: viewResetCount changed, initialView null
+    CC->>CC: ChartViewport.restore(null) = default view
+    S->>S: close the sheet
+  end
+
+  U->>S: Key('make-default')
+  S->>D: makeDefault, makeDefaultMessage(symbol)
+  alt cancel-make-default
+    D-->>S: false
+  else confirm-make-default
+    D-->>S: true
+    S->>AS: makeDefault(symbol)
+    alt equal to defaultSetup
+      AS-->>S: nothing (no notification, no write)
+    else changed
+      AS->>AS: defaultSetup = setupFor(symbol); no own setup changes
+      AS-->>S: notifyListeners()
+      AS->>SS: saveDefaultSetup(setup) → key defaultSetup
+    end
+    Note over S: the sheet stays open
+  end
+```
+
+A symbol opened before "make default" keeps its copy; only symbols opened for the first time afterwards start with the new
+default.
 
 ### Painting the chart
 
@@ -394,6 +555,7 @@ classDiagram
     <<abstract>>
     +fetchCandles(symbol, interval, limit) Future
     +fetchPrices() Future
+    +fetchDayOpens(symbols) Future
     +watchCandles(symbol, interval) Stream
     +watchPrices(symbols) Stream
   }
@@ -516,6 +678,94 @@ classDiagram
   class AppState {
     -SettingsStore _store
     +List~String~ watchlist
+    +IndicatorSetup defaultSetup
+    -Map _setups
+    -Map _views
+    +AppLanguage language
+    +load() Future
+    +setupFor(symbol) IndicatorSetup
+    +hasOwnSetup(symbol) bool
+    +openSymbol(symbol) Future
+    +viewFor(symbol, interval) RememberedView
+    +saveView(symbol, interval, view) Future
+    +resetSymbol(symbol) Future
+    +makeDefault(symbol) Future
+    +setLanguage(language) Future~bool~
+    +List~WatchGroup~ groups
+    +ListId shownList
+    -Map _sorts
+    +symbolsOf(list) List~String~
+    +sortOf(list) ListSort
+    +moveSymbol(list, symbol, toIndex) Future~bool~
+    +setSort(list, sort) Future~bool~
+    +createGroup(name) Future
+    +renameGroup(id, name) Future~GroupNameError~
+    +deleteGroup(id) Future~bool~
+    +setGroupMembership(symbol, groupId, member) Future~bool~
+    +removeFromGroup(groupId, symbol) Future~bool~
+    +showList(list) Future~bool~
+    +addSymbol(symbol, groupId) Future~bool~
+    +removeSymbol(symbol) Future
+    +addIndicator(symbol, config) Future~bool~
+    +removeIndicator(symbol, id) Future
+    +setBollinger(symbol, config) Future~bool~
+    +setVolume(symbol, config) Future~bool~
+    +setDelta(symbol, config) Future~bool~
+    +setCvd(symbol, config) Future~bool~
+    +setRsi(symbol, config) Future~bool~
+    +setMacd(symbol, config) Future~bool~
+    +movePaneBy(symbol, pane, step) Future~bool~
+    +setPaneOrder(symbol, order) Future~bool~
+  }
+  class SettingsStore {
+    +loadWatchlist() Future
+    +saveWatchlist(symbols) Future
+    +loadLanguage() Future
+    +saveLanguage(language) Future
+    +loadDefaultSetup() Future
+    +saveDefaultSetup(setup) Future
+    +loadLegacySetup() Future~IndicatorSetup~
+    +loadSetups() Future~Map~
+    +saveSetup(symbol, setup) Future
+    +loadViews() Future~Map~
+    +saveView(key, view) Future
+    +removeViews(symbol) Future
+    +loadGroups() Future
+    +saveGroups(groups) Future
+    +loadListSorts() Future
+    +saveListSorts(sorts) Future
+    +loadShownList() Future
+    +saveShownList(list) Future
+    +loadX() Future
+  }
+  class ListId {
+    +String groupId
+    +all$ ListId
+    +isAll bool
+    +storageForm String
+    +parse(value)$ ListId
+  }
+  class WatchGroup {
+    +String id
+    +String name
+    +List~String~ symbols
+    +maxNameLength$ int
+    +copyWith(...) WatchGroup
+  }
+  class ListSort {
+    +SortKey key
+    +bool descending
+    +manual$ ListSort
+    +values$ List~ListSort~
+    +storageForm String
+    +parse(text)$ ListSort
+  }
+  class DayOpen {
+    +double open
+    +DateTime start
+    +isFor(now) bool
+  }
+  class IndicatorSetup {
     +List~IndicatorConfig~ indicators
     +BollingerConfig bollinger
     +VolumeConfig volume
@@ -524,27 +774,24 @@ classDiagram
     +RsiConfig rsi
     +MacdConfig macd
     +List~ChartPane~ paneOrder
-    +AppLanguage language
-    +load() Future
-    +setLanguage(language) Future~bool~
-    +addSymbol(symbol) Future~bool~
-    +removeSymbol(symbol) Future
-    +addIndicator(config) Future~bool~
-    +removeIndicator(id) Future
-    +setBollinger(config) Future~bool~
-    +setVolume(config) Future~bool~
-    +setDelta(config) Future~bool~
-    +setCvd(config) Future~bool~
-    +setRsi(config) Future~bool~
-    +setMacd(config) Future~bool~
-    +movePaneBy(pane, step) Future~bool~
-    +setPaneOrder(order) Future~bool~
+    +defaults$ IndicatorSetup
+    +copyWith(...) IndicatorSetup
+    +toJson() Map
+    +fromJson(json)$ IndicatorSetup
   }
-  class SettingsStore {
-    +loadX() Future
-    +saveX(config) Future
-    -_loadConfig(key, fromJson, isValid)
-    -_saveJson(key, json)
+  class ChartKey {
+    +String symbol
+    +String interval
+    +storageKey String
+    +parseStorageKey(key)$ ChartKey
+  }
+  class RememberedView {
+    +double visible
+    +DateTime lastTime
+    +double rightGap
+    +atNewest$ RememberedView
+    +toJson() Map
+    +fromJson(json)$ RememberedView
   }
   class BinanceRepository {
     +String baseUrl
@@ -575,8 +822,13 @@ classDiagram
   }
   class PriceFeed {
     +Map prices
+    +Map dayOpens
+    +Map changes
     +Object error
     +LiveStatus status
+    +now() DateTime
+    +dayOpenRetryDelays$ List~Duration~
+    +afterMidnight$ Duration
     +setSymbols(symbols)
     +refresh() Future
     +pause()
@@ -639,25 +891,34 @@ classDiagram
   }
 
   AppState --> SettingsStore : save and load
-  AppState *-- IndicatorConfig
-  AppState *-- BollingerConfig
-  AppState *-- VolumeConfig
-  AppState *-- DeltaConfig
-  AppState *-- CvdConfig
-  AppState *-- RsiConfig
-  AppState *-- MacdConfig
-  AppState --> ChartPane : paneOrder
+  AppState *-- IndicatorSetup : default + one per symbol
+  AppState *-- RememberedView : one per ChartKey
+  AppState ..> ChartKey
   AppState --> AppLanguage : language
+  AppState *-- WatchGroup : groups in creation order
+  AppState *-- ListSort : one per list not in manual order
+  AppState --> ListId : shownList
+  AppState ..> AppStrings : listAll of every language reserved
+  ListSort --> SortKey
+  SettingsStore ..> WatchGroup : groups JSON, validateGroupName()
+  SettingsStore ..> ListSort : listSorts JSON
+  SettingsStore ..> ListId : shownList, listSorts keys
+  PriceFeed *-- DayOpen : one per watchlist symbol
+  BinanceRepository ..> DayOpen : parseDayOpens()
+  IndicatorSetup *-- IndicatorConfig
+  IndicatorSetup *-- BollingerConfig
+  IndicatorSetup *-- VolumeConfig
+  IndicatorSetup *-- DeltaConfig
+  IndicatorSetup *-- CvdConfig
+  IndicatorSetup *-- RsiConfig
+  IndicatorSetup *-- MacdConfig
+  IndicatorSetup --> ChartPane : paneOrder
   SettingsStore ..> AppLanguage : tag / fromTag()
   IndicatorConfig --> MaType
   CvdConfig --> CvdReset
-  SettingsStore ..> IndicatorConfig : toJson / fromJson
-  SettingsStore ..> BollingerConfig : toJson / fromJson
-  SettingsStore ..> VolumeConfig : toJson / fromJson
-  SettingsStore ..> DeltaConfig : toJson / fromJson
-  SettingsStore ..> CvdConfig : toJson / fromJson
-  SettingsStore ..> RsiConfig : toJson / fromJson
-  SettingsStore ..> MacdConfig : toJson / fromJson
+  SettingsStore ..> IndicatorSetup : toJson / fromJson, legacy keys
+  SettingsStore ..> RememberedView : toJson / fromJson
+  SettingsStore ..> ChartKey : storageKey / parseStorageKey()
   SettingsStore ..> ChartPane : parsePaneOrder()
   BinanceRepository ..> Candle : parseKlines()
   BinanceRepository ..> LiveConnection : creates per watch call
@@ -688,6 +949,8 @@ classDiagram
     +int pricePaneIndex
     +bool showTime
     +int viewResetCount
+    +RememberedView initialView
+    +onViewChanged(view)
   }
   class ChartViewport {
     +double visible
@@ -699,6 +962,13 @@ classDiagram
     +zoom(visible, count) ChartViewport
     +follow(old, new, selected)
     +indexAt(dx, width, count) int
+    +remember(candles) RememberedView
+    +restore(view, candles)$ ChartViewport
+  }
+  class IndicatorSheet {
+    +AppState state
+    +String symbol
+    +onReset()
   }
   class CandleChartPainter {
     +double visible
@@ -757,6 +1027,8 @@ classDiagram
   WatchlistScreen --> AppState
   WatchlistScreen --> MarketRepository
   WatchlistScreen *-- PriceFeed : owns, pauses when not current
+  WatchlistScreen ..> ListSort : sortSymbols() of the shown list
+  WatchlistScreen ..> WatchGroup : chips, name / delete / groups dialogs
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
   WatchlistScreen ..> ChartRoute : pushNamed(location)
   FinChartApp ..> AppRoute : parse()
@@ -771,7 +1043,10 @@ classDiagram
   ChartScreen ..> BollingerResult : bollinger()
   ChartScreen ..> MacdResult : macd()
   ChartScreen ..> DeltaPane : volumeDelta() / cumulativeDelta()
-  IndicatorSheet --> AppState
+  IndicatorSheet --> AppState : setupFor(symbol), mutators, resetSymbol, makeDefault
+  ChartScreen ..> IndicatorSheet : onReset raises viewResetCount
+  ChartScreen ..> RememberedView : viewFor() / saveView()
+  ChartViewport ..> RememberedView : remember() / restore()
   CandleChart *-- ChartOverlay
   CandleChart *-- ChartBand
   CandleChart *-- SubPane
@@ -788,7 +1063,13 @@ In the diagrams, `List~double~` is really `List<double?>` (`null` where there is
 the newest candle); `ChartViewport.offset` < 0 is that empty area (at most `visible / 2` candles);
 `CandleFeed.candles` is `null` until the first successful load; the feeds' `status` is `null` without live
 data; `Candle.takerBuyVolume` is `double?`;
-`MarketDataException.statusCode` is `int?` (`null` for network errors). Screens and widgets read
+`MarketDataException.statusCode` is `int?` (`null` for network errors); `AppState.viewFor()`,
+`CandleChart.initialView` and `RememberedView.lastTime` are nullable (`null` = the default view, resp. at the newest candle);
+`CandleChart.onViewChanged` and `IndicatorSheet.onReset` are optional callbacks;
+`ListId.groupId` is `String?` (`null` for "All"), `ListSort.key` is `SortKey?` (`null` = manual order),
+`AppState.renameGroup()` returns `GroupNameError?` and `createGroup()` a record `({GroupNameError? error, String? id})`;
+`PriceFeed.now` is the injectable clock (tests); `SettingsStore.loadX()` are the loaders of
+the legacy indicator keys (`loadIndicators()`, `loadRsi()`, ...), used only by `loadLegacySetup()`. Screens and widgets read
 their texts from `AppStrings.of(context)`; models (`ChartPane`, `CvdConfig`) have no display labels
 apart from indicator abbreviations such as `MA50`, `BB(20, 2)`, `RSI(14)`.
 Details of Delta/CVD and the pane order are in [legacy/volume-delta-cvd.md](legacy/volume-delta-cvd.md)
@@ -798,10 +1079,16 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 
 | Key | Type | Content |
 | --- | --- | --- |
-| `watchlist` | `List<String>` | Watchlist symbols |
-| `indicators` | JSON array | Moving averages (`IndicatorConfig`) |
-| `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Indicator settings; missing, corrupt or invalid values fall back to defaults |
-| `paneOrder` | `List<String>` | Vertical pane order (`ChartPane.name`); missing types are appended at the end |
+| `watchlist` | `List<String>` | Watchlist symbols, in the manual order of "All" (moved by `moveSymbol(ListId.all, ...)`) |
+| `groups` | JSON string (`"v": 1`) | `{"v":1,"groups":[{"id":"g1","name":"Majors","symbols":["BTCUSDT"]}]}` in creation order; written by the group mutators, `addSymbol` with a group and `removeSymbol`. Unreadable: no groups; groups with an invalid id (`g<n>`) or an empty or too long name are skipped, of groups sharing an id or a name (ignoring case) the first is kept; `AppState` drops symbols not in the watchlist and repeats |
+| `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
+| `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
+| `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
+| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup) |
+| `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
+| `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
+| `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
+| `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
 
 ## Decision Log
@@ -839,3 +1126,36 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   run by `scripts/check.sh`; `scripts/android_device.sh` (physical device: check of the VS Code selection before
   F5, wireless pair / connect, USB attach through usbipd) with `scripts/test_android_device.sh`.
   See [005-live-updates](005-live-updates/plan.md).
+- 2026-11-23: reply-language guardrails beyond the final reply (`006-reply-language-guards`), no app changes:
+  a `PreToolUse` hook (`AskUserQuestion|Bash`) denies an English question with choices or Bash `description`
+  once per identical input; a `PostToolUse` hook on every tool reads the transcript incrementally
+  (`tool/transcript.dart`, offset and denied hashes in `.dev/hooks/<session_id>.json`) and reports English
+  text and readable English thinking written since the last step; the `Stop` hook judges every text of the
+  turn and falls back to the final reply when the transcript cannot be read. `scripts/check.sh` also ends with
+  the lock file report (`tool/lock_report.dart`, `.dev/logs/lock-latest.log`): package versions in
+  `pubspec.lock` against `HEAD` and whether `pubspec.yaml` changed, for review only. The dual design documents
+  became permanent (constitution v1.1.0). See [006-reply-language-guards](006-reply-language-guards/plan.md).
+- 2026-11-24: per-symbol settings and remembered views (`007-per-symbol-settings`): the eight indicator settings of
+  `AppState` became one immutable `IndicatorSetup`; `AppState` holds a default setup, one own setup per symbol (copied from
+  the default by `openSymbol()` on first open, so a later "make default" leaves it alone) and one `RememberedView` per
+  `ChartKey` (symbol + interval); every indicator mutator takes the symbol first and writes only `setup.<SYMBOL>`; all
+  intervals of a symbol share its setup. A view is stored as the number of candles shown plus either the empty area at the
+  newest candle or the start time of the last candle in view (not an index, so new candles do not shift it);
+  `ChartViewport.remember()` / `restore()` convert it, `CandleChart` applies `initialView` on every `viewResetCount` change
+  (replacing 005's "keep the previous zoom on a load") and reports `onViewChanged` at the end of a gesture; `ChartScreen`
+  ignores views reported while a load runs. The legacy indicator keys are read as the default setup until `defaultSetup`
+  exists and are never written or deleted (a downgrade still finds them). The indicator sheet gained "Reset this chart"
+  (`resetSymbol()`: default setup, all views of the symbol forgotten) and "Make default" (`makeDefault()`), each with a
+  confirmation dialog. See [007-per-symbol-settings](007-per-symbol-settings/plan.md).
+- 2026-11-24: watchlist change, sorting and groups (`008-watchlist-sort-groups`): each row shows the change since 00:00 UTC
+  (`MarketRepository.fetchDayOpens()`, Binance `ticker/tradingDay` with `type=MINI` in chunks of 100, a rejected chunk asked
+  again symbol by symbol; `PriceFeed` fetches the day opens after every price fetch, keeps them while retrying after 2, 4 and
+  8 s, drops opens of an earlier day only after the third failed retry, and refetches shortly after every 00:00 UTC; the
+  miniTicker stream of 005 is unchanged). Colours follow the value rounded to two decimals (`percentSign()`), so `0.00%` is
+  neutral. Each list ("All" = the stored `watchlist`, or a group) has its own manual order and a lasting `ListSort`; the shown
+  order is the pure `sortSymbols()`, which never rewrites the manual order; ties keep the manual order and missing values go
+  last in both directions. While a finger is down on the list or it scrolls, a sorted list keeps the order shown last and
+  re-sorts once on release. Groups (`WatchGroup`, ids `g<n>`) are separate lists switched by chips; a symbol may be in
+  several; removing on "All" removes everywhere, in a group only there; adding while a group is shown adds to both. Group
+  names are trimmed, at most 40 characters, unique ignoring case, and may not be "All" in any language. New keys
+  `groups`, `listSorts`, `shownList`, each read on its own. See [008-watchlist-sort-groups](008-watchlist-sort-groups/plan.md).

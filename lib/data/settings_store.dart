@@ -7,13 +7,247 @@ import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
 import '../models/indicator_config.dart';
+import '../models/indicator_setup.dart';
+import '../models/list_sort.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
+import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
+import '../models/watch_group.dart';
 
 /// Saves the watchlist and indicator settings with SharedPreferences.
 class SettingsStore {
+  /// The stored sort of each list (`listSorts`); null when nothing is stored
+  /// or the value is unreadable. Entries with an unknown list or sort are
+  /// skipped.
+  Future<Map<ListId, ListSort>?> loadListSorts() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = _decode(prefs.get(_listSortsKey));
+    if (json is! Map<String, dynamic> || json['v'] != 1) {
+      return null;
+    }
+    final sorts = json['sorts'];
+    if (sorts is! Map<String, dynamic>) {
+      return null;
+    }
+    return {
+      for (final MapEntry(:key, :value) in sorts.entries)
+        if (ListId.parse(key) case final list?)
+          if (value is String)
+            if (ListSort.parse(value) case final sort?) list: sort,
+    };
+  }
+
+  /// Writes the sorts of the lists that are not in their manual order.
+  Future<void> saveListSorts(Map<ListId, ListSort> sorts) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = {
+      'v': 1,
+      'sorts': {
+        for (final MapEntry(:key, :value) in sorts.entries)
+          if (!value.isManual) key.storageForm: value.storageForm,
+      },
+    };
+    await prefs.setString(_listSortsKey, jsonEncode(json));
+  }
+
+  static const String _listSortsKey = 'listSorts';
+
+  /// The stored groups (`groups`) in creation order; null when nothing is
+  /// stored or the value is unreadable. Groups with an invalid id, or a name
+  /// that is empty or too long, are skipped; of groups sharing an id or a
+  /// name (ignoring case) the first is kept.
+  Future<List<WatchGroup>?> loadGroups() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = _decode(prefs.get(_groupsKey));
+    if (json is! Map<String, dynamic> || json['v'] != 1) {
+      return null;
+    }
+    final items = json['groups'];
+    if (items is! List<dynamic>) {
+      return null;
+    }
+    final groups = <WatchGroup>[];
+    final ids = <String>{};
+    final names = <String>{};
+    for (final item in items) {
+      final group = _groupFromJson(item);
+      if (group == null) {
+        continue;
+      }
+      final name = group.name.toLowerCase();
+      if (ids.contains(group.id) || names.contains(name)) {
+        continue;
+      }
+      ids.add(group.id);
+      names.add(name);
+      groups.add(group);
+    }
+    return groups;
+  }
+
+  /// One stored group, or null when its id, name or symbols are invalid.
+  static WatchGroup? _groupFromJson(Object? item) {
+    if (item is! Map<String, dynamic>) {
+      return null;
+    }
+    final id = item['id'];
+    final name = item['name'];
+    final symbols = item['symbols'];
+    if (id is! String || !isGroupId(id) || name is! String) {
+      return null;
+    }
+    final error = validateGroupName(name, const []);
+    if (error != null || symbols is! List<dynamic>) {
+      return null;
+    }
+    if (symbols.any((s) => s is! String)) {
+      return null;
+    }
+    return WatchGroup(
+      id: id,
+      name: name.trim(),
+      symbols: List.unmodifiable(symbols.cast<String>()),
+    );
+  }
+
+  /// Writes [groups] in their order.
+  Future<void> saveGroups(List<WatchGroup> groups) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = {
+      'v': 1,
+      'groups': [
+        for (final group in groups)
+          {'id': group.id, 'name': group.name, 'symbols': group.symbols},
+      ],
+    };
+    await prefs.setString(_groupsKey, jsonEncode(json));
+  }
+
+  /// The list shown last (`shownList`); null when nothing readable is
+  /// stored. Whether a group exists is checked by the caller.
+  Future<ListId?> loadShownList() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.get(_shownListKey);
+    return raw is String ? ListId.parse(raw) : null;
+  }
+
+  /// Writes the list shown on the watchlist page.
+  Future<void> saveShownList(ListId list) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_shownListKey, list.storageForm);
+  }
+
+  static const String _groupsKey = 'groups';
+  static const String _shownListKey = 'shownList';
+
+  /// The stored default setup: `present` is false when nothing is stored;
+  /// `setup` is null when the stored value is unreadable.
+  Future<({bool present, IndicatorSetup? setup})> loadDefaultSetup() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!prefs.containsKey(_defaultSetupKey)) {
+      return (present: false, setup: null);
+    }
+    return (
+      present: true,
+      setup: IndicatorSetup.fromJson(_decode(prefs.get(_defaultSetupKey))),
+    );
+  }
+
+  /// Writes the default setup.
+  Future<void> saveDefaultSetup(IndicatorSetup setup) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_defaultSetupKey, jsonEncode(setup.toJson()));
+  }
+
+  /// The setup saved by earlier versions (one key per indicator type); every
+  /// missing or unreadable part takes its default.
+  Future<IndicatorSetup> loadLegacySetup() async => IndicatorSetup(
+        indicators: await loadIndicators() ?? IndicatorConfig.defaults,
+        bollinger: await loadBollinger() ?? BollingerConfig.defaults,
+        volume: await loadVolume() ?? VolumeConfig.defaults,
+        delta: await loadDelta() ?? DeltaConfig.defaults,
+        cvd: await loadCvd() ?? CvdConfig.defaults,
+        rsi: await loadRsi() ?? RsiConfig.defaults,
+        macd: await loadMacd() ?? MacdConfig.defaults,
+        paneOrder: await loadPaneOrder() ?? ChartPane.defaultOrder,
+      );
+
+  /// Every readable symbol setup (`setup.<SYMBOL>`).
+  Future<Map<String, IndicatorSetup>> loadSetups() async {
+    final prefs = await SharedPreferences.getInstance();
+    final setups = <String, IndicatorSetup>{};
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_setupPrefix) || key.length == _setupPrefix.length) {
+        continue;
+      }
+      final setup = IndicatorSetup.fromJson(_decode(prefs.get(key)));
+      if (setup != null) {
+        setups[key.substring(_setupPrefix.length)] = setup;
+      }
+    }
+    return setups;
+  }
+
+  /// Writes the own setup of [symbol].
+  Future<void> saveSetup(String symbol, IndicatorSetup setup) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('$_setupPrefix$symbol', jsonEncode(setup.toJson()));
+  }
+
+  static const String _defaultSetupKey = 'defaultSetup';
+  static const String _setupPrefix = 'setup.';
+
+  /// Every readable remembered view (`view.<SYMBOL>.<interval>`); unreadable
+  /// values and keys are skipped.
+  Future<Map<ChartKey, RememberedView>> loadViews() async {
+    final prefs = await SharedPreferences.getInstance();
+    final views = <ChartKey, RememberedView>{};
+    for (final key in prefs.getKeys()) {
+      final chart = ChartKey.parseStorageKey(key);
+      if (chart == null) {
+        continue;
+      }
+      final view = RememberedView.fromJson(_decode(prefs.get(key)));
+      if (view != null) {
+        views[chart] = view;
+      }
+    }
+    return views;
+  }
+
+  /// Writes [view] under [key]'s storage key.
+  Future<void> saveView(ChartKey key, RememberedView view) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key.storageKey, jsonEncode(view.toJson()));
+  }
+
+  /// Removes the remembered views of every interval of [symbol].
+  Future<void> removeViews(String symbol) async {
+    final prefs = await SharedPreferences.getInstance();
+    final keys = [
+      for (final key in prefs.getKeys())
+        if (ChartKey.parseStorageKey(key)?.symbol == symbol) key,
+    ];
+    for (final key in keys) {
+      await prefs.remove(key);
+    }
+  }
+
+  /// The JSON value of a stored string, or null when [raw] is not a string
+  /// or not valid JSON.
+  static Object? _decode(Object? raw) {
+    if (raw is! String) {
+      return null;
+    }
+    try {
+      return jsonDecode(raw);
+    } on FormatException {
+      return null;
+    }
+  }
+
   static const String _watchlistKey = 'watchlist';
   static const String _indicatorsKey = 'indicators';
   static const String _macdKey = 'macd';
@@ -51,11 +285,6 @@ class SettingsStore {
     }
   }
 
-  Future<void> savePaneOrder(List<ChartPane> order) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setStringList(_paneOrderKey, [for (final p in order) p.name]);
-  }
-
   Future<List<String>?> loadWatchlist() async {
     final prefs = await SharedPreferences.getInstance();
     return prefs.getStringList(_watchlistKey);
@@ -84,53 +313,29 @@ class SettingsStore {
     }
   }
 
-  Future<void> saveIndicators(List<IndicatorConfig> indicators) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(
-      _indicatorsKey,
-      jsonEncode([for (final i in indicators) i.toJson()]),
-    );
-  }
-
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<MacdConfig?> loadMacd() =>
       _loadConfig(_macdKey, MacdConfig.fromJson, (c) => c.isValid);
-
-  Future<void> saveMacd(MacdConfig config) =>
-      _saveJson(_macdKey, config.toJson());
 
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<RsiConfig?> loadRsi() =>
       _loadConfig(_rsiKey, RsiConfig.fromJson, (c) => c.isValid);
 
-  Future<void> saveRsi(RsiConfig config) => _saveJson(_rsiKey, config.toJson());
-
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<VolumeConfig?> loadVolume() =>
       _loadConfig(_volumeKey, VolumeConfig.fromJson, (c) => c.isValid);
-
-  Future<void> saveVolume(VolumeConfig config) =>
-      _saveJson(_volumeKey, config.toJson());
 
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<BollingerConfig?> loadBollinger() =>
       _loadConfig(_bollingerKey, BollingerConfig.fromJson, (c) => c.isValid);
 
-  Future<void> saveBollinger(BollingerConfig config) =>
-      _saveJson(_bollingerKey, config.toJson());
-
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<DeltaConfig?> loadDelta() =>
       _loadConfig(_deltaKey, DeltaConfig.fromJson, (c) => c.isValid);
 
-  Future<void> saveDelta(DeltaConfig config) =>
-      _saveJson(_deltaKey, config.toJson());
-
   /// Returns null when nothing is saved or the saved data is unreadable.
   Future<CvdConfig?> loadCvd() =>
       _loadConfig(_cvdKey, CvdConfig.fromJson, (c) => c.isValid);
-
-  Future<void> saveCvd(CvdConfig config) => _saveJson(_cvdKey, config.toJson());
 
   /// Decodes a JSON object stored under [key]. Missing, malformed or invalid
   /// data all yield null so callers fall back to defaults.
@@ -150,10 +355,5 @@ class SettingsStore {
     } catch (_) {
       return null;
     }
-  }
-
-  Future<void> _saveJson(String key, Map<String, dynamic> json) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(key, jsonEncode(json));
   }
 }

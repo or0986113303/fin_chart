@@ -19,6 +19,9 @@ branch. Add a row to the feature table when a feature directory is created.
 | [003-i18n-language-setting](003-i18n-language-setting/spec.md) | UI text from translation resources (Traditional Chinese default, English), in-app language selector, allow list removed (transition feature 2 of 3) | Implemented |
 | [004-dev-guardrails](004-dev-guardrails/spec.md) | Reply-language reminder and end-of-reply check, report of changed or removed test assertions, written conventions for edits, check runs and temporary files (transition feature 3 of 3) | Implemented |
 | [005-live-updates](005-live-updates/spec.md) | Live newest candle and watchlist prices over WebSocket, reconnect with catch-up, not-live indication, empty area right of the newest candle (both formats kept, see its `format-comparison.md`) | Implemented |
+| [006-reply-language-guards](006-reply-language-guards/spec.md) | Reply-language checks for questions, command descriptions, messages between steps and the whole turn; lock file report in `scripts/check.sh`; first feature under the permanent dual design documents (constitution v1.1.0) | Implemented |
+| [007-per-symbol-settings](007-per-symbol-settings/spec.md) | Indicator setup per symbol (shared by its intervals), remembered view per symbol and interval, "Reset this chart" and "Make default"; legacy settings read as the default setup | Implemented |
+| [008-watchlist-sort-groups](008-watchlist-sort-groups/spec.md) | Watchlist change since 00:00 UTC (day opens with 3 retries and a midnight refetch), manual order and a lasting sort per list (held under a finger), groups as separate lists switched by chips | Implemented |
 
 ## Legacy (before Spec Kit)
 
@@ -35,4 +38,4 @@ Written in the legacy design format; unnumbered so the Spec Kit numbering ignore
 Spec Kit templates resolve from `.specify/templates/overrides/` first:
 
 - `plan-template.md`, `tasks-template.md`: project overrides of the built-in templates
-- `legacy-design-template.md`, `format-comparison-template.md`: transition period documents
+- `legacy-design-template.md`, `format-comparison-template.md`: dual design documents (every feature, constitution v1.1.0)

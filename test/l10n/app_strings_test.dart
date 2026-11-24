@@ -184,6 +184,38 @@ void main() {
       );
       expect(en.paneOff('MACD'), 'MACD (off)');
     });
+
+    test('group texts place each value once', () {
+      for (final strings in [zh, en]) {
+        expect(occurrences(strings.deleteGroupMessage('Qwerty'), 'Qwerty'), 1);
+        final already = strings.symbolAlreadyInGroup('XYZUSDT', 'Qwerty');
+        expect(occurrences(already, 'XYZUSDT'), 1);
+        expect(occurrences(already, 'Qwerty'), 1);
+        expect(occurrences(strings.groupNameTooLong(40), '40'), 1);
+      }
+      expect(en.symbolAlreadyInGroup('BTCUSDT', 'Majors'),
+          'BTCUSDT is already in Majors');
+      expect(en.groupNameTooLong(40), 'At most 40 characters');
+      expect(en.listAll, 'All');
+    });
+
+    test('reset and default dialogs place the symbol once', () {
+      for (final strings in [zh, en]) {
+        expect(occurrences(strings.resetChartMessage('XYZUSDT'), 'XYZUSDT'), 1);
+        expect(
+            occurrences(strings.makeDefaultMessage('XYZUSDT'), 'XYZUSDT'), 1);
+      }
+      expect(
+        en.resetChartMessage('BTCUSDT'),
+        'The indicators of BTCUSDT return to the default setup, and all of '
+        'its charts to the default view.',
+      );
+      expect(
+        en.makeDefaultMessage('ETHUSDT'),
+        'Symbols opened for the first time from now on start with the setup '
+        'of ETHUSDT; other symbols stay unchanged.',
+      );
+    });
   });
 
   group('delegate', () {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/candle.dart';
+import '../models/day_open.dart';
 import 'binance_stream.dart';
 import 'live_connection.dart';
 import 'market_repository.dart';
@@ -80,6 +81,54 @@ class BinanceRepository implements MarketRepository {
     ).stream;
   }
 
+  /// Most symbols Binance accepts in one `ticker/tradingDay` request.
+  static const int dayOpenChunk = 100;
+
+  /// One request per [dayOpenChunk] symbols. A chunk rejected with a status
+  /// error (for example because one symbol is unknown) is asked again symbol
+  /// by symbol, and symbols that still fail are left out. A network error is
+  /// thrown; so is the last status error when no symbol could be fetched.
+  @override
+  Future<Map<String, DayOpen>> fetchDayOpens(Set<String> symbols) async {
+    final all = symbols.toList();
+    final out = <String, DayOpen>{};
+    MarketDataException? lastStatusError;
+    for (var i = 0; i < all.length; i += dayOpenChunk) {
+      final end = i + dayOpenChunk < all.length ? i + dayOpenChunk : all.length;
+      final chunk = all.sublist(i, end);
+      try {
+        out.addAll(await _fetchTradingDay({'symbols': jsonEncode(chunk)}));
+      } on MarketDataException catch (e) {
+        if (e.kind != MarketDataErrorKind.status) {
+          rethrow;
+        }
+        for (final symbol in chunk) {
+          try {
+            out.addAll(await _fetchTradingDay({'symbol': symbol}));
+          } on MarketDataException catch (e) {
+            if (e.kind != MarketDataErrorKind.status) {
+              rethrow;
+            }
+            lastStatusError = e;
+          }
+        }
+      }
+    }
+    final error = lastStatusError;
+    if (out.isEmpty && error != null) {
+      throw error;
+    }
+    return out;
+  }
+
+  Future<Map<String, DayOpen>> _fetchTradingDay(
+    Map<String, String> query,
+  ) async {
+    final uri = Uri.parse('$baseUrl/api/v3/ticker/tradingDay')
+        .replace(queryParameters: {...query, 'type': 'MINI'});
+    return parseDayOpens(await _get(uri));
+  }
+
   Future<String> _get(Uri uri) async {
     final http.Response res;
     try {
@@ -98,6 +147,34 @@ class BinanceRepository implements MarketRepository {
 List<Candle> parseKlines(String body) {
   final data = jsonDecode(body) as List<dynamic>;
   return [for (final row in data) Candle.fromBinance(row as List<dynamic>)];
+}
+
+/// Parses the body of a `/api/v3/ticker/tradingDay` response (an array, or
+/// one object for a single symbol); invalid entries are skipped.
+Map<String, DayOpen> parseDayOpens(String body) {
+  final data = jsonDecode(body);
+  final items = data is List<dynamic> ? data : [data];
+  final out = <String, DayOpen>{};
+  for (final item in items) {
+    if (item is! Map<String, dynamic>) {
+      continue;
+    }
+    final symbol = item['symbol'];
+    final openText = item['openPrice'];
+    final openTime = item['openTime'];
+    if (symbol is! String || openText is! String || openTime is! int) {
+      continue;
+    }
+    final open = double.tryParse(openText);
+    if (open == null || !open.isFinite || open <= 0) {
+      continue;
+    }
+    out[symbol.toUpperCase()] = DayOpen(
+      open: open,
+      start: DateTime.fromMillisecondsSinceEpoch(openTime, isUtc: true),
+    );
+  }
+  return out;
 }
 
 /// Parses the body of a `/api/v3/ticker/price` response.

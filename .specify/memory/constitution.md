@@ -1,14 +1,13 @@
 <!--
 Sync Impact Report
-- Version change: 1.0.0 -> 1.0.1 (PATCH: wording)
-- Modified principles: III. Never Weaken Checks (title unchanged): "narrow
-  scripts/check_language.sh exclusions" -> "widen ...". Widening the exclusions is what weakens
-  the check; CLAUDE.md already used "widening". Meaning unchanged.
-- Added sections: none
-- Removed sections: none
-- Transition Period: unchanged by the owner's decision on 2026-11-21 (legacy-design.md and
-  format-comparison.md are still written), although the third feature (004) has completed it.
-- Templates: none affected.
+- Version change: 1.0.1 -> 1.1.0 (MINOR: section materially redefined)
+- Modified principles: none
+- Added sections: Dual Design Documents (replaces Transition Period)
+- Removed sections: Transition Period (completed by 002, 003 and 004; 005 continued it by the owner's
+  decision of 2026-11-21; on 2026-11-23 the owner adopted writing both formats permanently from 006 on)
+- Templates: .specify/templates/overrides/plan-template.md, tasks-template.md,
+  legacy-design-template.md and format-comparison-template.md now refer to "Dual Design Documents"
+  (updated right after this amendment); CLAUDE.md "Spec-Driven Workflow" likewise.
 - Deferred items: none
 -->
 
@@ -76,14 +75,23 @@ Rationale: every dependency is code to audit, upgrade and keep working on Androi
 - Every file in the repository is written in English. Only conversation with the user is in
   Traditional Chinese.
 
-## Transition Period
+## Dual Design Documents
 
-Until three features have completed it (counting from `002`), every feature directory also
-contains `legacy-design.md` (from `.specify/templates/overrides/legacy-design-template.md`,
-written independently of `plan.md`) and `format-comparison.md` (from
-`format-comparison-template.md`). Spec Kit artifacts are authoritative for implementation;
-the legacy document exists only for comparison. After the third feature, the comparisons
-decide whether the legacy format is dropped, which is an amendment to this constitution.
+Every feature directory, bug fixes included, contains two design documents next to the Spec Kit
+artifacts:
+
+- `legacy-design.md`, from `.specify/templates/overrides/legacy-design-template.md`, written from
+  the spec without copying `plan.md` (background, at least two options, component / flow / class
+  Mermaid diagrams);
+- `format-comparison.md`, from `format-comparison-template.md`, recording how the two formats
+  differ and, after implementation, which one predicted the actual changes better.
+
+Spec Kit artifacts are authoritative for implementation. A bug-fix spec may keep both documents
+short. Dropping or changing this requirement is an amendment to this constitution.
+
+Rationale: the two formats catch different gaps (a second, independently written design and a
+recorded comparison make omissions visible); the transition period (002, 003, 004) and 005 showed
+enough value for the owner to adopt the practice permanently on 2026-11-23.
 
 ## Governance
 
@@ -95,4 +103,4 @@ decide whether the legacy format is dropped, which is an amendment to this const
   MINOR for adding a principle or section, PATCH for wording.
 - `/speckit-plan` checks the gates of every principle; `/speckit-analyze` reports violations.
 
-**Version**: 1.0.1 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-21
+**Version**: 1.1.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-23

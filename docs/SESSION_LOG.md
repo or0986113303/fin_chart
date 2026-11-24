@@ -313,3 +313,70 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 3. The previous note's Next item 2 is outdated: constitution v1.0.1 fixed the Principle III wording, and the owner kept the transition format for now; the 005 `format-comparison.md` Verdict recommends Spec Kit as the only authoritative format again.
 4. Roadmap (renumbered): more indicators; indicator settings and visible range per symbol / interval.
 5. Reply-language guardrails for text outside the final reply (proposed to the owner on 2026-11-23 after `AskUserQuestion` questions and messages between tool calls were written in English): a `PreToolUse` hook on `AskUserQuestion`, a `PostToolUse` check of new assistant text from the transcript, the Stop hook checking the whole turn, optionally Bash descriptions, and a `CLAUDE.md` rule for visible thinking; as `006` through `/speckit-specify` after 005. Also proposed there: a pre-commit report of `pubspec.lock` changes without a matching `pubspec.yaml` change (after 005 committed an unintended transitive `jni` 1.1.2 → 1.2.1 that `flutter pub get` resolves back to 1.1.2; reverted on `develop` on 2026-11-23 with the owner's approval, without a Spec Kit branch).
+
+## 2026-11-23 Reply-language guardrails beyond the final reply, lock file report (feature 006)
+
+**Done**
+- Constitution v1.1.0 (amended on 2026-11-23, uncommitted on this branch): the dual design documents (`legacy-design.md`, `format-comparison.md`) are required permanently for every feature; templates in `.specify/templates/overrides/` and `CLAUDE.md` updated accordingly.
+- `006-reply-language-guards` (this branch), full Spec Kit flow with both design formats: specify → plan (owner decision: readable thinking is judged too, research Decision 7) → dual design documents → tasks → analyze (findings not recorded) → implement, 42 tasks in 7 phases.
+  - Phase 1 probe: `PreToolUse` fires for `AskUserQuestion` and `Bash` with `tool_input`; the text before a tool call is in the transcript when its `PostToolUse` runs; hook changes load at session start.
+  - US1: `PreToolUse` (`AskUserQuestion|Bash`, `pre_tool_language.sh`, `--hook pre-tool`) denies an English question with choices once per identical input (hash in `.dev/hooks/<session_id>.json`).
+  - US2: `PostToolUse` on every tool (`post_tool_language.sh`, `--hook post-tool`) reads the transcript from the stored byte offset (`tool/transcript.dart`) and reports English text and readable English thinking since the last step (at most 3 passages of 120 characters); the Stop hook judges every text of the turn (at most 5 passages) and keeps the 004 reason when only the final reply is English, the 004 behavior when the transcript is unreadable.
+  - US3: `tool/lock_report.dart` + `scripts/lock_report.sh`: package versions of `pubspec.lock` against `HEAD` and whether `pubspec.yaml` changed; `scripts/check.sh` prints it after the assertion report as a report-only line (`.dev/logs/lock-latest.log`).
+  - US4: an English Bash `description` (at least 10 letters) is denied once.
+  - Documents: `specs/architecture.md` (development checks subgraph, decision log), `CLAUDE.md` (Response Language incl. visible thinking, the four language hooks, commands, logs, tree), `specs/README.md` row, `format-comparison.md` (scope, effort, measured hook times, manual validation, Verdict: Spec Kit predicted better), `legacy-design.md` decision log.
+  - Two edits again split a use from its definition (`reply_language.dart` import, `_descriptionDenyReason`); each fixed in the next edit, analyzer clean afterwards.
+
+**Status**
+- Branch `006-reply-language-guards`, all work committed (`73c0730` feature, plus the T040 results and this note); not merged; `develop` and `main` at `877ae07`.
+- `scripts/check.sh` passes: zero analyzer issues, all 388 tests pass (355 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: no change.
+- Hooks installed with `scripts/install_dev_config.sh -y`; the `PostToolUse` language hook takes effect in a new session.
+- Measured on a 12 MB transcript: `--hook post-tool` 0.33 s on the first run of a session, 0.23 s afterwards; Stop mode 0.31 s (goal ≤ 0.5 s).
+- T040 (manual validation) done: quickstart section 2 steps 1–6 all observed. Steps 1, 2, 4, 5 and 6 in the implementing session; step 3 (the per-step `PostToolUse` report) after the session was resumed, because hooks added mid-session load only at session start. All 42 tasks are done.
+
+**Next**
+1. Merge `006-reply-language-guards` into `develop` (and `main` if wanted).
+2. Roadmap item 2, chosen by the owner on 2026-11-23: indicator settings and visible range remembered per symbol / interval, as `007` through `/speckit-specify` on `develop`.
+3. Optional (Verdict of `format-comparison.md`): a shorter legacy document for tooling features would need a constitution amendment.
+
+## 2026-11-24 Indicator settings and visible range per symbol / interval (feature 007)
+
+**Done**
+- `006-reply-language-guards` was merged into `develop` (`0773b87`) before this branch started.
+- `007-per-symbol-settings` (this branch), roadmap item 2, full Spec Kit flow with both design formats: specify → clarify → plan → dual design documents → tasks → analyze (round 1: 10 findings, 1 HIGH, 4 MEDIUM, 5 LOW, all fixed) → implement, 40 tasks in 6 phases.
+  - Foundational: `IndicatorSetup` (`lib/models/indicator_setup.dart`, all indicator settings of one symbol, versioned JSON) and `ChartKey` / `RememberedView` (`lib/models/remembered_view.dart`); `SettingsStore` keys `defaultSetup`, `setup.<SYMBOL>`, `view.<SYMBOL>.<interval>`; the legacy indicator keys are only read (as the default setup while `defaultSetup` is absent), never written or deleted.
+  - US1 (MVP): each chart (symbol + interval) comes back the way it was left. `ChartViewport.remember()` / `restore()` (by the start time of the last candle in view, or at the newest candle with the empty area); `CandleChart.initialView` applied on every `viewResetCount` change, `onViewChanged` at the end of a drag / pinch and per wheel zoom step; `ChartScreen._saveView()` ignores views while loading.
+  - US2: each symbol keeps its own indicator setup, shared by its intervals. All `AppState` indicator mutators take the symbol first; `setupFor()`, `hasOwnSetup()`, `openSymbol()` (copies the default on first open, never notifies); global getters removed. The assertion report lists 97 changed assertions: all call sites moved to the per-symbol API with the same expected values (compared one by one).
+  - US3: "Reset this chart" (`resetSymbol()`: default setup, views of every interval forgotten; the open chart returns to the default view through `_manualResets`) and "Make default" (`makeDefault()`), each with a confirmation dialog, texts in both languages.
+  - Documents: `specs/architecture.md` (component diagram, flows incl. the new reset / make-default sequence, class diagrams, Stored Data, Decision Log; also moved the misplaced 005 link back to its entry), `specs/README.md` row, `CLAUDE.md` (tree, AppState mutators, wiring, chart coordinates, Roadmap renumbered), `format-comparison.md` (actual scope, deviations, manual validation, Verdict: Spec Kit predicted the changed files exactly, legacy predicted a `ChartViewMemory` and `main.dart` / `app.dart` changes that did not happen), `legacy-design.md` Decision Log.
+  - Process slips: two API errors interrupted Edits in US2 and left half-written test files (completed by the next Edit); in US3 the sheet's private methods were added one Edit before the buttons using them (two `unused_element` warnings for one step).
+
+**Status**
+- Branch `007-per-symbol-settings`, all work committed in one feature commit; not yet merged; `develop` at `0773b87`.
+- `scripts/check.sh` passes: zero analyzer issues, all 464 tests pass (388 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: 97 changed assertions (reviewed, none weakened), none removed or skipped; lock file report: no change.
+- T035 manual validation (quickstart steps 1–9 and "Update from an earlier version" on the web) passed, run by the owner on 2026-11-24. All 40 tasks are done.
+
+**Next**
+1. Merge `007-per-symbol-settings` into `develop` (and `main` if wanted).
+2. Roadmap item 2 (renumbered): watchlist sorting, groups, change percentage, as `008` through `/speckit-specify` on `develop`.
+
+## 2026-11-24 Watchlist change percentage, sorting and groups (feature 008)
+
+**Done**
+- `007-per-symbol-settings` was committed (`a009624`) and merged into `develop` (`ccd8ab2`) before this branch started.
+- `008-watchlist-sort-groups` (this branch), roadmap item 2, full Spec Kit flow with both design formats: specify (owner answers: change since 00:00 UTC, sorting as a lasting mode, groups as separate lists) → plan → dual design documents → design confirmation (owner added: retry a failed day-open fetch 3 times before showing "—") → tasks → analyze (3 rounds: 1 HIGH, 4 MEDIUM, 7 LOW, all fixed) → implement, 44 tasks in 6 phases.
+  - US1 (MVP): change since 00:00 UTC per row. `MarketRepository.fetchDayOpens()` (Binance `ticker/tradingDay`, `type=MINI`, chunks of 100, a rejected chunk asked again symbol by symbol, `parseDayOpens()`); `PriceFeed` fetches day opens after every price fetch, retries after 2 / 4 / 8 s keeping the previous opens, drops opens of an earlier day after the third failed retry, refetches at 00:00:01 UTC (injectable `now`); pure `DayOpen` / `dayChangePercent()`, `formatPercent()` / `percentSign()` (colour by the rounded value).
+  - US2: manual order (`ReorderableListView`, drag handle, row menu move up / down) and a lasting sort per list (`ListSort`, pure `sortSymbols()`: stable, names ignoring case, missing values last); a sorted list keeps its order while a finger is down or it scrolls and re-sorts once on release; new key `listSorts`.
+  - US3: groups (`WatchGroup`, ids `g<n>`, `validateGroupName()`: trimmed, 40 characters, unique ignoring case, "All" reserved in both languages) as separate lists switched by chips; row menu → groups dialog with checkboxes; add while a group is shown adds to both; remove on "All" removes everywhere, in a group only there; rename / delete (confirmed) from the app bar menu; new keys `groups`, `shownList`.
+  - Found by existing tests and fixed: the row subtitle overflowed a 360 px screen (now `Wrap`); the pull-to-refresh test flung a `ListView`, which the manual order no longer is (fling target changed to `RefreshIndicator`, no expectation changed, so the assertion report lists nothing). Found by new tests: the name dialog disposed its controller during the closing animation (now `_GroupNameDialog` owns it).
+  - Documents: `specs/architecture.md` (component diagram, startup flow with day opens, new flows "Sorting and holding the order" and "Groups", class diagrams, Stored Data, Decision Log), `specs/README.md` row, `CLAUDE.md` (tree, AppState mutators, Market Data, Roadmap renumbered), `format-comparison.md` (actual scope, effort, manual validation, Verdict: Spec Kit predicted the changed files; legacy predicted a `WatchlistState` and `main.dart` / `app.dart` changes that did not happen), `legacy-design.md` Decision Log, contract (`groups-done`).
+  - Process slips: about ten edits used an import, type or private helper before adding it, or added it one edit before its use (US1–US3); each was fixed by the next edit and the analyzer hook caught all of them. Cause: one change split into too many small Edits; keep import and first use (or definition and use) in one Edit, or Write the whole file.
+
+**Status**
+- Branch `008-watchlist-sort-groups`, nothing committed yet; `develop` at `ccd8ab2`.
+- `scripts/check.sh` passes: zero analyzer issues, all 569 tests pass (464 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped since `develop`; lock file report: no change.
+- Manual validation: the owner validated US1, US2 and US3 on the web after each phase (2026-11-24). "Update from an earlier version" is covered by automated tests only. All 44 tasks are done.
+
+**Next**
+1. Commit `008-watchlist-sort-groups` and merge it into `develop` (and `main` if wanted).
+2. Roadmap item 2 (renumbered): drawing tools (trend lines, horizontal lines), price alerts; or item 1, more indicators.
