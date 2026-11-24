@@ -147,4 +147,18 @@ final class AppStringsZhHant extends AppStrings {
   String get paneOrderTitle => '圖表順序';
   @override
   String get paneOrderHint => '由上到下排列；未開啟的副圖不會顯示，但會保留位置';
+  @override
+  String get resetChart => '重設此圖表';
+  @override
+  String resetChartMessage(String symbol) =>
+      '$symbol 的指標會回到預設組，所有週期的圖表都會回到預設視圖。';
+  @override
+  String get makeDefault => '設為預設';
+  @override
+  String makeDefaultMessage(String symbol) =>
+      '之後第一次開啟的商品會使用 $symbol 的指標設定；其他商品維持不變。';
+  @override
+  String get cancel => '取消';
+  @override
+  String get confirm => '確定';
 }

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fin_chart/app.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/data/settings_store.dart';
@@ -116,7 +118,8 @@ void main() {
     await tester.tap(find.byKey(const Key('add-indicator')));
     await tester.pumpAndSettle();
 
-    expect(state.indicators.map((i) => i.label), contains('MA50'));
+    expect(state.setupFor('BTCUSDT').indicators.map((i) => i.label),
+        contains('MA50'));
   });
 
   testWidgets('MACD sub-chart can be toggled and reconfigured', (tester) async {
@@ -133,7 +136,7 @@ void main() {
     await tester.tap(find.byKey(const Key('macd-switch')));
     await tester.pumpAndSettle();
 
-    expect(state.macd.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').macd.enabled, isTrue);
     expect(find.text('MACD(12, 26, 9)'), findsOneWidget);
     expect(find.byKey(const Key('macd-legend-histogram')), findsOneWidget);
 
@@ -144,7 +147,7 @@ void main() {
     await tester.pumpAndSettle();
     final macdError = zh.macdError(MacdConfig.minPeriod, MacdConfig.maxPeriod);
     expect(find.textContaining(macdError), findsOneWidget);
-    expect(state.macd.fast, 12);
+    expect(state.setupFor('BTCUSDT').macd.fast, 12);
 
     await tester.enterText(find.byKey(const Key('macd-fast')), '8');
     await tester.tap(find.byKey(const Key('macd-apply')));
@@ -155,7 +158,7 @@ void main() {
     await tester.ensureVisible(find.byKey(const Key('macd-switch')));
     await tester.tap(find.byKey(const Key('macd-switch')));
     await tester.pumpAndSettle();
-    expect(state.macd.enabled, isFalse);
+    expect(state.setupFor('BTCUSDT').macd.enabled, isFalse);
     expect(find.byKey(const Key('macd-legend-histogram')), findsNothing);
   });
 
@@ -179,7 +182,7 @@ void main() {
     expect(find.byKey(const Key('volume-legend-value')), findsNothing);
 
     await tapVisible(tester, const Key('volume-switch'));
-    expect(state.volume.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').volume.enabled, isTrue);
     expect(find.byKey(const Key('volume-legend-value')), findsOneWidget);
     // FakeRepository candles all have volume 1.
     expect(find.text('Vol 1'), findsOneWidget);
@@ -188,16 +191,16 @@ void main() {
     await tester.enterText(find.byKey(const Key('volume-ma-field')), '1');
     await tapVisible(tester, const Key('volume-apply'));
     expect(find.text(zh.periodRangeError(2, 999)), findsOneWidget);
-    expect(state.volume.maPeriod, 20);
+    expect(state.setupFor('BTCUSDT').volume.maPeriod, 20);
 
     await tester.enterText(find.byKey(const Key('volume-ma-field')), '50');
     await tapVisible(tester, const Key('volume-apply'));
     expect(find.text(zh.periodRangeError(2, 999)), findsNothing);
-    expect(state.volume.maPeriod, 50);
+    expect(state.setupFor('BTCUSDT').volume.maPeriod, 50);
     expect(find.textContaining('MA50'), findsOneWidget);
 
     await tapVisible(tester, const Key('volume-switch'));
-    expect(state.volume.enabled, isFalse);
+    expect(state.setupFor('BTCUSDT').volume.enabled, isFalse);
     expect(find.byKey(const Key('volume-legend-value')), findsNothing);
   });
 
@@ -207,7 +210,7 @@ void main() {
     expect(find.byKey(const Key('rsi-legend-value')), findsNothing);
 
     await tapVisible(tester, const Key('rsi-switch'));
-    expect(state.rsi.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').rsi.enabled, isTrue);
     expect(find.text('RSI(14)'), findsOneWidget);
     final value = tester.widget<Text>(
       find.byKey(const Key('rsi-legend-value')),
@@ -218,11 +221,11 @@ void main() {
     await tester.enterText(find.byKey(const Key('rsi-period-field')), '0');
     await tapVisible(tester, const Key('rsi-apply'));
     expect(find.text(zh.periodRangeError(2, 999)), findsOneWidget);
-    expect(state.rsi.period, 14);
+    expect(state.setupFor('BTCUSDT').rsi.period, 14);
 
     await tester.enterText(find.byKey(const Key('rsi-period-field')), '7');
     await tapVisible(tester, const Key('rsi-apply'));
-    expect(state.rsi.period, 7);
+    expect(state.setupFor('BTCUSDT').rsi.period, 7);
     expect(find.text('RSI(7)'), findsOneWidget);
 
     await tapVisible(tester, const Key('rsi-switch'));
@@ -262,18 +265,18 @@ void main() {
 
     // The latest of 300 fake candles is odd-indexed: delta -0.5.
     await tapVisible(tester, const Key('delta-switch'));
-    expect(state.delta.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').delta.enabled, isTrue);
     expect(legend('delta-legend-value'), '-0.5');
 
     // Without reset the alternating deltas sum to zero.
     await tapVisible(tester, const Key('cvd-switch'));
-    expect(state.cvd.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').cvd.enabled, isTrue);
     expect(find.text('CVD'), findsOneWidget);
     expect(legend('cvd-legend-value'), '0');
 
     // Daily candles with a daily reset: CVD equals that candle's delta.
     await tapVisible(tester, const Key('cvd-reset-daily'));
-    expect(state.cvd.reset, CvdReset.daily);
+    expect(state.setupFor('BTCUSDT').cvd.reset, CvdReset.daily);
     expect(find.text(zh.cvdLabelDaily), findsOneWidget);
     expect(legend('cvd-legend-value'), '-0.5');
 
@@ -325,7 +328,7 @@ void main() {
     await tapVisible(tester, const ValueKey('pane-up-rsi'));
     await tapVisible(tester, const ValueKey('pane-down-price'));
     await tapVisible(tester, const ValueKey('pane-down-price'));
-    expect(state.paneOrder, [
+    expect(state.setupFor('BTCUSDT').paneOrder, [
       ChartPane.rsi,
       ChartPane.volume,
       ChartPane.price,
@@ -410,7 +413,7 @@ void main() {
     expect(find.byKey(legend), findsNothing);
 
     await tapVisible(tester, const Key('bollinger-switch'));
-    expect(state.bollinger.enabled, isTrue);
+    expect(state.setupFor('BTCUSDT').bollinger.enabled, isTrue);
     expect(find.byKey(legend), findsOneWidget);
     final text = tester.widget<Text>(find.byKey(legend)).data!;
     // The legend wording around the three values: label + upper, middle, lower.
@@ -429,7 +432,7 @@ void main() {
     await tapVisible(tester, const Key('bollinger-apply'));
     final bollingerError = zh.bollingerError(2, 999, '0.1', '10');
     expect(find.textContaining(bollingerError), findsOneWidget);
-    expect(state.bollinger.multiplier, 2);
+    expect(state.setupFor('BTCUSDT').bollinger.multiplier, 2);
 
     await tester.enterText(
       find.byKey(const Key('bollinger-period-field')),
@@ -441,15 +444,15 @@ void main() {
     );
     await tapVisible(tester, const Key('bollinger-apply'));
     expect(find.textContaining(bollingerError), findsNothing);
-    expect(state.bollinger.period, 10);
-    expect(state.bollinger.multiplier, 2.5);
+    expect(state.setupFor('BTCUSDT').bollinger.period, 10);
+    expect(state.setupFor('BTCUSDT').bollinger.multiplier, 2.5);
     expect(
       find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
       findsOneWidget,
     );
 
     await tapVisible(tester, const Key('bollinger-switch'));
-    expect(state.bollinger.enabled, isFalse);
+    expect(state.setupFor('BTCUSDT').bollinger.enabled, isFalse);
     expect(
       find.byKey(const ValueKey('band-legend-BB(10, 2.5)')),
       findsNothing,
@@ -618,14 +621,20 @@ void main() {
       tester.view.physicalSize = const Size(360 * 3, 760 * 3);
       addTearDown(tester.view.reset);
       await state.setLanguage(AppLanguage.en);
-      await state.setBollinger(state.bollinger.copyWith(enabled: true));
-      await state.setVolume(state.volume.copyWith(enabled: true));
-      await state.setDelta(state.delta.copyWith(enabled: true));
-      await state.setCvd(
-        state.cvd.copyWith(enabled: true, reset: CvdReset.weekly),
+      const symbol = 'BTCUSDT';
+      final setup = state.setupFor(symbol);
+      await state.setBollinger(
+        symbol,
+        setup.bollinger.copyWith(enabled: true),
       );
-      await state.setRsi(state.rsi.copyWith(enabled: true));
-      await state.setMacd(state.macd.copyWith(enabled: true));
+      await state.setVolume(symbol, setup.volume.copyWith(enabled: true));
+      await state.setDelta(symbol, setup.delta.copyWith(enabled: true));
+      await state.setCvd(
+        symbol,
+        setup.cvd.copyWith(enabled: true, reset: CvdReset.weekly),
+      );
+      await state.setRsi(symbol, setup.rsi.copyWith(enabled: true));
+      await state.setMacd(symbol, setup.macd.copyWith(enabled: true));
       await pumpApp(tester);
       expect(tester.takeException(), isNull);
 
@@ -907,7 +916,7 @@ void main() {
 
     /// The legend text of the first moving average (e.g. `MA100 123.45`).
     String maLegend(WidgetTester tester) {
-      final label = '${state.indicators.first.label} ';
+      final label = '${state.setupFor('BTCUSDT').indicators.first.label} ';
       final finder = find.byWidgetPredicate(
         (w) => w is Text && (w.data?.startsWith(label) ?? false),
       );
@@ -984,6 +993,387 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(priceLegend(tester), contains('6789.50'));
+    });
+  });
+
+  group('remembered view', () {
+    late FakeRepository repo;
+
+    /// The price legend: the values of the last candle in view.
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    Future<void> pumpWith(WidgetTester tester, AppState appState) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: appState, repository: repo));
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens [symbol] from the watchlist; returns its price legend.
+    Future<String> open(WidgetTester tester, String symbol) async {
+      await tester.tap(find.text(symbol));
+      await tester.pumpAndSettle();
+      return priceLegend(tester);
+    }
+
+    /// Drags the chart by [dx] (positive = towards older candles).
+    Future<String> drag(WidgetTester tester, double dx) async {
+      await tester.drag(find.byType(CandleChart), Offset(dx, 0));
+      await tester.pumpAndSettle();
+      return priceLegend(tester);
+    }
+
+    testWidgets('leaving and reopening keeps a scrolled-back view',
+        (tester) async {
+      await pumpWith(tester, state);
+      final newest = await open(tester, 'BTCUSDT');
+      final scrolled = await drag(tester, 300);
+      expect(scrolled, isNot(newest));
+      await tapBack(tester);
+
+      expect(await open(tester, 'ETHUSDT'), newest, reason: 'default view');
+      await tapBack(tester);
+      expect(await open(tester, 'BTCUSDT'), scrolled);
+    });
+
+    testWidgets('a view at the newest candle follows candles formed meanwhile',
+        (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      final before = await drag(tester, -2000);
+      await tapBack(tester);
+
+      repo.candleCount = 301;
+      final newest = await open(tester, 'ETHUSDT');
+      expect(newest, isNot(before));
+      await tapBack(tester);
+      expect(await open(tester, 'BTCUSDT'), newest);
+    });
+
+    testWidgets('each interval keeps its own view', (tester) async {
+      await pumpWith(tester, state);
+      final newest = await open(tester, 'BTCUSDT');
+      final daily = await drag(tester, 300);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), newest, reason: 'default view on 4h');
+      final fourHours = await drag(tester, 150);
+      expect(fourHours, isNot(daily));
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '1d'));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), daily);
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), fourHours);
+    });
+
+    testWidgets('a restart keeps the view', (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      final scrolled = await drag(tester, 300);
+
+      // A new app with state loaded from the same stored preferences.
+      await tester.pumpWidget(const SizedBox());
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await pumpWith(tester, restarted);
+      expect(await open(tester, 'BTCUSDT'), scrolled);
+    });
+
+    testWidgets('a failed load keeps the remembered view', (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      final scrolled = await drag(tester, 300);
+      final saved = state.viewFor('BTCUSDT', '1d');
+      await tapBack(tester);
+
+      repo.candlesError = const MarketDataException.network('offline');
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('price-legend')), findsNothing);
+      expect(state.viewFor('BTCUSDT', '1d'), saved);
+      await tapBack(tester);
+
+      repo.candlesError = null;
+      expect(await open(tester, 'BTCUSDT'), scrolled);
+    });
+
+    testWidgets('a drag while the next interval loads is not remembered',
+        (tester) async {
+      await pumpWith(tester, state);
+      final newest = await open(tester, 'BTCUSDT');
+      await drag(tester, 300);
+      final daily = state.viewFor('BTCUSDT', '1d');
+      expect(daily, isNotNull);
+
+      final gate = Completer<void>();
+      repo.candlesGate = gate;
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pump();
+      // Still the 1d candles on screen while 4h loads.
+      await tester.drag(find.byType(CandleChart), const Offset(200, 0));
+      await tester.pump();
+      expect(state.viewFor('BTCUSDT', '4h'), isNull);
+      expect(state.viewFor('BTCUSDT', '1d'), daily);
+
+      repo.candlesGate = null;
+      gate.complete();
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), newest, reason: 'default view on 4h');
+    });
+  });
+
+  group('per-symbol indicators', () {
+    const rsiLegend = Key('rsi-legend-value');
+    const macdLegend = Key('macd-legend-histogram');
+
+    Future<void> pumpWith(WidgetTester tester, AppState appState) async {
+      await tester.pumpWidget(
+        FinChartApp(state: appState, repository: FakeRepository()),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> open(WidgetTester tester, String symbol) async {
+      await tester.tap(find.text(symbol));
+      await tester.pumpAndSettle();
+    }
+
+    /// Turns a switch of the indicator sheet and closes the sheet.
+    Future<void> toggleInSheet(WidgetTester tester, Key switchKey) async {
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, switchKey);
+      Navigator.of(tester.element(find.byKey(switchKey))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('each symbol shows only its own indicators', (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      await toggleInSheet(tester, const Key('rsi-switch'));
+      expect(find.byKey(rsiLegend), findsOneWidget);
+      await tapBack(tester);
+
+      await open(tester, 'ETHUSDT');
+      expect(find.byKey(rsiLegend), findsNothing);
+      await toggleInSheet(tester, const Key('macd-switch'));
+      expect(find.byKey(macdLegend), findsOneWidget);
+      await tapBack(tester);
+
+      await open(tester, 'BTCUSDT');
+      expect(find.byKey(rsiLegend), findsOneWidget);
+      expect(find.byKey(macdLegend), findsNothing);
+    });
+
+    testWidgets('a new symbol starts from the default and keeps it apart',
+        (tester) async {
+      await state.setRsi(
+        'BTCUSDT',
+        state.setupFor('BTCUSDT').rsi.copyWith(enabled: true),
+      );
+      await state.addSymbol('SOLUSDT');
+      await pumpWith(tester, state);
+      await open(tester, 'SOLUSDT');
+      expect(find.byKey(rsiLegend), findsNothing, reason: 'default setup');
+      expect(state.hasOwnSetup('SOLUSDT'), isTrue);
+
+      await toggleInSheet(tester, const Key('macd-switch'));
+      expect(find.byKey(macdLegend), findsOneWidget);
+      expect(state.defaultSetup.macd.enabled, isFalse);
+    });
+
+    testWidgets('every interval of a symbol shows the same indicators',
+        (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      await toggleInSheet(tester, const Key('rsi-switch'));
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(rsiLegend), findsOneWidget);
+    });
+
+    testWidgets('the setup of an earlier version shows on every symbol',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({
+        'rsi': '{"enabled":true,"period":14}',
+      });
+      final updated = AppState(SettingsStore());
+      await updated.load();
+      await pumpWith(tester, updated);
+      for (final symbol in ['BTCUSDT', 'ETHUSDT']) {
+        await open(tester, symbol);
+        expect(find.byKey(rsiLegend), findsOneWidget, reason: symbol);
+        await tapBack(tester);
+      }
+    });
+
+    testWidgets('a restart keeps every symbol its own setup', (tester) async {
+      await pumpWith(tester, state);
+      await open(tester, 'BTCUSDT');
+      await toggleInSheet(tester, const Key('rsi-switch'));
+
+      await tester.pumpWidget(const SizedBox());
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await pumpWith(tester, restarted);
+      await open(tester, 'BTCUSDT');
+      expect(find.byKey(rsiLegend), findsOneWidget);
+      await tapBack(tester);
+      await open(tester, 'ETHUSDT');
+      expect(find.byKey(rsiLegend), findsNothing);
+    });
+  });
+
+  group('reset and default', () {
+    const rsiLegend = Key('rsi-legend-value');
+    const macdLegend = Key('macd-legend-histogram');
+
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    Future<void> open(WidgetTester tester, String symbol) async {
+      await tester.tap(find.text(symbol));
+      await tester.pumpAndSettle();
+    }
+
+    Future<String> drag(WidgetTester tester, double dx) async {
+      await tester.drag(find.byType(CandleChart), Offset(dx, 0));
+      await tester.pumpAndSettle();
+      return priceLegend(tester);
+    }
+
+    Future<void> chooseInterval(WidgetTester tester, String interval) async {
+      await tester.tap(find.widgetWithText(ChoiceChip, interval));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openSheet(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> closeSheet(WidgetTester tester) async {
+      Navigator.of(tester.element(find.byKey(const Key('rsi-switch')))).pop();
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> tapKey(WidgetTester tester, String key) async {
+      await tester.tap(find.byKey(Key(key)));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('a cancelled reset changes nothing', (tester) async {
+      await pumpApp(tester);
+      await open(tester, 'BTCUSDT');
+      final scrolled = await drag(tester, 300);
+      await openSheet(tester);
+      await tapVisible(tester, const Key('rsi-switch'));
+
+      await tapVisible(tester, const Key('reset-symbol'));
+      expect(find.byType(AlertDialog), findsOneWidget);
+      await tapKey(tester, 'cancel-reset');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const Key('reset-symbol')), findsOneWidget);
+      expect(state.setupFor('BTCUSDT').rsi.enabled, isTrue);
+
+      await closeSheet(tester);
+      expect(find.byKey(rsiLegend), findsOneWidget);
+      expect(priceLegend(tester), scrolled);
+    });
+
+    testWidgets('a confirmed reset restores the default for one symbol',
+        (tester) async {
+      await pumpApp(tester);
+      await open(tester, 'ETHUSDT');
+      await openSheet(tester);
+      await tapVisible(tester, const Key('macd-switch'));
+      await closeSheet(tester);
+      final ethView = await drag(tester, 300);
+      await tapBack(tester);
+
+      await open(tester, 'BTCUSDT');
+      final newest = priceLegend(tester);
+      await chooseInterval(tester, '4h');
+      final fourHoursNewest = priceLegend(tester);
+      await drag(tester, 200);
+      await chooseInterval(tester, '1d');
+      expect(await drag(tester, 300), isNot(newest));
+      await openSheet(tester);
+      await tapVisible(tester, const Key('rsi-switch'));
+
+      await tapVisible(tester, const Key('reset-symbol'));
+      await tapKey(tester, 'confirm-reset');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const Key('reset-symbol')), findsNothing,
+          reason: 'the sheet closes');
+      expect(find.byKey(rsiLegend), findsNothing);
+      expect(priceLegend(tester), newest, reason: 'default view');
+      await chooseInterval(tester, '4h');
+      expect(priceLegend(tester), fourHoursNewest, reason: 'default view');
+      await tapBack(tester);
+
+      await open(tester, 'ETHUSDT');
+      expect(find.byKey(macdLegend), findsOneWidget);
+      expect(priceLegend(tester), ethView);
+    });
+
+    testWidgets('a new default applies to symbols opened afterwards',
+        (tester) async {
+      await state.addSymbol('SOLUSDT');
+      await pumpApp(tester);
+      await open(tester, 'BTCUSDT');
+      await openSheet(tester);
+      await tapVisible(tester, const Key('macd-switch'));
+
+      await tapVisible(tester, const Key('make-default'));
+      await tapKey(tester, 'cancel-make-default');
+      expect(state.defaultSetup.macd.enabled, isFalse);
+
+      await tapVisible(tester, const Key('make-default'));
+      await tapKey(tester, 'confirm-make-default');
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byKey(const Key('make-default')), findsOneWidget,
+          reason: 'the sheet stays open');
+      await closeSheet(tester);
+      await tapBack(tester);
+
+      await open(tester, 'SOLUSDT');
+      expect(find.byKey(macdLegend), findsOneWidget);
+    });
+
+    testWidgets('the dialogs follow the language', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await pumpApp(tester);
+      await open(tester, 'BTCUSDT');
+      await openSheet(tester);
+
+      await tapVisible(tester, const Key('reset-symbol'));
+      expect(
+        find.descendant(
+          of: find.byType(AlertDialog),
+          matching: find.text('Reset this chart'),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text('The indicators of BTCUSDT return to the default setup, '
+            'and all of its charts to the default view.'),
+        findsOneWidget,
+      );
+      expect(find.text('Cancel'), findsOneWidget);
+      expect(find.text('Confirm'), findsOneWidget);
+      await tapKey(tester, 'cancel-reset');
+
+      await tapVisible(tester, const Key('make-default'));
+      expect(
+        find.text('Symbols opened for the first time from now on start with '
+            'the setup of BTCUSDT; other symbols stay unchanged.'),
+        findsOneWidget,
+      );
+      await tapKey(tester, 'cancel-make-default');
     });
   });
 }

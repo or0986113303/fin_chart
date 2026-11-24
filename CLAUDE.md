@@ -236,6 +236,10 @@ lib/
   models/delta_config.dart       volume Delta settings (enabled)
   models/cvd_config.dart         cumulative volume Delta (CVD) settings (enabled, reset: CvdReset none/daily/weekly, UTC)
   models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
+  models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
+                                 pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
+  models/remembered_view.dart    ChartKey (symbol + interval, storageKey `view.<SYMBOL>.<interval>`) and RememberedView (visible, lastTime = start time
+                                 of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
@@ -251,10 +255,12 @@ lib/
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
-  data/settings_store.dart       SharedPreferences: watchlist / indicators / macd / rsi / volume / bollinger / delta / cvd (JSON), paneOrder (string list),
-                                 language (tag string)
-  state/app_state.dart           ChangeNotifier: watchlist, moving averages, Bollinger Bands, volume / Delta / CVD / RSI / MACD settings, pane order,
-                                 language; saved on change
+  data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
+                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(); the legacy keys indicators / macd / ... / paneOrder
+                                 are only read (loadLegacySetup(), while defaultSetup is absent), never written
+  state/app_state.dart           ChangeNotifier: watchlist, language, defaultSetup, one IndicatorSetup per symbol (setupFor(), openSymbol() copies the
+                                 default on first open), one RememberedView per chart (viewFor() / saveView(), never notifies), resetSymbol(),
+                                 makeDefault(); saved on change
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
   state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume()
@@ -262,16 +268,20 @@ lib/
   screens/watchlist_screen.dart  home: watchlist and live prices from PriceFeed (pull to refresh), live only while its route is current and the app
                                  visible; app bar menu → language dialog; not-live indication
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
-  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators and passes
-                                 them to CandleChart; not-live indication
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount) + CandleChartPainter (price pane + bands + sub-panes)
-  widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt), pure
-  widgets/indicator_sheet.dart   indicator bottom sheet (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches and parameters; pane order)
+  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
+                                 setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
+                                 not-live indication
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged) + CandleChartPainter (price pane + bands + sub-panes)
+  widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
+  widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
+                                 and parameters; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
   util/                          formatting functions
-  data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock)
-  state/                         AppState behavior and persistence; CandleFeed / PriceFeed
+  models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data
+  data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
+                                 settings_store_test: setup / view keys, legacy keys, unreadable values, 200 entries
+  state/                         AppState behavior and persistence (per symbol, views, reset and default); CandleFeed / PriceFeed
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
@@ -303,14 +313,20 @@ Principles (architecture conventions; the general principles are in the constitu
   **not** `package:flutter/material.dart`. New files use the same import (`gestures` and `foundation` still come from `flutter/`).
 - **Passing state**: no provider or similar package. `AppState` and `MarketRepository` are passed down through constructors
   (`FinChartApp` → `WatchlistScreen` → `ChartScreen` → `IndicatorSheet`); screens listen with `ListenableBuilder`.
-- **AppState mutators**: validate first and return `false` without changing state when invalid; when valid, update →
-  `notifyListeners()` → write to `SettingsStore`. Moving averages are deduplicated by `id` (`'<type>-<period>'`) and sorted by period.
-  New setting types follow the same pattern with a new key in `SettingsStore`;
+- **AppState mutators**: validate first and return `false` without changing state when invalid; an unchanged value returns `true`
+  without notifying or writing; when valid and changed, update → `notifyListeners()` → write to `SettingsStore`. Moving averages are
+  deduplicated by `id` (`'<type>-<period>'`) and sorted by period.
+  Indicator settings are per symbol: every indicator mutator takes `String symbol` first, changes only that symbol's own setup (a copy of
+  `defaultSetup` when it has none) and writes only `setup.<SYMBOL>`; read them with `setupFor(symbol)`. `ChartScreen.initState()` calls
+  `openSymbol(symbol)`, which copies the default on first open without notifying (safe during a build). A new indicator setting goes into
+  `IndicatorSetup` (field, `copyWith`, `==`, JSON with its default for older stored values), not into a new key.
+  Other setting types follow the same pattern with a new key in `SettingsStore`;
   read failures or corrupt data always return `null`, and `AppState` falls back to the default.
-- **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices;
+- **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices with the settings of
+  `state.setupFor(symbol)`;
   price pane overlay lines are wrapped in `ChartOverlay`, price pane bands (upper / middle / lower + fill, e.g. Bollinger Bands) in `ChartBand`,
   and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`);
-  `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `AppState.paneOrder`, by default
+  `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `setupFor(symbol).paneOrder`, by default
   price → volume → Delta/CVD → RSI → MACD; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
   is passed as `CandleChart.pricePaneIndex` (the number of sub-panes above the price pane), and `PaneLayout` computes each pane's top.
   A new sub-pane type also needs a `ChartPane` value (previously saved orders get it appended automatically).
@@ -322,7 +338,11 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
   and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
   `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
-  view only when `viewResetCount` changes (loads); other candle list changes keep it with `ChartViewport.follow()`. The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
+  view only when `viewResetCount` changes (loads, and a confirmed "Reset this chart" through `ChartScreen._manualResets`), to
+  `ChartViewport.restore(initialView, candles)`: the chart's remembered view (`AppState.viewFor(symbol, interval)`) or the default view;
+  other candle list changes keep it with `ChartViewport.follow()`. The view is reported with `onViewChanged(viewport.remember(candles))`
+  when a drag or pinch ends and after each wheel zoom step (never per frame, live update or crosshair), and `ChartScreen._saveView()`
+  ignores it while the feed is loading (the previous interval's candles are still shown). The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
   each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
   Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
   pane and the sub-panes.
@@ -395,11 +415,13 @@ ARB can be reconsidered (`AppStrings` member names already follow ARB key style)
 Done: `005-live-updates` (live newest candle and watchlist prices over WebSocket, reconnect with catch-up, empty area right of the
 newest candle).
 
+Done: `007-per-symbol-settings` (indicator setup per symbol shared by its intervals, remembered view per symbol and interval,
+"Reset this chart" and "Make default"; the settings of earlier versions become the default setup).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-2. Indicator settings and visible range remembered per symbol / interval.
-3. Watchlist sorting, groups, change percentage.
-4. Drawing tools (trend lines, horizontal lines), price alerts.
-5. Other market data sources.
+2. Watchlist sorting, groups, change percentage.
+3. Drawing tools (trend lines, horizontal lines), price alerts.
+4. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

@@ -338,3 +338,24 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge `006-reply-language-guards` into `develop` (and `main` if wanted).
 2. Roadmap item 2, chosen by the owner on 2026-11-23: indicator settings and visible range remembered per symbol / interval, as `007` through `/speckit-specify` on `develop`.
 3. Optional (Verdict of `format-comparison.md`): a shorter legacy document for tooling features would need a constitution amendment.
+
+## 2026-11-24 Indicator settings and visible range per symbol / interval (feature 007)
+
+**Done**
+- `006-reply-language-guards` was merged into `develop` (`0773b87`) before this branch started.
+- `007-per-symbol-settings` (this branch), roadmap item 2, full Spec Kit flow with both design formats: specify → clarify → plan → dual design documents → tasks → analyze (round 1: 10 findings, 1 HIGH, 4 MEDIUM, 5 LOW, all fixed) → implement, 40 tasks in 6 phases.
+  - Foundational: `IndicatorSetup` (`lib/models/indicator_setup.dart`, all indicator settings of one symbol, versioned JSON) and `ChartKey` / `RememberedView` (`lib/models/remembered_view.dart`); `SettingsStore` keys `defaultSetup`, `setup.<SYMBOL>`, `view.<SYMBOL>.<interval>`; the legacy indicator keys are only read (as the default setup while `defaultSetup` is absent), never written or deleted.
+  - US1 (MVP): each chart (symbol + interval) comes back the way it was left. `ChartViewport.remember()` / `restore()` (by the start time of the last candle in view, or at the newest candle with the empty area); `CandleChart.initialView` applied on every `viewResetCount` change, `onViewChanged` at the end of a drag / pinch and per wheel zoom step; `ChartScreen._saveView()` ignores views while loading.
+  - US2: each symbol keeps its own indicator setup, shared by its intervals. All `AppState` indicator mutators take the symbol first; `setupFor()`, `hasOwnSetup()`, `openSymbol()` (copies the default on first open, never notifies); global getters removed. The assertion report lists 97 changed assertions: all call sites moved to the per-symbol API with the same expected values (compared one by one).
+  - US3: "Reset this chart" (`resetSymbol()`: default setup, views of every interval forgotten; the open chart returns to the default view through `_manualResets`) and "Make default" (`makeDefault()`), each with a confirmation dialog, texts in both languages.
+  - Documents: `specs/architecture.md` (component diagram, flows incl. the new reset / make-default sequence, class diagrams, Stored Data, Decision Log; also moved the misplaced 005 link back to its entry), `specs/README.md` row, `CLAUDE.md` (tree, AppState mutators, wiring, chart coordinates, Roadmap renumbered), `format-comparison.md` (actual scope, deviations, manual validation, Verdict: Spec Kit predicted the changed files exactly, legacy predicted a `ChartViewMemory` and `main.dart` / `app.dart` changes that did not happen), `legacy-design.md` Decision Log.
+  - Process slips: two API errors interrupted Edits in US2 and left half-written test files (completed by the next Edit); in US3 the sheet's private methods were added one Edit before the buttons using them (two `unused_element` warnings for one step).
+
+**Status**
+- Branch `007-per-symbol-settings`, all work committed in one feature commit; not yet merged; `develop` at `0773b87`.
+- `scripts/check.sh` passes: zero analyzer issues, all 464 tests pass (388 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: 97 changed assertions (reviewed, none weakened), none removed or skipped; lock file report: no change.
+- T035 manual validation (quickstart steps 1–9 and "Update from an earlier version" on the web) passed, run by the owner on 2026-11-24. All 40 tasks are done.
+
+**Next**
+1. Merge `007-per-symbol-settings` into `develop` (and `main` if wanted).
+2. Roadmap item 2 (renumbered): watchlist sorting, groups, change percentage, as `008` through `/speckit-specify` on `develop`.

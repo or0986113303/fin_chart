@@ -184,6 +184,24 @@ void main() {
       );
       expect(en.paneOff('MACD'), 'MACD (off)');
     });
+
+    test('reset and default dialogs place the symbol once', () {
+      for (final strings in [zh, en]) {
+        expect(occurrences(strings.resetChartMessage('XYZUSDT'), 'XYZUSDT'), 1);
+        expect(
+            occurrences(strings.makeDefaultMessage('XYZUSDT'), 'XYZUSDT'), 1);
+      }
+      expect(
+        en.resetChartMessage('BTCUSDT'),
+        'The indicators of BTCUSDT return to the default setup, and all of '
+        'its charts to the default view.',
+      );
+      expect(
+        en.makeDefaultMessage('ETHUSDT'),
+        'Symbols opened for the first time from now on start with the setup '
+        'of ETHUSDT; other symbols stay unchanged.',
+      );
+    });
   });
 
   group('delegate', () {

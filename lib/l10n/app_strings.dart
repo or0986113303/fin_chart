@@ -131,6 +131,12 @@ abstract class AppStrings {
   String macdError(int min, int max);
   String get paneOrderTitle;
   String get paneOrderHint;
+  String get resetChart;
+  String resetChartMessage(String symbol);
+  String get makeDefault;
+  String makeDefaultMessage(String symbol);
+  String get cancel;
+  String get confirm;
 
   // Helpers shared by all languages.
 
