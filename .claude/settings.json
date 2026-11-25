@@ -104,6 +104,16 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/pre_edit_guard.sh\"",
+            "timeout": 10
+          }
+        ]
       }
     ]
   }

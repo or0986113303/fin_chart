@@ -52,8 +52,8 @@ Abbreviations: **DM** = [data-model.md](data-model.md), **C** = [contracts/edit-
 
 **Purpose**: the starting point; no package is added (plan Technical Context).
 
-- [ ] T001 Run `scripts/check.sh` on the branch before any change and record the test count (baseline 674) in this
-  task's line when done.
+- [X] T001 Run `scripts/check.sh` on the branch before any change and record the test count (baseline 674) in this
+  task's line when done. Done 2026-11-25: all checks pass, 674 tests.
 
 ---
 
@@ -63,20 +63,20 @@ Abbreviations: **DM** = [data-model.md](data-model.md), **C** = [contracts/edit-
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T002 Skeleton per Phase Rules in tool/edit_guard.dart: `main()` dispatching `--hook pre-edit` and
+- [X] T002 Skeleton per Phase Rules in tool/edit_guard.dart: `main()` dispatching `--hook pre-edit` and
   `--analyzer-verdict <file>` (C "`tool/edit_guard.dart` modes"; unknown arguments print usage and exit 64); a
   `ToolCall` class with DM `ToolCall.messageId`, `ToolCall.toolUseId`, `ToolCall.name`, `ToolCall.input`,
   `ToolCall.lineIndex` (fields and constructor real); `readToolCalls(String path)`, `normalisePath(String path,
   String base)`, `preEditDecision(Map hookInput)` and `analyzerVerdict(String output)` throwing.
-- [ ] T003 Unit tests in test/tool/edit_guard_test.dart (group `transcript`): `readToolCalls` on synthetic transcript
+- [X] T003 Unit tests in test/tool/edit_guard_test.dart (group `transcript`): `readToolCalls` on synthetic transcript
   lines in the shape of R D1 (one line per `tool_use`, shared `message.id`, then `tool_result` lines): every call with
   its message id, tool use id, name, input and order; text, thinking and user lines ignored; an incomplete last line
   and unreadable lines skipped; a transcript larger than the first 64 KB tail still yields the calls of the last
   message (R D2); a missing file gives an empty list. Group `paths`: `normalisePath` resolves relative paths against the
   base, removes `.` and `..` and repeated separators (R D3).
-- [ ] T004 Implement `readToolCalls` (tail reading in growing chunks, R D2) and `normalisePath` (R D3) in
+- [X] T004 Implement `readToolCalls` (tail reading in growing chunks, R D2) and `normalisePath` (R D3) in
   tool/edit_guard.dart per DM "ToolCall".
-- [ ] T005 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T005 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -92,7 +92,7 @@ refused; alone, or for another file, it passes.
 
 ### Tests for User Story 1
 
-- [ ] T006 [US1] Unit tests in test/tool/edit_guard_test.dart (group `pre-edit`) for `preEditDecision` per DM "ToolCall"
+- [X] T006 [US1] Unit tests in test/tool/edit_guard_test.dart (group `pre-edit`) for `preEditDecision` per DM "ToolCall"
   rule and C "Pre-edit check": refused when an earlier call of the same `ToolCall.messageId` is an Edit or Write of the
   same normalised `.dart` path (Edit after Edit, Write after Edit, Edit after Write, third of three, relative vs
   absolute spelling); the first call of a batch passes; another Dart file passes; a non-Dart file passes; the same file
@@ -100,22 +100,23 @@ refused; alone, or for another file, it passes.
   `tool_input` (R D1); the second call is refused also when the first one failed (only the earlier `tool_use` counts,
   spec edge case); calls on sidechain lines (`isSidechain: true`, sub-agents) pass (spec edge case, as in 006); not found, missing transcript, unreadable input or missing fields pass; the deny JSON names the
   file and states the rule (C).
-- [ ] T007 [US1] End-to-end tests in test/tool/edit_guard_test.dart (group `pre-edit wrapper`): run
+- [X] T007 [US1] End-to-end tests in test/tool/edit_guard_test.dart (group `pre-edit wrapper`): run
   `bash dev_config/claude/hooks/pre_edit_guard.sh` with hook JSON on stdin and a temporary transcript (created and
   deleted by the test): deny JSON on stdout for a second edit, nothing for a first, exit code 0 in every case, nothing
   and exit 0 for invalid JSON (as the 006 wrapper tests do).
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] Implement `preEditDecision` and the `--hook pre-edit` mode in tool/edit_guard.dart per C "Pre-edit
+- [X] T008 [US1] Implement `preEditDecision` and the `--hook pre-edit` mode in tool/edit_guard.dart per C "Pre-edit
   check" (stdin JSON, stdout deny JSON or nothing, always exit 0).
-- [ ] T009 [US1] Create dev_config/claude/hooks/pre_edit_guard.sh per C "Hook configuration" (project lookup like
+- [X] T009 [US1] Create dev_config/claude/hooks/pre_edit_guard.sh per C "Hook configuration" (project lookup like
   `pre_tool_language.sh`, `scripts/_env.sh`, exit 0 without `dart`, forward stdout, always exit 0).
-- [ ] T010 [US1] Add the `PreToolUse` `Edit|Write` entry to dev_config/claude/settings.json per C; run
+- [X] T010 [US1] Add the `PreToolUse` `Edit|Write` entry to dev_config/claude/settings.json per C; run
   `scripts/install_dev_config.sh -y`.
-- [ ] T011 [US1] Measure `dart tool/edit_guard.dart --hook pre-edit` on this session's transcript (quickstart step 6);
-  record the time in this task's line (SC-003: under 0.5 s). The post-edit path is measured in T016.
-- [ ] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T011 [US1] Measure `dart tool/edit_guard.dart --hook pre-edit` on this session's transcript (quickstart step 6);
+  record the time in this task's line (SC-003: under 0.5 s). The post-edit path is measured in T016. Done 2026-11-25: 6.9 MB transcript, `dart tool/edit_guard.dart` 0.23 s with and without `tool_use_id`, through the
+  wrapper 0.26 s.
+- [X] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: User Story 1 works on its own (live in the next session)
@@ -131,12 +132,12 @@ refused; alone, or for another file, it passes.
 
 ### Tests for User Story 2
 
-- [ ] T013 [US2] Unit tests in test/tool/edit_guard_test.dart (group `analyzer verdict`) for `analyzerVerdict` per DM
+- [X] T013 [US2] Unit tests in test/tool/edit_guard_test.dart (group `analyzer verdict`) for `analyzerVerdict` per DM
   "AnalyzerIssue" (`AnalyzerIssue.severity`, `AnalyzerIssue.code`) and R D4: no issues → clean; only warnings with the
   five codes (each code alone and mixed) → information with the additional-context JSON of C listing them; an error, an
   `info` lint or any other warning code alongside → blocking; an issue-like line that cannot be parsed → blocking; the
   real output shape of `dart analyze` (header line, `N issues found.`).
-- [ ] T014 [US2] End-to-end tests in test/tool/edit_guard_test.dart (group `post-edit wrapper`): run
+- [X] T014 [US2] End-to-end tests in test/tool/edit_guard_test.dart (group `post-edit wrapper`): run
   `bash dev_config/claude/hooks/post_edit_analyze.sh` with PostToolUse JSON naming a temporary Dart file (created and
   deleted by the test): a file with only an unused import → exit 0 and the additional-context JSON on stdout; a file
   with an undefined name → exit 2 with the issues on stderr; a clean file → exit 0 without output; a non-Dart file →
@@ -144,14 +145,15 @@ refused; alone, or for another file, it passes.
 
 ### Implementation for User Story 2
 
-- [ ] T015 [US2] Implement `analyzerVerdict` and the `--analyzer-verdict <file>` mode in tool/edit_guard.dart per C
+- [X] T015 [US2] Implement `analyzerVerdict` and the `--analyzer-verdict <file>` mode in tool/edit_guard.dart per C
   (exit 0 / 10 / 2), parsing each issue into DM `AnalyzerIssue.severity`, `AnalyzerIssue.location`,
   `AnalyzerIssue.message` and `AnalyzerIssue.code`, with the verdict rule of DM "AnalyzerIssue".
-- [ ] T016 [US2] Change dev_config/claude/hooks/post_edit_analyze.sh per C "Post-edit analysis" (verdict only when the
+- [X] T016 [US2] Change dev_config/claude/hooks/post_edit_analyze.sh per C "Post-edit analysis" (verdict only when the
   analyzer reported issues; a failing verdict program blocks as today); run `scripts/install_dev_config.sh -y`. Measure
   the hook on a clean file and on a file with an unused import, before and after the change; record both in this task's
-  line (SC-003: unchanged when clean, at most 0.5 s more with issues).
-- [ ] T017 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+  line (SC-003: unchanged when clean, at most 0.5 s more with issues). Done 2026-11-25: clean file 0.17 s before and after; a file with
+  only an unused import 0.18 s (blocked) before, 0.39 s (information) after.
+- [X] T017 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: User Stories 1 and 2 work independently
@@ -164,11 +166,11 @@ refused; alone, or for another file, it passes.
 
 **Independent Test**: reading Development Workflow item 6 and the hooks paragraph; no contradiction with US1 / US2.
 
-- [ ] T018 [US3] Rewrite Development Workflow item 6 of CLAUDE.md per C "`CLAUDE.md`" (one Edit or Write per Dart file per
+- [X] T018 [US3] Rewrite Development Workflow item 6 of CLAUDE.md per C "`CLAUDE.md`" (one Edit or Write per Dart file per
   message, import or definition first, Write for small files with distant changes, the five warnings as information,
   the reason 008 / 009); add `pre_edit_guard.sh` to the hooks paragraph and `dart tool/edit_guard.dart` to Common
   Commands. Verified by reading (no automated test); the language check covers the file.
-- [ ] T019 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T019 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 ---
@@ -179,9 +181,9 @@ refused; alone, or for another file, it passes.
 
 **Independent Test**: quickstart step 5.
 
-- [ ] T020 [US4] Add `"remote.restoreForwardedPorts": false` to dev_config/vscode/settings.json per R D7; run
+- [X] T020 [US4] Add `"remote.restoreForwardedPorts": false` to dev_config/vscode/settings.json per R D7; run
   `scripts/install_dev_config.sh -y`. Verified by hand in T022 (no automated test can reach VS Code).
-- [ ] T021 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T021 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 ---
@@ -193,16 +195,16 @@ refused; alone, or for another file, it passes.
 - [ ] T022 Manual validation per quickstart.md steps 1–5 in a new Claude Code session and VS Code window (run by the
   owner where it needs the editor); record the results, including whether `tool_use_id` was present (R D1) and whether
   the workspace setting was honoured (R D7), in format-comparison.md.
-- [ ] T023 Update `specs/architecture.md` as listed in plan.md Design Delta (development checks subgraph: `pre_edit_guard.sh`,
+- [X] T023 Update `specs/architecture.md` as listed in plan.md Design Delta (development checks subgraph: `pre_edit_guard.sh`,
   `tool/edit_guard.dart`, the changed post-edit path; Decision Log); add the 010 row to specs/README.md.
-- [ ] T024 Dual design documents: update `format-comparison.md` with what the implementation actually changed (the
+- [X] T024 Dual design documents: update `format-comparison.md` with what the implementation actually changed (the
   "Actually changed" column, effort, `/speckit-analyze` findings, Verdict) and the Decision Log of legacy-design.md.
-- [ ] T025 Update `CLAUDE.md` if commands, conventions or the architecture summary changed (tree: `tool/edit_guard.dart`,
+- [X] T025 Update `CLAUDE.md` if commands, conventions or the architecture summary changed (tree: `tool/edit_guard.dart`,
   `test/tool/` description).
-- [ ] T026 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch; Next names SC-001: the next
+- [X] T026 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch; Next names SC-001: the next
   feature's handoff note states whether any analyzer error right after an edit came from the order of edits in one
   message.
-- [ ] T027 Run `scripts/check.sh`
+- [X] T027 Run `scripts/check.sh`
 
 ---
 

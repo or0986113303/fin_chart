@@ -131,4 +131,10 @@ No stored data. The VS Code setting `remote.restoreForwardedPorts` is set to fal
 
 ## Decision Log
 
-(Filled in after implementation.)
+- 2026-11-25: option B as designed: the guard reads the `tool_use` lines at the end of the conversation record and
+  compares the message id (`message.id`) and the normalised path; the current call is found by its id, or by name and
+  input when the hook input has no id. Sidechain (sub-agent) lines are ignored.
+- 2026-11-25: option D as designed, with the five codes `unused_import`, `unused_element`, `unused_field`,
+  `unused_local_variable`, `unused_element_parameter`; the information reaches the assistant as the hook's additional
+  context. The classification runs only when the analyzer reported issues (no extra time on clean files).
+- 2026-11-25: option F as designed; whether VS Code honours the setting in the workspace settings is checked by hand.

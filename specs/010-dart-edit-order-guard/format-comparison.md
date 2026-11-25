@@ -38,15 +38,15 @@ Alternatives considered: Spec Kit 8 decisions (5 with alternatives) vs legacy 7 
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `tool/edit_guard.dart` (new) | yes | yes | |
-| `dev_config/claude/hooks/pre_edit_guard.sh` (new) | yes | yes | |
-| `dev_config/claude/hooks/post_edit_analyze.sh` | yes | yes | |
-| `dev_config/claude/settings.json` | yes | yes | |
-| `dev_config/vscode/settings.json` | yes | yes | |
-| `test/tool/edit_guard_test.dart` (new) | yes | yes (tests) | |
-| `CLAUDE.md` | yes | yes | |
-| `specs/architecture.md` | yes | no | |
-| `tool/transcript.dart` | no (own reader) | not named | |
+| `tool/edit_guard.dart` (new) | yes | yes | yes |
+| `dev_config/claude/hooks/pre_edit_guard.sh` (new) | yes | yes | yes |
+| `dev_config/claude/hooks/post_edit_analyze.sh` | yes | yes | yes |
+| `dev_config/claude/settings.json` | yes | yes | yes |
+| `dev_config/vscode/settings.json` | yes | yes | yes |
+| `test/tool/edit_guard_test.dart` (new) | yes | yes (tests) | yes (23 tests) |
+| `CLAUDE.md` | yes | yes | yes (item 6, hooks paragraph, commands, tree) |
+| `specs/architecture.md` | yes | no | yes |
+| `tool/transcript.dart` | no (own reader) | not named | no |
 
 Diagrams: the legacy flow diagram shows both hooks as one decision path; the Spec Kit documents spread it over the
 contract and research D1–D5.
@@ -67,6 +67,22 @@ contract and research D1–D5.
   - Legacy document: it has neither the timing nor the sub-agent case, and no field-level model, so none of these
     findings would have been caught there.
 
+- Implementation (2026-11-25): 27 tasks in 7 phases; tests 674 → 697 (23 new); `scripts/check.sh` passed after every
+  phase; assertion report empty; no package. Measured: pre-edit check 0.23 s on a 6.9 MB transcript (0.26 s through the
+  wrapper); post-edit hook 0.17 s on a clean file before and after, 0.18 s → 0.39 s on a file with only an unused import
+  (now information instead of a block).
+- Deviations: none from the design. Found while testing: with an error in the file the analyzer does not also report an
+  unused import, so one expectation of the new wrapper test was wrong and was removed (mixed issues stay covered by the
+  verdict unit tests); `post_edit_analyze.sh` finds the project only from `.claude/hooks/` when `CLAUDE_PROJECT_DIR` is
+  unset (pre-existing, harmless in the installed form; measurements set the variable).
+- Process: the new rule was kept by hand in this feature (one Edit per Dart file per message): one `unused_element`
+  in the T002 skeleton (`_usage` before its use), resolved by removing it until the command line used it; no order
+  error.
+
 ## Verdict
 
-(Filled in after implementation.)
+Both formats predicted the same files, and every predicted file changed; Spec Kit additionally named
+`specs/architecture.md`. For tooling this small the legacy document was as good at predicting scope; the Spec Kit
+documents were the ones that carried the details implementation needed (the transcript line shape, identifying the
+current call with or without `tool_use_id`, the information channel, the timing budget) and that `/speckit-analyze`
+checked. Manual validation (T022, a new session and a window reload) is recorded below when done.
