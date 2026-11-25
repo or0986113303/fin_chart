@@ -216,6 +216,23 @@ void main() {
         'of ETHUSDT; other symbols stay unchanged.',
       );
     });
+
+    test('alert texts place each value once', () {
+      for (final strings in [zh, en]) {
+        expect(occurrences(strings.alertTitle('XYZUSDT'), 'XYZUSDT'), 1);
+        final body = strings.alertBody('51000.00', '51010.50');
+        expect(occurrences(body, '51000.00'), 1);
+        expect(occurrences(body, '51010.50'), 1);
+        final fired = strings.alertFired('XYZUSDT', '51000.00', '51010.50');
+        expect(occurrences(fired, 'XYZUSDT'), 1);
+        expect(occurrences(fired, '51000.00'), 1);
+        expect(occurrences(fired, '51010.50'), 1);
+      }
+      expect(
+        en.alertFired('BTCUSDT', '51000.00', '51010.50'),
+        'BTCUSDT reached 51000.00 (now 51010.50)',
+      );
+    });
   });
 
   group('delegate', () {

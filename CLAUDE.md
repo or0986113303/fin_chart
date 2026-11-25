@@ -45,6 +45,7 @@ details and the architecture conventions; it does not repeat the principles.
 | Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
 | Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
 | Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
+| Run the edit order guard by hand (hook JSON on stdin; prints the deny JSON or nothing) / classify saved `dart analyze` output (exit 0 clean, 10 information only, 2 blocking) | `dart tool/edit_guard.dart --hook pre-edit` / `dart tool/edit_guard.dart --analyzer-verdict <file>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -141,17 +142,27 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
    The PostToolUse hook below also only runs for Edit / Write, so files changed by Bash skip the immediate analysis.
    Split large changes into several Edits, or rewrite the whole file with Write.
-   **Every Edit / Write leaves the Dart file analyzable**: add an import together with its first use, write definitions
-   before or together with their uses, and make a change that cannot be split that way as one Write. An analyzer
-   error reported by the hook is fixed before the next edit.
-   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them.
+   **One Edit or Write per Dart file per message** (010): never send two changes of the same `.dart` file in one message
+   (parallel tool calls); the `PreToolUse` hook `pre_edit_guard.sh` refuses the second one. An import or definition goes
+   in its own edit, sent first; the edit that uses it follows in a later message, after the analyzer result. A small file
+   whose change spans distant places may be rewritten with one Write instead.
+   **Errors are fixed before the next edit**: the post-edit hook blocks on every error and warning, except the five
+   "not used yet" warnings `unused_import`, `unused_element`, `unused_field`, `unused_local_variable`,
+   `unused_element_parameter`, which it passes on as information (expected for one step, until the next edit uses the
+   definition). `scripts/check.sh` still fails on them, so every definition must end up used.
+   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them; in 008 and 009
+   about a dozen edits sent the use ahead of its import or definition in one message, also after the rule was agreed.
    If the Problems panel disagrees with `scripts/analyze.sh`, ask the user to run "Dart: Restart Analysis Server".
 
 (The hooks below are active after `scripts/install_dev_config.sh` has run; without them, run `scripts/check.sh` after
 every change yourself and `scripts/session_show.sh` at the start.)
 
+Before every Edit / Write of a `.dart` file, `pre_edit_guard.sh` (`tool/edit_guard.dart --hook pre-edit`, contract
+`specs/010-dart-edit-order-guard/contracts/edit-guard.md`) refuses it when an earlier Edit / Write of the same message (same
+`message.id` in the transcript) changes the same file; unreadable input passes, and sub-agent calls are not checked.
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
-errors or warnings are reported back immediately. Fix them before continuing.
+errors or warnings are reported back immediately. Fix them before continuing; only the five "not used yet" warnings
+of item 6 come back as information (`tool/edit_guard.dart --analyzer-verdict`).
 
 Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
 `specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
@@ -224,8 +235,8 @@ lib/
                                  delegate, appLocale() (zh + script Hant, en)
   l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
   l10n/app_strings_en.dart       AppStringsEn
-  routing/app_routes.dart        AppRoute (sealed): HomeRoute `/`, ChartRoute `/chart/<SYMBOL>?interval=<iv>`; parse() / location.
-                                 On the web the URL is the route name, so a reload restores the chart page; ChartRoute.intervals lists the intervals
+  routing/app_routes.dart        AppRoute (sealed): HomeRoute `/`, ChartRoute `/chart/<SYMBOL>?interval=<iv>`, AlertsRoute `/alerts`; parse() / location.
+                                 On the web the URL is the route name, so a reload restores the page; ChartRoute.intervals lists the intervals
   models/app_language.dart       AppLanguage (zhHant / en): tag (`zh-Hant` / `en`, the stored value), defaultLanguage zhHant, fromTag()
   models/candle.dart             candle (OHLCV + takerBuyVolume, the taker buy volume, nullable), Candle.fromBinance()
   models/indicator_config.dart   moving average settings (MaType sma/ema, period 2–999, ARGB color, palette)
@@ -245,6 +256,12 @@ lib/
                                  sortSymbols(manual, sort, prices, changes): stable, names ignoring case, missing values last, pure
   models/watch_group.dart        ListId (ListId.all or ListId.group(id); storage form `all` / `g<n>`), WatchGroup (id `g<n>`, name, symbols = its manual
                                  order), GroupNameError, validateGroupName() (trimmed, empty / > 40 / duplicate ignoring case), nextGroupId(), pure
+  models/drawing.dart            ChartPoint (UTC moment + price), sealed Drawing: HorizontalLine (snapped price) / TrendLine (a.time ≤ b.time, equal
+                                 times invalid); id `d<n>` (nextDrawingId(), gaps not reused), optional Alert, moveBy() / withEnd() (the alert's side
+                                 is decided anew), JSON (unreadable alert dropped, line kept), pure
+  models/alert.dart              Alert (AlertRepeat once / everyTime, AlertState waiting / triggered / off, AlertSide watching, lastFired, quietPeriod 60 s),
+                                 alertLevel(drawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
+                                 off the level; rising ≥, falling ≤), pure
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
@@ -261,20 +278,31 @@ lib/
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
+  data/alert_notifier.dart       NotificationPermission, AlertNotifier (permission / requestPermission / show(title, body, channelName)),
+                                 UnsupportedAlertNotifier, platformAlertNotifier() via the _io / _web selectors (conditional import)
+  data/alert_notifier_plugin.dart  PluginAlertNotifier: flutter_local_notifications on Android (channel `price_alerts`) and the web (its service
+                                 worker); not reachable by flutter test (checked by hand)
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
-                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList;
+                                 view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
+                                 drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
                                  moveSymbol(), setSort(), group mutators, addSymbol(symbol, {groupId})), language, defaultSetup, one IndicatorSetup
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
-                                 saveView(), never notifies), resetSymbol(), makeDefault(); saved on change
+                                 saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
+                                 removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
+                                 change); saved on change
+  state/alert_monitor.dart       AlertMonitor (owned by FinChartApp): one watchPrices() for the symbols with a waiting alert, also while the app is
+                                 hidden; evaluates each price, firings in front (sync stream → SnackBar), a notification while hidden, queued
+                                 without permission; ensurePermission(); injectable now; no timers
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
   state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
                                  day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
-                                 formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour)
+                                 formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
+                                 snapPrice() (rounded to the decimals formatPrice() shows)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
@@ -282,8 +310,13 @@ lib/
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
-                                 not-live indication
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged) + CandleChartPainter (price pane + bands + sub-panes)
+                                 not-live indication; drawing tool row (tool-hline / tool-trend, drawing-alert sheet, drawing-delete), alerts-button
+  screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
+                                 notifications-off banner
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool, selection, onPlace /
+                                 onSelect / onMove) + CandleChartPainter (price pane + bands + sub-panes + drawings; frame(size))
+  widgets/chart_frame.dart       ChartFrame: price range (drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
+                                 starts, extrapolated by the interval), inPricePane; hitDrawing() (12 px, last drawn wins), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
                                  and parameters; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
@@ -291,26 +324,36 @@ test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
   util/                          formatting functions
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
-                                 (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId
+                                 (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
+                                 alertLevel / evaluateAlert
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
                                  parseDayOpens / fetchDayOpens (chunks, per-symbol retry)
   state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
-                                 PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock)
+                                 PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock); drawings and alerts; AlertMonitor
+                                 (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart)
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
-                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories)
+                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
+                                 (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
-                                 (hold under a pointer / scroll), groups
+                                 (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, alerts, alert list)
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
+  widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing
+  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
-                                 day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate
+                                 day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
+                                 pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor)
+  support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
                                  (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
   transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
+  edit_guard.dart                Dart edit order guard (010): `--hook pre-edit` refuses a second Edit / Write of one .dart file in one
+                                 assistant message (tool_use lines of the transcript tail, same message.id); `--analyzer-verdict <file>`
+                                 classifies dart analyze output (unused-* warnings only → information)
   assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
   lock_report.dart               report of pubspec.lock package version changes since HEAD and whether pubspec.yaml changed
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
@@ -365,6 +408,14 @@ Principles (architecture conventions; the general principles are in the constitu
   each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
   Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
   pane and the sub-panes.
+- **Drawings and alerts** (009): drawings belong to a symbol (`AppState.drawingsFor()`, key `drawings.<SYMBOL>`) and store UTC moments
+  and prices, never candle indexes. Gestures and painting use the same geometry: `CandleChartPainter.frame(size)` → `ChartFrame`
+  (`_CandleChartState._frame()`); never compute prices or times from pixels any other way. Drawings never enter the price range. Without a
+  tool the gestures stay as before; a drag moves a drawing only when the pointer went down on the selected one. An alert lives inside its
+  drawing; only `AlertMonitor` evaluates alerts (pure `alertLevel()` / `evaluateAlert()` in `lib/models/alert.dart`) and writes them back
+  with `updateAlert()`. The monitor is the one live subscription that is not paused while the app is hidden. Widget tests that need
+  notifications pass `FinChartApp(notifier: FakeAlertNotifier())`; without it the platform notifier is unsupported under `flutter test`.
+  A live price for an alert test goes through `FakeRepository.pushPriceToAll()` (the monitor has its own stream).
 - **Navigation**: pages that must survive a reload use named routes (`Navigator.pushNamed(ChartRoute(...).location)`),
   never an anonymous `MaterialPageRoute` push; a new page of this kind adds an `AppRoute` subclass plus `parse()` and `FinChartApp._buildRoute()`.
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
@@ -406,7 +457,9 @@ Principles (architecture conventions; the general principles are in the constitu
   when `flutter` is not found when called directly, use the scripts in `scripts/`.
   `bootstrap.sh` is the one-time WSL setup (Flutter SDK, Android SDK, uv + Spec Kit CLI, platform files); daily work does not touch it.
   The platform folders `android/` and `web/` are committed; `android/app/src/main/AndroidManifest.xml` declares the `INTERNET`
-  permission (needed by release builds). When regenerating them with `flutter create`, delete the generated `test/widget_test.dart`.
+  permission (needed by release builds) and `POST_NOTIFICATIONS` (alerts, asked at run time on Android 13+).
+  `flutter_local_notifications` 23 (notifications on Android and the web, 009; reason in its research D8) needs
+  `compileSdk = 37`, core library desugaring (`desugar_jdk_libs`) and `multiDexEnabled` in `android/app/build.gradle.kts`. When regenerating them with `flutter create`, delete the generated `test/widget_test.dart`.
   `analysis_options.yaml` excludes `web/**` and `android/**` (owner-approved on 2026-11-23): Flutter's analysis options migration
   adds an exclude for every platform folder on each `flutter pub get` or build, with no opt-out; these folders hold no Dart code.
   A new platform folder brings a new exclude the same way, which needs the owner's approval like any change to the file.
@@ -442,8 +495,11 @@ Done: `007-per-symbol-settings` (indicator setup per symbol shared by its interv
 Done: `008-watchlist-sort-groups` (change since 00:00 UTC with retries and a midnight refetch, manual order and a lasting sort per
 list held under a finger, groups as separate lists switched by chips).
 
+Done: `009-chart-drawings-alerts` (horizontal lines and trend lines per symbol on every interval, price alerts on lines told in the app
+and by system notifications, alert list).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-2. Drawing tools (trend lines, horizontal lines), price alerts.
+2. More drawing tools (rays, channels, Fibonacci, text) and alert conditions beyond lines.
 3. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.

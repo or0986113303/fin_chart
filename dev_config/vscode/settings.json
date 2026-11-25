@@ -19,5 +19,6 @@
     "**/build": true,
     ".dev/logs": true
   },
-  "dart.flutterSelectDeviceWhenConnected": true
+  "dart.flutterSelectDeviceWhenConnected": true,
+  "remote.restoreForwardedPorts": false
 }

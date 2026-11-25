@@ -161,6 +161,42 @@ abstract class AppStrings {
   String get noGroupsHint;
   String symbolAlreadyInGroup(String symbol, String group);
 
+  // Drawings (009).
+
+  String get toolHorizontalLine;
+  String get toolTrendLine;
+  String get deleteDrawing;
+
+  // Price alerts (009).
+
+  String get alert;
+  String get alertOff;
+  String get alertOnce;
+  String get alertEveryTime;
+  String get alerts;
+  String get noAlertsHint;
+  String get alertStateWaiting;
+  String get alertStateTriggered;
+  String get alertStateOff;
+  String get horizontalLine;
+  String get trendLine;
+  String get openChart;
+  String get deleteAlert;
+  String get notificationsOff;
+  String get allowNotifications;
+
+  /// The name of the Android notification channel of alerts.
+  String get alertChannelName;
+
+  /// Title of an alert's system notification.
+  String alertTitle(String symbol);
+
+  /// Body of an alert's system notification; values formatted.
+  String alertBody(String level, String price);
+
+  /// The in-app message of a fired alert; values formatted.
+  String alertFired(String symbol, String level, String price);
+
   // Helpers shared by all languages.
 
   String paneName(ChartPane pane) => switch (pane) {

@@ -1,19 +1,27 @@
 import 'dart:async';
 
 import 'package:fin_chart/app.dart';
+import 'package:fin_chart/data/alert_notifier.dart';
 import 'package:fin_chart/data/market_repository.dart';
+import 'package:fin_chart/models/alert.dart';
+import 'package:fin_chart/screens/alerts_screen.dart';
+
+import '../support/fake_alert_notifier.dart';
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
 import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
 import 'package:flutter/services.dart';
+import 'package:fin_chart/util/format.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
+import 'package:fin_chart/widgets/chart_frame.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1888,6 +1896,621 @@ void main() {
         findsOneWidget,
       );
       await tapKey(tester, 'cancel-delete-group');
+    });
+  });
+
+  group('drawings', () {
+    late FakeRepository repo;
+
+    final painterFinder = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is CandleChartPainter,
+    );
+
+    CandleChartPainter painter(WidgetTester tester) =>
+        tester.widget<CustomPaint>(painterFinder).painter!
+            as CandleChartPainter;
+
+    /// The geometry the chart paints and handles gestures with.
+    ChartFrame frame(WidgetTester tester) =>
+        painter(tester).frame(tester.getSize(painterFinder));
+
+    /// [local] (in the chart's coordinates) on the screen.
+    Offset onScreen(WidgetTester tester, Offset local) =>
+        tester.getTopLeft(painterFinder) + local;
+
+    /// A point in the price pane, [fraction] of its height from the top.
+    Offset inPricePane(ChartFrame f, double fraction) => Offset(
+          f.chartWidth / 2,
+          f.layout.priceTop + f.layout.priceHeight * fraction,
+        );
+
+    bool toolSelected(WidgetTester tester, String key) =>
+        tester.widget<IconButton>(find.byKey(Key(key))).isSelected ?? false;
+
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    Future<void> openChart(
+      WidgetTester tester, [
+      String symbol = 'BTCUSDT',
+    ]) async {
+      repo = FakeRepository()..enableLive();
+      await tester.pumpWidget(FinChartApp(state: state, repository: repo));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(symbol));
+      await tester.pumpAndSettle();
+    }
+
+    /// Starts the app again from the stored settings and opens BTCUSDT.
+    Future<void> restart(WidgetTester tester) async {
+      await tester.pumpWidget(const SizedBox());
+      state = AppState(SettingsStore());
+      await state.load();
+      await openChart(tester);
+    }
+
+    /// Adds a horizontal line at the snapped price [fraction] of the price
+    /// pane from the top; returns its price.
+    Future<double> addLine(WidgetTester tester, double fraction) async {
+      final f = frame(tester);
+      final price = snapPrice(f.priceAt(inPricePane(f, fraction).dy));
+      await state.addDrawing('BTCUSDT', HorizontalLine(price: price));
+      await tester.pumpAndSettle();
+      return price;
+    }
+
+    /// Taps the line at [price] to select it.
+    Future<void> tapLine(WidgetTester tester, double price) async {
+      final f = frame(tester);
+      await tester.tapAt(
+        onScreen(tester, Offset(f.chartWidth / 2, f.yOf(price))),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the tool and one tap place a line at the snapped price',
+        (tester) async {
+      await openChart(tester);
+      await tester.tap(find.byKey(const Key('tool-hline')));
+      await tester.pumpAndSettle();
+      expect(toolSelected(tester, 'tool-hline'), isTrue);
+
+      final f = frame(tester);
+      final at = inPricePane(f, 0.3);
+      // SC-001: two taps (the tool, then the chart).
+      await tester.tapAt(onScreen(tester, at));
+      await tester.pumpAndSettle();
+
+      final placed =
+          HorizontalLine(id: 'd1', price: snapPrice(f.priceAt(at.dy)));
+      expect(state.drawingsFor('BTCUSDT'), [placed]);
+      expect(painter(tester).drawings, [placed]);
+      expect(toolSelected(tester, 'tool-hline'), isFalse, reason: 'put away');
+    });
+
+    testWidgets('a tap outside the price pane places nothing', (tester) async {
+      await openChart(tester);
+      await tester.tap(find.byKey(const Key('tool-hline')));
+      await tester.pumpAndSettle();
+      final f = frame(tester);
+      // On the price axis, right of the plot area.
+      await tester.tapAt(
+        onScreen(tester, Offset(f.chartWidth + 20, inPricePane(f, 0.5).dy)),
+      );
+      await tester.pumpAndSettle();
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      expect(toolSelected(tester, 'tool-hline'), isTrue);
+    });
+
+    testWidgets('dragging the selected line moves it and persists',
+        (tester) async {
+      await openChart(tester);
+      final price = await addLine(tester, 0.4);
+      await tapLine(tester, price);
+      expect(painter(tester).selectedDrawingId, 'd1');
+
+      final f = frame(tester);
+      final y0 = f.yOf(price);
+      await tester.dragFrom(
+        onScreen(tester, Offset(f.chartWidth / 2, y0)),
+        const Offset(0, 40),
+      );
+      await tester.pumpAndSettle();
+
+      final moved = snapPrice(price + f.priceAt(y0 + 40) - f.priceAt(y0));
+      expect(state.drawingsFor('BTCUSDT'), [
+        HorizontalLine(id: 'd1', price: moved),
+      ]);
+      expect(state.viewFor('BTCUSDT', '1d'), isNull, reason: 'no pan');
+      await restart(tester);
+      expect(state.drawingsFor('BTCUSDT'), [
+        HorizontalLine(id: 'd1', price: moved),
+      ]);
+    });
+
+    testWidgets('a selected line is deleted for good', (tester) async {
+      await openChart(tester);
+      expect(find.byKey(const Key('drawing-delete')), findsNothing);
+      final price = await addLine(tester, 0.5);
+      await tapLine(tester, price);
+      await tester.tap(find.byKey(const Key('drawing-delete')));
+      await tester.pumpAndSettle();
+
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      expect(painter(tester).drawings, isEmpty);
+      expect(find.byKey(const Key('drawing-delete')), findsNothing);
+      await restart(tester);
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+    });
+
+    testWidgets('a tap away from every line clears the selection',
+        (tester) async {
+      await openChart(tester);
+      final price = await addLine(tester, 0.5);
+      await tapLine(tester, price);
+      expect(painter(tester).selectedDrawingId, 'd1');
+      await tester.tapAt(onScreen(tester, inPricePane(frame(tester), 0.1)));
+      await tester.pumpAndSettle();
+      expect(painter(tester).selectedDrawingId, isNull);
+    });
+
+    testWidgets(
+        'a line shows on every interval and after a restart only on '
+        'its symbol', (tester) async {
+      await openChart(tester);
+      final price = await addLine(tester, 0.5);
+      final line = HorizontalLine(id: 'd1', price: price);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(painter(tester).drawings, [line]);
+
+      await restart(tester);
+      expect(painter(tester).drawings, [line]);
+      await tapBack(tester);
+      await tester.tap(find.text('ETHUSDT'));
+      await tester.pumpAndSettle();
+      expect(painter(tester).drawings, isEmpty);
+    });
+
+    testWidgets('a line outside the range does not change the axis',
+        (tester) async {
+      await openChart(tester);
+      final before = frame(tester);
+      await state.addDrawing('BTCUSDT', const HorizontalLine(price: 1e6));
+      await tester.pumpAndSettle();
+      final after = frame(tester);
+      expect(painter(tester).drawings, hasLength(1));
+      expect(after.lo, before.lo);
+      expect(after.hi, before.hi);
+    });
+
+    testWidgets(
+        'without a tool a drag pans and a long press shows the '
+        'crosshair', (tester) async {
+      await openChart(tester);
+      final price = await addLine(tester, 0.5);
+      final newest = priceLegend(tester);
+
+      // A drag starting on a line that is not selected pans the chart.
+      final f = frame(tester);
+      await tester.dragFrom(
+        onScreen(tester, Offset(f.chartWidth / 2, f.yOf(price))),
+        const Offset(300, 0),
+      );
+      await tester.pumpAndSettle();
+      expect(state.viewFor('BTCUSDT', '1d'), isNotNull);
+      expect(priceLegend(tester), isNot(newest));
+      expect(state.drawingsFor('BTCUSDT'), [
+        HorizontalLine(id: 'd1', price: price),
+      ]);
+
+      final scrolled = priceLegend(tester);
+      final gesture = await tester.startGesture(
+        onScreen(tester,
+            inPricePane(frame(tester), 0.8) - Offset(f.chartWidth * 0.4, 0)),
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(priceLegend(tester), isNot(scrolled), reason: 'crosshair');
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(state.drawingsFor('BTCUSDT'), hasLength(1));
+    });
+
+    group('trend lines', () {
+      Future<void> chooseTrend(WidgetTester tester) async {
+        await tester.tap(find.byKey(const Key('tool-trend')));
+        await tester.pumpAndSettle();
+      }
+
+      ChartPoint pointAt(ChartFrame f, Offset p) =>
+          ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy));
+
+      /// The first point: lower left of the price pane.
+      Offset first(ChartFrame f) => Offset(
+            f.chartWidth * 0.3,
+            f.layout.priceTop + f.layout.priceHeight * 0.7,
+          );
+
+      /// The second point: upper right, at [x] of the plot width.
+      Offset second(ChartFrame f, [double x = 0.7]) => Offset(
+            f.chartWidth * x,
+            f.layout.priceTop + f.layout.priceHeight * 0.3,
+          );
+
+      /// Draws a line with the tool (3 taps); returns it as stored.
+      Future<TrendLine> draw(WidgetTester tester, [double x = 0.7]) async {
+        await chooseTrend(tester);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(tester, first(f)));
+        await tester.pumpAndSettle();
+        await tester.tapAt(onScreen(tester, second(f, x)));
+        await tester.pumpAndSettle();
+        return state.drawingsFor('BTCUSDT').single as TrendLine;
+      }
+
+      /// The screen-independent ends of [line] in [f].
+      (Offset, Offset) endsOf(ChartFrame f, TrendLine line) => (
+            Offset(f.xOfTime(line.a.time), f.yOf(line.a.price)),
+            Offset(f.xOfTime(line.b.time), f.yOf(line.b.price)),
+          );
+
+      testWidgets(
+          'two taps create a line through the tapped moments and '
+          'prices, with a preview after the first', (tester) async {
+        await openChart(tester);
+        await chooseTrend(tester);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(tester, first(f)));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+        final preview = painter(tester).preview;
+        expect(preview, isA<TrendLine>());
+        expect((preview! as TrendLine).a, pointAt(f, first(f)));
+
+        // SC-001: three taps (the tool, then two points).
+        await tester.tapAt(onScreen(tester, second(f)));
+        await tester.pumpAndSettle();
+        // Trend line prices are not snapped; the tap position goes through a
+        // screen-to-local conversion, so prices agree to rounding only.
+        final line = state.drawingsFor('BTCUSDT').single as TrendLine;
+        final a = pointAt(f, first(f));
+        final b = pointAt(f, second(f));
+        expect(line.id, 'd1');
+        expect(line.a.time, a.time);
+        expect(line.b.time, b.time);
+        expect(line.a.price, closeTo(a.price, 1e-9));
+        expect(line.b.price, closeTo(b.price, 1e-9));
+        expect(painter(tester).preview, isNull);
+        expect(toolSelected(tester, 'tool-trend'), isFalse, reason: 'put away');
+      });
+
+      testWidgets('dragging an end moves only that end', (tester) async {
+        await openChart(tester);
+        final line = await draw(tester);
+        final f = frame(tester);
+        final (pa, pb) = endsOf(f, line);
+        await tester.tapAt(onScreen(tester, (pa + pb) / 2));
+        await tester.pumpAndSettle();
+        expect(painter(tester).selectedDrawingId, 'd1');
+
+        const by = Offset(-30, 20);
+        await tester.dragFrom(onScreen(tester, pb), by);
+        await tester.pumpAndSettle();
+        final to = pb + by;
+        final dt = f.timeAt(to.dx).difference(f.timeAt(pb.dx));
+        final dp = f.priceAt(to.dy) - f.priceAt(pb.dy);
+        expect(state.drawingsFor('BTCUSDT'), [
+          line.withEnd(1, line.b.moveBy(dt, dp)),
+        ]);
+        expect(
+          (state.drawingsFor('BTCUSDT').single as TrendLine).a,
+          line.a,
+        );
+      });
+
+      testWidgets(
+          'dragging the body moves both points by the same time and '
+          'price', (tester) async {
+        await openChart(tester);
+        final line = await draw(tester);
+        final f = frame(tester);
+        final (pa, pb) = endsOf(f, line);
+        final mid = (pa + pb) / 2;
+        await tester.tapAt(onScreen(tester, mid));
+        await tester.pumpAndSettle();
+
+        const by = Offset(40, 30);
+        await tester.dragFrom(onScreen(tester, mid), by);
+        await tester.pumpAndSettle();
+        final dt = f.timeAt(mid.dx + by.dx).difference(f.timeAt(mid.dx));
+        final dp = f.priceAt(mid.dy + by.dy) - f.priceAt(mid.dy);
+        expect(state.drawingsFor('BTCUSDT'), [line.moveBy(dt, dp)]);
+      });
+
+      testWidgets('switching the interval and restarting keep both points',
+          (tester) async {
+        await openChart(tester);
+        final line = await draw(tester);
+        await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).drawings, [line]);
+        await restart(tester);
+        expect(painter(tester).drawings, [line]);
+      });
+
+      testWidgets(
+          'an end in the empty area keeps its moment when a candle '
+          'arrives', (tester) async {
+        await openChart(tester);
+        await tester.drag(find.byType(CandleChart), const Offset(-2000, 0));
+        await tester.pumpAndSettle();
+        final line = await draw(tester, 0.95);
+        expect(
+          line.b.time.isAfter(FakeRepository.candleAt(299).time),
+          isTrue,
+          reason: 'after the newest candle',
+        );
+
+        repo.pushCandle(FakeRepository.candleAt(300));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), [line]);
+        expect(painter(tester).drawings, [line]);
+      });
+
+      testWidgets('switching the interval after one tap creates nothing',
+          (tester) async {
+        await openChart(tester);
+        await chooseTrend(tester);
+        await tester.tapAt(onScreen(tester, first(frame(tester))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).preview, isNull);
+        expect(toolSelected(tester, 'tool-trend'), isFalse);
+
+        await tester.tapAt(onScreen(tester, second(frame(tester))));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      });
+
+      testWidgets('putting the tool away after one tap creates nothing',
+          (tester) async {
+        await openChart(tester);
+        await chooseTrend(tester);
+        await tester.tapAt(onScreen(tester, first(frame(tester))));
+        await tester.pumpAndSettle();
+        await chooseTrend(tester);
+        expect(painter(tester).preview, isNull);
+
+        await chooseTrend(tester);
+        await tester.tapAt(onScreen(tester, second(frame(tester))));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty, reason: 'first point');
+        expect(painter(tester).preview, isNotNull);
+      });
+    });
+
+    group('alerts', () {
+      late FakeAlertNotifier notifier;
+
+      Future<void> pumpAlerts(WidgetTester tester) async {
+        repo = FakeRepository()..enableLive();
+        await tester.pumpWidget(
+          FinChartApp(state: state, repository: repo, notifier: notifier),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> openSymbol(WidgetTester tester, String symbol) async {
+        await tester.tap(find.text(symbol));
+        await tester.pumpAndSettle();
+      }
+
+      /// A line at [price] on [symbol] with an alert, set through the state.
+      Future<String> alertLine(
+        double price, {
+        String symbol = 'BTCUSDT',
+        AlertRepeat repeat = AlertRepeat.once,
+      }) async {
+        final line =
+            await state.addDrawing(symbol, HorizontalLine(price: price));
+        await state.setAlert(symbol, line!.id, repeat);
+        return line.id;
+      }
+
+      /// Prices of [symbol] on every live price stream, delivered.
+      Future<void> prices(
+        WidgetTester tester,
+        List<double> values, [
+        String symbol = 'BTCUSDT',
+      ]) async {
+        for (final value in values) {
+          repo.pushPriceToAll(symbol, value);
+          await tester.pump();
+        }
+        await tester.pump();
+      }
+
+      Future<void> tapKey(WidgetTester tester, String key) async {
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      Alert? alertOf(String id, [String symbol = 'BTCUSDT']) =>
+          state.drawingsFor(symbol).firstWhere((d) => d.id == id).alert;
+
+      setUp(() {
+        notifier = FakeAlertNotifier();
+      });
+
+      testWidgets(
+          'two taps turn on an alert on the selected line and ask '
+          'for permission once', (tester) async {
+        await pumpAlerts(tester);
+        await openSymbol(tester, 'BTCUSDT');
+        expect(find.byKey(const Key('drawing-alert')), findsNothing);
+        final price = await addLine(tester, 0.5);
+        await tapLine(tester, price);
+
+        // SC-001: two taps after the selection.
+        await tapKey(tester, 'drawing-alert');
+        await tapKey(tester, 'alert-once');
+        expect(alertOf('d1'), const Alert.on(AlertRepeat.once));
+        expect(notifier.requests, 1);
+        expect(painter(tester).drawings.single.alert, isNotNull);
+
+        await tapKey(tester, 'drawing-alert');
+        await tapKey(tester, 'alert-every');
+        expect(alertOf('d1')!.repeat, AlertRepeat.everyTime);
+        expect(notifier.requests, 1, reason: 'asked only once');
+
+        await tapKey(tester, 'drawing-alert');
+        await tapKey(tester, 'alert-off');
+        expect(alertOf('d1')!.state, AlertState.off);
+      });
+
+      testWidgets('a firing shows a SnackBar on the chart page',
+          (tester) async {
+        await alertLine(51000);
+        await pumpAlerts(tester);
+        await openSymbol(tester, 'BTCUSDT');
+        await prices(tester, [50000, 51000.5]);
+        expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
+        expect(
+          find.text(zh.alertFired('BTCUSDT', '51000.00', '51000.50')),
+          findsOneWidget,
+        );
+        expect(alertOf('d1')!.state, AlertState.triggered);
+      });
+
+      testWidgets(
+          'a firing on the watchlist page opens the chart from its '
+          'action', (tester) async {
+        await alertLine(51000);
+        await pumpAlerts(tester);
+        await prices(tester, [50000, 51001]);
+        expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
+        // Let the SnackBar slide in before tapping its action.
+        await tester.pump(const Duration(milliseconds: 500));
+        await tester.tap(find.byKey(const Key('alert-snackbar-open')));
+        await tester.pumpAndSettle();
+        expect(find.byType(ChartScreen), findsOneWidget);
+        expect(find.widgetWithText(AppBar, 'BTCUSDT'), findsOneWidget);
+      });
+
+      testWidgets('every time does not fire twice within the quiet period',
+          (tester) async {
+        await alertLine(51000, repeat: AlertRepeat.everyTime);
+        await pumpAlerts(tester);
+        await prices(tester, [50000, 51001]);
+        expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
+        expect(alertOf('d1')!.watching, AlertSide.falling);
+        ScaffoldMessenger.of(
+          tester.element(find.byKey(const Key('alert-snackbar'))),
+        ).removeCurrentSnackBar();
+        await tester.pumpAndSettle();
+
+        await prices(tester, [50999]);
+        expect(find.byKey(const Key('alert-snackbar')), findsNothing);
+      });
+
+      testWidgets('an alert on a symbol outside the watchlist still fires',
+          (tester) async {
+        await alertLine(160, symbol: 'SOLUSDT');
+        await pumpAlerts(tester);
+        expect(state.watchlist, isNot(contains('SOLUSDT')));
+        await prices(tester, [150, 160.5], 'SOLUSDT');
+        expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
+      });
+
+      testWidgets('the alert list shows every symbol and changes alerts',
+          (tester) async {
+        await alertLine(51000);
+        await alertLine(2600, symbol: 'ETHUSDT', repeat: AlertRepeat.everyTime);
+        await pumpAlerts(tester);
+        await tapKey(tester, 'alerts-button');
+        expect(find.byType(AlertsScreen), findsOneWidget);
+        expect(find.byKey(const Key('alert-row-BTCUSDT-d1')), findsOneWidget);
+        expect(find.byKey(const Key('alert-row-ETHUSDT-d1')), findsOneWidget);
+        expect(find.text(zh.alertStateWaiting), findsNWidgets(2));
+
+        await tapKey(tester, 'alert-switch-BTCUSDT-d1');
+        expect(alertOf('d1')!.state, AlertState.off);
+        expect(find.text(zh.alertStateOff), findsOneWidget);
+
+        await tapKey(tester, 'alert-menu-ETHUSDT-d1');
+        await tapKey(tester, 'alert-menu-once');
+        expect(alertOf('d1', 'ETHUSDT')!.repeat, AlertRepeat.once);
+
+        await tapKey(tester, 'alert-menu-ETHUSDT-d1');
+        await tapKey(tester, 'alert-menu-delete');
+        expect(alertOf('d1', 'ETHUSDT'), isNull);
+        expect(state.drawingsFor('ETHUSDT'), hasLength(1), reason: 'line kept');
+        expect(find.byKey(const Key('alert-row-ETHUSDT-d1')), findsNothing);
+
+        await tapKey(tester, 'alert-menu-BTCUSDT-d1');
+        await tapKey(tester, 'alert-menu-chart');
+        expect(find.byType(ChartScreen), findsOneWidget);
+        expect(find.widgetWithText(AppBar, 'BTCUSDT'), findsOneWidget);
+
+        // From the chart page too.
+        await tapKey(tester, 'alerts-button');
+        expect(find.byType(AlertsScreen), findsOneWidget);
+      });
+
+      testWidgets('an empty list shows the hint', (tester) async {
+        await pumpAlerts(tester);
+        await tapKey(tester, 'alerts-button');
+        expect(find.text(zh.noAlertsHint), findsOneWidget);
+      });
+
+      testWidgets('the list says when notifications are off', (tester) async {
+        notifier.current = NotificationPermission.denied;
+        await alertLine(51000);
+        await pumpAlerts(tester);
+        await tapKey(tester, 'alerts-button');
+        expect(find.byKey(const Key('notifications-off')), findsOneWidget);
+        expect(find.byKey(const Key('notifications-allow')), findsNothing);
+      });
+
+      testWidgets('notifications not asked yet can be allowed from the list',
+          (tester) async {
+        await pumpAlerts(tester);
+        await tapKey(tester, 'alerts-button');
+        expect(find.byKey(const Key('notifications-off')), findsOneWidget);
+        await tapKey(tester, 'notifications-allow');
+        expect(notifier.requests, 1);
+        expect(find.byKey(const Key('notifications-off')), findsNothing);
+      });
+
+      testWidgets('a restart keeps alerts and their states', (tester) async {
+        await alertLine(51000);
+        await pumpAlerts(tester);
+        await prices(tester, [50000, 51001]);
+        expect(alertOf('d1')!.state, AlertState.triggered);
+
+        await tester.pumpWidget(const SizedBox());
+        state = AppState(SettingsStore());
+        await state.load();
+        await pumpAlerts(tester);
+        await tapKey(tester, 'alerts-button');
+        expect(find.text(zh.alertStateTriggered), findsOneWidget);
+      });
+
+      testWidgets('a reload on /alerts shows the list over the watchlist',
+          (tester) async {
+        tester.binding.platformDispatcher.defaultRouteNameTestValue = '/alerts';
+        addTearDown(
+          tester.binding.platformDispatcher.clearDefaultRouteNameTestValue,
+        );
+        await alertLine(51000);
+        await pumpAlerts(tester);
+        expect(find.byType(AlertsScreen), findsOneWidget);
+        expect(find.byKey(const Key('alert-row-BTCUSDT-d1')), findsOneWidget);
+        await tapBack(tester);
+        expect(find.text(zh.watchlistTitle), findsOneWidget);
+      });
     });
   });
 }

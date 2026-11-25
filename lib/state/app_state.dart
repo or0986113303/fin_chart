@@ -2,10 +2,12 @@ import 'package:flutter/foundation.dart';
 
 import '../data/settings_store.dart';
 import '../l10n/app_strings.dart';
+import '../models/alert.dart';
 import '../models/app_language.dart';
 import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
+import '../models/drawing.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
@@ -25,6 +27,154 @@ class AppState extends ChangeNotifier {
   static const List<String> defaultWatchlist = ['BTCUSDT', 'ETHUSDT'];
 
   final SettingsStore _store;
+
+  /// The drawings of each symbol that has any, in drawing order.
+  Map<String, List<Drawing>> _drawings = {};
+
+  /// The drawings of [symbol] in drawing order (the last drawn last); the
+  /// same unmodifiable list until they change, so painters can compare it.
+  List<Drawing> drawingsFor(String symbol) =>
+      _drawings[symbol] ?? const <Drawing>[];
+
+  /// Makes [next] the drawings of [symbol], notifies and writes.
+  Future<void> _setDrawings(String symbol, List<Drawing> next) async {
+    if (next.isEmpty) {
+      _drawings = {..._drawings}..remove(symbol);
+    } else {
+      _drawings = {..._drawings, symbol: List.unmodifiable(next)};
+    }
+    notifyListeners();
+    await _store.saveDrawings(symbol, next);
+  }
+
+  /// Every drawing with an alert, of all symbols, sorted by symbol and then
+  /// in drawing order.
+  List<({String symbol, Drawing drawing})> get alertDrawings => [
+        for (final symbol in _drawings.keys.toList()..sort())
+          for (final drawing in _drawings[symbol]!)
+            if (drawing.alert != null) (symbol: symbol, drawing: drawing),
+      ];
+
+  /// The drawing [id] of [symbol], or null.
+  Drawing? _drawing(String symbol, String id) {
+    for (final d in _drawings[symbol] ?? const <Drawing>[]) {
+      if (d.id == id) {
+        return d;
+      }
+    }
+    return null;
+  }
+
+  /// Puts [drawing] in place of the drawing with its id, in memory at once;
+  /// notifies when [notify], then writes.
+  Future<void> _replace(
+    String symbol,
+    Drawing drawing, {
+    bool notify = true,
+  }) async {
+    final next = [
+      for (final d in _drawings[symbol]!) d.id == drawing.id ? drawing : d,
+    ];
+    _drawings = {..._drawings, symbol: List.unmodifiable(next)};
+    if (notify) {
+      notifyListeners();
+    }
+    await _store.saveDrawings(symbol, next);
+  }
+
+  /// Turns the alert of drawing [id] on with [repeat] ([Alert.on]) or off
+  /// (null: kept as [AlertState.off]); false for an unknown drawing.
+  /// Turning on a waiting alert with the same repeat changes nothing.
+  Future<bool> setAlert(String symbol, String id, AlertRepeat? repeat) async {
+    final drawing = _drawing(symbol, id);
+    if (drawing == null) {
+      return false;
+    }
+    final current = drawing.alert;
+    final Alert? next;
+    if (repeat == null) {
+      next = current?.copyWith(state: AlertState.off);
+    } else if (current != null &&
+        current.state == AlertState.waiting &&
+        current.repeat == repeat) {
+      next = current;
+    } else {
+      next = Alert.on(repeat);
+    }
+    if (next != current) {
+      await _replace(symbol, drawing.withAlert(next));
+    }
+    return true;
+  }
+
+  /// Removes the alert of drawing [id]; the line stays. False for an unknown
+  /// drawing.
+  Future<bool> deleteAlert(String symbol, String id) async {
+    final drawing = _drawing(symbol, id);
+    if (drawing == null) {
+      return false;
+    }
+    if (drawing.alert != null) {
+      await _replace(symbol, drawing.withAlert(null));
+    }
+    return true;
+  }
+
+  /// Stores [next] as the alert of drawing [id] after an evaluation; writes
+  /// only a change and notifies only when its state changed.
+  Future<void> updateAlert(String symbol, String id, Alert next) async {
+    final drawing = _drawing(symbol, id);
+    final current = drawing?.alert;
+    if (drawing == null || current == null || current == next) {
+      return;
+    }
+    await _replace(
+      symbol,
+      drawing.withAlert(next),
+      notify: current.state != next.state,
+    );
+  }
+
+  /// Adds [drawing] to [symbol] with the next id; returns it as stored, or
+  /// null (nothing changes) when it is not valid.
+  Future<Drawing?> addDrawing(String symbol, Drawing drawing) async {
+    if (!drawing.isValid) {
+      return null;
+    }
+    final current = _drawings[symbol] ?? const <Drawing>[];
+    final placed = drawing.withId(nextDrawingId(current));
+    await _setDrawings(symbol, [...current, placed]);
+    return placed;
+  }
+
+  /// Replaces the drawing with [drawing]'s id; false for an unknown id or an
+  /// invalid drawing. An unchanged drawing neither notifies nor writes.
+  Future<bool> updateDrawing(String symbol, Drawing drawing) async {
+    final current = _drawings[symbol] ?? const <Drawing>[];
+    final index = current.indexWhere((d) => d.id == drawing.id);
+    if (index < 0 || !drawing.isValid) {
+      return false;
+    }
+    if (current[index] == drawing) {
+      return true;
+    }
+    await _setDrawings(symbol, [...current]..[index] = drawing);
+    return true;
+  }
+
+  /// Removes the drawing [id] of [symbol] with its alert; false for an
+  /// unknown id.
+  Future<bool> removeDrawing(String symbol, String id) async {
+    final current = _drawings[symbol] ?? const <Drawing>[];
+    if (!current.any((d) => d.id == id)) {
+      return false;
+    }
+    await _setDrawings(symbol, [
+      for (final d in current)
+        if (d.id != id) d,
+    ]);
+    return true;
+  }
 
   /// The manual order of [list]; empty for an unknown group.
   List<String> symbolsOf(ListId list) {
@@ -379,6 +529,11 @@ class AppState extends ChangeNotifier {
     _setups = await _store.loadSetups();
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
     _views = await _store.loadViews();
+    _drawings = {
+      for (final MapEntry(:key, :value)
+          in (await _store.loadDrawings()).entries)
+        key: List.unmodifiable(value),
+    };
     // Group symbols not in the watchlist, and repeats, are dropped.
     final followed = _watchlist.toSet();
     _groups = [

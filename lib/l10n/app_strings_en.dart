@@ -219,4 +219,51 @@ final class AppStringsEn extends AppStrings {
   @override
   String symbolAlreadyInGroup(String symbol, String group) =>
       '$symbol is already in $group';
+  @override
+  String get toolHorizontalLine => 'Horizontal line';
+  @override
+  String get toolTrendLine => 'Trend line';
+  @override
+  String get deleteDrawing => 'Delete drawing';
+  @override
+  String get alert => 'Alert';
+  @override
+  String get alertOff => 'Off';
+  @override
+  String get alertOnce => 'Once';
+  @override
+  String get alertEveryTime => 'Every time';
+  @override
+  String get alerts => 'Alerts';
+  @override
+  String get noAlertsHint =>
+      'No alerts yet. Select a line on a chart and turn on its alert.';
+  @override
+  String get alertStateWaiting => 'Waiting';
+  @override
+  String get alertStateTriggered => 'Triggered';
+  @override
+  String get alertStateOff => 'Off';
+  @override
+  String get horizontalLine => 'Horizontal line';
+  @override
+  String get trendLine => 'Trend line';
+  @override
+  String get openChart => 'Open chart';
+  @override
+  String get deleteAlert => 'Delete alert';
+  @override
+  String get notificationsOff =>
+      'Notifications are off: alerts show only while the app is in front.';
+  @override
+  String get allowNotifications => 'Allow';
+  @override
+  String get alertChannelName => 'Price alerts';
+  @override
+  String alertTitle(String symbol) => '$symbol price alert';
+  @override
+  String alertBody(String level, String price) => 'Reached $level, now $price';
+  @override
+  String alertFired(String symbol, String level, String price) =>
+      '$symbol reached $level (now $price)';
 }

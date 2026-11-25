@@ -208,4 +208,49 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String symbolAlreadyInGroup(String symbol, String group) =>
       '$symbol 已在「$group」中';
+  @override
+  String get toolHorizontalLine => '水平線';
+  @override
+  String get toolTrendLine => '趨勢線';
+  @override
+  String get deleteDrawing => '刪除繪圖';
+  @override
+  String get alert => '警示';
+  @override
+  String get alertOff => '關閉';
+  @override
+  String get alertOnce => '一次';
+  @override
+  String get alertEveryTime => '每次';
+  @override
+  String get alerts => '警示清單';
+  @override
+  String get noAlertsHint => '還沒有警示；在圖表上選取一條線，再開啟它的警示。';
+  @override
+  String get alertStateWaiting => '等待中';
+  @override
+  String get alertStateTriggered => '已觸發';
+  @override
+  String get alertStateOff => '已關閉';
+  @override
+  String get horizontalLine => '水平線';
+  @override
+  String get trendLine => '趨勢線';
+  @override
+  String get openChart => '開啟圖表';
+  @override
+  String get deleteAlert => '刪除警示';
+  @override
+  String get notificationsOff => '通知已關閉：警示只會在 App 顯示於前景時出現。';
+  @override
+  String get allowNotifications => '允許通知';
+  @override
+  String get alertChannelName => '價格警示';
+  @override
+  String alertTitle(String symbol) => '$symbol 價格警示';
+  @override
+  String alertBody(String level, String price) => '已到達 $level，目前 $price';
+  @override
+  String alertFired(String symbol, String level, String price) =>
+      '$symbol 已到達 $level（目前 $price）';
 }
