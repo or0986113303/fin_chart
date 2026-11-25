@@ -610,6 +610,13 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
                 ),
               _sortButton(strings),
               IconButton(
+                key: const Key('alerts-button'),
+                tooltip: strings.alerts,
+                icon: const Icon(Icons.notifications_outlined),
+                onPressed: () => Navigator.of(context)
+                    .pushNamed(const AlertsRoute().location),
+              ),
+              IconButton(
                 tooltip: strings.refresh,
                 icon: const Icon(Icons.refresh),
                 onPressed: _feed.refresh,

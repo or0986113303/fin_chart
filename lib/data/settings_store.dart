@@ -6,6 +6,7 @@ import '../models/app_language.dart';
 import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
+import '../models/drawing.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
@@ -18,6 +19,54 @@ import '../models/watch_group.dart';
 
 /// Saves the watchlist and indicator settings with SharedPreferences.
 class SettingsStore {
+  /// Every symbol's readable drawings (`drawings.<SYMBOL>`); an unreadable
+  /// key gives no entry, an unreadable drawing inside one is skipped.
+  Future<Map<String, List<Drawing>>> loadDrawings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final result = <String, List<Drawing>>{};
+    for (final key in prefs.getKeys()) {
+      if (!key.startsWith(_drawingsPrefix) ||
+          key.length == _drawingsPrefix.length) {
+        continue;
+      }
+      final json = _decode(prefs.get(key));
+      if (json is! Map<String, dynamic> || json['v'] != 1) {
+        continue;
+      }
+      final items = json['drawings'];
+      if (items is! List<dynamic>) {
+        continue;
+      }
+      final ids = <String>{};
+      final drawings = <Drawing>[
+        for (final item in items)
+          if (Drawing.fromJson(item) case final drawing?)
+            if (ids.add(drawing.id)) drawing,
+      ];
+      if (drawings.isNotEmpty) {
+        result[key.substring(_drawingsPrefix.length)] = drawings;
+      }
+    }
+    return result;
+  }
+
+  /// Writes the drawings of [symbol]; an empty list removes the key.
+  Future<void> saveDrawings(String symbol, List<Drawing> drawings) async {
+    final prefs = await SharedPreferences.getInstance();
+    final key = '$_drawingsPrefix$symbol';
+    if (drawings.isEmpty) {
+      await prefs.remove(key);
+      return;
+    }
+    final json = {
+      'v': 1,
+      'drawings': [for (final drawing in drawings) drawing.toJson()],
+    };
+    await prefs.setString(key, jsonEncode(json));
+  }
+
+  static const String _drawingsPrefix = 'drawings.';
+
   /// The stored sort of each list (`listSorts`); null when nothing is stored
   /// or the value is unreadable. Entries with an unknown list or sort are
   /// skipped.

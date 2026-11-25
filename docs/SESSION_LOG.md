@@ -380,3 +380,27 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Commit `008-watchlist-sort-groups` and merge it into `develop` (and `main` if wanted).
 2. Roadmap item 2 (renumbered): drawing tools (trend lines, horizontal lines), price alerts; or item 1, more indicators.
+
+## 2026-11-25 Chart drawings and price alerts (feature 009)
+
+**Done**
+- `008-watchlist-sort-groups` was committed (`82b24e7`) and merged into `develop` and `main` (`c01d66b`) before this branch; the 009 design documents were committed as `94cf84f` (three `/speckit-analyze` rounds, all findings fixed).
+- `009-chart-drawings-alerts` (this branch), roadmap item 2, implemented in 6 phases (48 tasks).
+  - Setup (T001–T003): `flutter_local_notifications` 23.0.4. It turned out to support the web (own service worker), so the owner chose it for the web too; `web` stays transitive and no own browser code was written (research D8, plan, contract, data model and tasks revised). Android: `POST_NOTIFICATIONS`, `compileSdk = 37` (plugin minimum, Gradle installed the platform), core library desugaring, `multiDexEnabled`.
+  - Foundational (T004–T016): `Drawing` (`HorizontalLine`, `TrendLine`, `ChartPoint`, ids `d<n>`) and `Alert` JSON; pure `ChartFrame` (price ↔ y, moment ↔ x with extrapolation) and `hitDrawing()`; `snapPrice()`; `drawings.<SYMBOL>` in `SettingsStore`; drawing members of `AppState`; the painter uses `ChartFrame` (no visible change).
+  - US1 (MVP): tool row (`tool-hline`, `tool-trend`, `drawing-delete`), a horizontal line in two taps at the snapped price, select by tap, move by dragging the selected line (decided at pointer down), delete; gestures unchanged without a tool; `CandleChartPainter.frame()` gives the gestures the painted geometry.
+  - US2: trend lines in three taps with a preview, end and body dragging, anchored to moments (also in the empty area); SC-002 paint test (50 drawings ≤ 2 ms more per paint).
+  - US3: `alertLevel()` / `evaluateAlert()`; alert members of `AppState`; `AlertMonitor` (owned by a now stateful `FinChartApp`, one subscription for symbols with waiting alerts, not paused while hidden, SnackBar in front, notification while hidden, queue without permission); `PluginAlertNotifier` with `_io` / `_web` selectors; alert sheet on the chart, alert style (dashed amber, axis mark); `/alerts` page (`AlertsRoute`, bell buttons on both pages, notifications banner); 21 new texts in both languages.
+  - Documents: `specs/architecture.md` (component diagram, startup and painting flows, new flows "Placing and moving a drawing" and "An alert fires", class diagrams, Stored Data, Decision Log incl. the exception to 005's pausing), `specs/README.md` row, `CLAUDE.md` (tree, drawings and alerts conventions, Android settings, Roadmap), `format-comparison.md` (actual scope, deviations, Verdict: Spec Kit predicted the changed files; neither format foresaw the plugin's web support), `legacy-design.md` Decision Log; contract additions (`UnsupportedAlertNotifier`, `show(..., channelName)`, `requestPermission()`, `alert-snackbar-open`).
+  - Process: about a dozen Dart edits used an import, type or member before adding it, also after the owner approved on 2026-11-25 the rule "one Edit per Dart file per message, import or definition first" (saved as a memory); each was fixed by the next edit. Two new tests had their own expectations corrected (trend prices to 1e-9; wait for the SnackBar before tapping its action); no existing assertion changed.
+
+**Status**
+- Branch `009-chart-drawings-alerts`, all work committed in one feature commit and merged into `develop`; `main` at `c01d66b`.
+- `scripts/check.sh` passes: zero analyzer issues, all 674 tests pass (569 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: 9 packages added (the plugin and its dependencies).
+- `flutter build apk --debug` and `flutter build web` succeed (the web build contains the plugin's `notifications_service_worker.js`).
+- T042 manual validation (quickstart steps 1–12 on the web and on Android, steps 8–9 cover the plugin) run by the owner and reported done on 2026-11-25. All 48 tasks are done.
+
+**Next**
+1. (done) Manual validation.
+2. Commit `009-chart-drawings-alerts` and merge it into `develop` (and `main` if wanted).
+3. Then a small feature (e.g. `010-dart-edit-order-guard`): a PreToolUse guard that refuses a second Edit of the same Dart file in one message, `unused_*` warnings non-blocking and errors blocking in the analyzer hook, and the CLAUDE.md Development Workflow rule rewritten accordingly. Also in 010 (owner, 2026-11-25): `"remote.restoreForwardedPorts": false` in `dev_config/vscode/settings.json`, because Dart-Code forwards the random VM service / DDS / DTD / DevTools ports of every debug session through `vscode.env.asExternalUri()` ("User Forwarded"), VS Code never removes them when the session ends, and restores them all on every window reload; a pre-launch task cannot remove them (no CLI or API from WSL), so the list is cleared by a window reload instead.

@@ -22,18 +22,18 @@ system notification.
   live price subscription for the symbols with waiting alerts, never paused when the app is hidden (D7), and delivers
   each firing once: a `SnackBar` in front, a system notification in the background (D8). The persisted watched side
   covers starts and reconnects (D9). An alert list page `/alerts` (D10).
-- **Notifications** (D8, owner decision at design confirmation): `package:web` (official, already resolved) on the
-  web; `flutter_local_notifications` on Android (no Kotlin of our own).
+- **Notifications** (D8, owner decision at design confirmation, revised in T002): `flutter_local_notifications` on
+  Android and, since its version 23 supports it, on the web too (no Kotlin and no browser code of our own).
 
 ## Technical Context
 
 **Language/Version**: Dart 3 / Flutter (stable), see `pubspec.yaml`
 
-**Primary Dependencies**: Flutter SDK, `material_ui`, `http`, `shared_preferences`, `web_socket`; **`web`** becomes a
-direct dependency (Dart team package, already in `pubspec.lock` 1.1.2 through `web_socket`; needed for the browser
-Notification API); **`flutter_local_notifications`** is added (third party, Android notifications and the Android 13
-permission; chosen by the owner for its handling of Android versions and devices; it has no web support). Constitution
-IV: both reasons stated here and in research D8
+**Primary Dependencies**: Flutter SDK, `material_ui`, `http`, `shared_preferences`, `web_socket`;
+**`flutter_local_notifications`** 23.0.4 is added (third party, notifications and the Android 13 permission; chosen
+by the owner for its handling of Android versions and devices; used on the web too, revised in T002, so `web` stays
+transitive). Android: `compileSdk = 37`, core library desugaring (`desugar_jdk_libs` 2.1.4), `multiDexEnabled`.
+Constitution IV: the reason is stated here and in research D8
 
 **Storage**: `SharedPreferences` through `lib/data/settings_store.dart`; new keys `drawings.<SYMBOL>` (D2)
 
@@ -58,7 +58,8 @@ notification code by hand (quickstart steps 8–9)
 
 **Scale/Scope**:
 - New: `lib/models/drawing.dart`, `lib/models/alert.dart`, `lib/widgets/chart_frame.dart`,
-  `lib/state/alert_monitor.dart`, `lib/data/alert_notifier.dart` (+ `_web` / `_io` parts),
+  `lib/state/alert_monitor.dart`, `lib/data/alert_notifier.dart` (+ `_plugin` implementation and `_web` / `_io`
+  platform selectors),
   `lib/screens/alerts_screen.dart`.
 - Changed: `CandleChart` / `CandleChartPainter`, `ChartScreen`, `WatchlistScreen` (bell button), `AppState`,
   `SettingsStore`, `FinChartApp` (stateful, owns the monitor), `AppRoute` (`AlertsRoute`), `util/format.dart`
@@ -74,10 +75,10 @@ notification code by hand (quickstart steps 8–9)
 | I. Design First | Spec exists on branch `NNN-slug`; Design Delta below is complete; design confirmed by the user before implementation | pass: spec with three owner clarifications on `009-chart-drawings-alerts`, Design Delta below; confirmation pending (workflow step 5) |
 | II. Testability First | Every change has a planned verification; logic is testable without UI or network | pass: geometry, levels, evaluation, ids, snapping and JSON are pure; `AlertMonitor` tested with fake streams, a fake notifier and an injected clock; the native notification code (not reachable by `flutter test`) has manual steps in quickstart |
 | III. Never Weaken Checks | No planned test removal, assertion loosening, `// ignore:`, analyzer or language-check relaxation | pass: `CandleChart` and `FinChartApp` keep their existing parameters (new ones optional), so existing tests are unchanged; the painter's range rule is kept and covered by `ChartFrame` tests |
-| IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | pass: `web` becomes direct (official, already resolved, browser notifications); `flutter_local_notifications` added with a stated reason (owner decision: Android version and device handling; an own channel was the alternative, research D8) |
+| IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | pass: `flutter_local_notifications` added with a stated reason (owner decision: Android version and device handling; an own channel was the alternative, research D8); used on the web too, so `web` stays transitive (revised in T002) |
 
-Post-design re-check (after Phase 1): unchanged, all pass. The `pubspec.lock` report will show `web` moving from
-transitive to direct with the same version, and `flutter_local_notifications` with its dependencies added.
+Post-design re-check (after Phase 1): unchanged, all pass. The `pubspec.lock` report shows
+`flutter_local_notifications` with its dependencies added (revised in T002: `web` is no longer made direct).
 
 ## Design Delta
 
@@ -138,8 +139,9 @@ lib/
 ├── data/
 │   ├── settings_store.dart          # + loadDrawings / saveDrawings
 │   ├── alert_notifier.dart          # new: interface + platformAlertNotifier() (conditional import)
-│   ├── alert_notifier_web.dart      # new: package:web Notification
-│   └── alert_notifier_io.dart       # new: flutter_local_notifications on Android, unsupported elsewhere
+│   ├── alert_notifier_plugin.dart   # new: flutter_local_notifications (web and Android)
+│   ├── alert_notifier_web.dart      # new: platform selector, always the plugin
+│   └── alert_notifier_io.dart       # new: platform selector, the plugin on Android, unsupported elsewhere
 ├── state/
 │   ├── app_state.dart               # + drawings and alert mutators
 │   └── alert_monitor.dart           # new
@@ -166,7 +168,7 @@ test/
 └── support/fake_alert_notifier.dart
 ```
 
-**Structure Decision**: single Flutter project as before; no native code of our own (Android notifications through
+**Structure Decision**: single Flutter project as before; no native or browser code of our own (notifications through
 `flutter_local_notifications`).
 
 ## Complexity Tracking

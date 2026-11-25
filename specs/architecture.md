@@ -38,24 +38,26 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp<br/>named routes, initial stack"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor, SnackBar of firings, lifecycle"]
   end
 
   subgraph routingLayer["routing"]
-    routes["AppRoute<br/>HomeRoute / ChartRoute"]
+    routes["AppRoute<br/>HomeRoute / ChartRoute / AlertsRoute"]
   end
 
   subgraph screenLayer["screens"]
     watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger"]
     search["SymbolSearchScreen<br/>symbol search"]
-    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order"]
+    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools, selection, alert sheet"]
+    alertsScr["AlertsScreen<br/>every alert of every symbol, switch, menu,<br/>notifications banner"]
   end
 
   subgraph widgetLayer["widgets"]
-    cc["CandleChart<br/>gestures, legends"]
+    cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move"]
+    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, hitDrawing()"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings"]
     sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
   end
 
@@ -69,6 +71,7 @@ flowchart TB
     appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
+    monitor["AlertMonitor<br/>live prices of symbols with waiting alerts,<br/>never paused; firings in front / notification / queue"]
   end
 
   subgraph dataLayer["data"]
@@ -78,6 +81,7 @@ flowchart TB
     streamParse["binance_stream<br/>stream URI, message parsers"]
     merge["candle_merge (pure)"]
     store["SettingsStore"]
+    notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
   end
 
   subgraph indicatorLayer["indicators (pure functions)"]
@@ -98,6 +102,8 @@ flowchart TB
     dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
     sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
+    drawingM["Drawing: HorizontalLine / TrendLine, ChartPoint (pure)<br/>moments and prices, nextDrawingId()"]
+    alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -153,6 +159,27 @@ flowchart TB
   bin --> streamParse
   liveConn --> binanceWs
   bin --> candle
+
+  app --> alertsScr
+  app --> monitor
+  app -.-> notifier
+  alertsScr -- "alertDrawings, setAlert(), deleteAlert()" --> appState
+  alertsScr -- "ensurePermission(), requestPermission()" --> monitor
+  chart -- "addDrawing(), updateDrawing(), removeDrawing(), setAlert()" --> appState
+  chart -- "ensurePermission()" --> monitor
+  watch -- "pushNamed(/alerts)" --> routes
+  monitor -- "watchPrices(symbols with waiting alerts)" --> repo
+  monitor -- "updateAlert()" --> appState
+  monitor --> alertM
+  monitor -- "show() while hidden" --> notifier
+  notifier --> plugin[("flutter_local_notifications<br/>Android channel / browser service worker")]
+  cc --> frame
+  painter --> frame
+  frame --> viewport
+  frame --> drawingM
+  appState --> drawingM
+  store -- "drawings.SYMBOL" --> drawingM
+  drawingM --> alertM
 
   appState --> store
   store --> prefs
@@ -237,16 +264,17 @@ sequenceDiagram
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
-  AS->>SS: loadWatchlist / loadDefaultSetup / loadSetups / loadLanguage / loadViews /<br/>loadGroups / loadShownList / loadListSorts
+  AS->>SS: loadWatchlist / loadDefaultSetup / loadSetups / loadLanguage / loadViews /<br/>loadGroups / loadShownList / loadListSorts / loadDrawings
   SS->>P: getString / getStringList / get / getKeys
   P-->>SS: JSON, tag or null
-  SS-->>AS: settings, or null (missing, corrupt, invalid); unreadable setup.* / view.* keys skipped
+  SS-->>AS: settings, or null (missing, corrupt, invalid); unreadable setup.* / view.* / drawings.* keys skipped
   opt defaultSetup absent (an earlier version)
     AS->>SS: loadLegacySetup() (indicators, bollinger, ..., paneOrder; read only)
   end
   Note over AS: defaults are used for null (setup: IndicatorSetup.defaults, language: zh-Hant,<br/>no groups, every list in manual order, All shown); group symbols not in the watchlist<br/>and sorts or a shown list of missing groups are dropped
   M->>W: runApp(FinChartApp(state, BinanceRepository()))
   Note over W: MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
+  Note over M: FinChartApp creates the AlertMonitor: it subscribes watchPrices(symbols with a waiting alert)<br/>(none when there are none) and stays subscribed while the app is hidden (009)
   W->>AS: read watchlist (ListenableBuilder, listener)
   W->>PF: setSymbols(watchlist)
   PF->>R: watchPrices(symbols) (live stream first)
@@ -527,17 +555,81 @@ default.
 flowchart TD
   A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset<br/>offset < 0: empty area right of the newest candle, last = newest"]
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
-  B2 --> C["Price range: candle highs/lows + moving averages + band edges, plus 6% margin"]
+  B2 --> C["ChartFrame (009): price range from candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count); yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → candles → moving averages → crosshair"]
+  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (dashed amber with a waiting alert, handles when selected) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
   H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- no --> K["Last price label, time labels (candles only)"]
+  F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis with the alert mark"]
 ```
+
+### Placing and moving a drawing
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CS as ChartScreen
+  participant CC as CandleChart
+  participant F as ChartFrame
+  participant AS as AppState
+  participant SS as SettingsStore
+
+  U->>CS: tool-hline / tool-trend (toggle)
+  CS->>CC: tool
+  U->>CC: tap in the price pane
+  CC->>F: painter.frame(size): priceAt(y), timeAt(x)
+  alt horizontal line
+    CC->>CS: onPlace(HorizontalLine(snapPrice(price)))
+  else trend line, first tap
+    Note over CC: first point kept; preview to the pointer (hover / move)
+  else trend line, second tap
+    CC->>CS: onPlace(TrendLine(a, b)) (equal moments refused)
+  end
+  CS->>AS: addDrawing(symbol, drawing) → d<n>; tool put away
+  AS->>SS: saveDrawings(symbol) → drawings.SYMBOL
+  U->>CC: tap without a tool
+  CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins)
+  CC->>CS: onSelect(id or null)
+  U->>CC: drag starting on the selected drawing (decided at pointer down)
+  Note over CC: follows the finger: a line by price, a trend line end or body by time and price;<br/>any other drag pans as before
+  CC->>CS: onMove(drawing) at the end of the drag
+  CS->>AS: updateDrawing(symbol, drawing) (the alert watches its side anew)
+```
+
+An interval switch, another tool or leaving the page drops the tool, an unfinished trend line and the selection.
+
+### An alert fires
+
+```mermaid
+sequenceDiagram
+  participant R as MarketRepository
+  participant AM as AlertMonitor
+  participant AS as AppState
+  participant N as AlertNotifier
+  participant App as FinChartApp
+
+  R-->>AM: LiveUpdate(PriceUpdate(symbol, price))
+  loop each waiting alert of the symbol
+    AM->>AM: level = alertLevel(drawing, now) (none before a trend line's start)
+    AM->>AM: evaluateAlert(alert, level, price, now)
+    AM->>AS: updateAlert() when changed (side, triggered, lastFired; persisted)
+  end
+  alt fired, app in front
+    AM-->>App: firings → SnackBar alert-snackbar on any page (action opens the chart)
+  else fired, hidden, notifications granted
+    AM->>N: show(alertTitle, alertBody, alertChannelName)
+  else fired, hidden, not granted
+    Note over AM: queued; emitted on firings when the app is in front again
+  end
+  Note over AM: the set of symbols with a waiting alert changed → watchPrices(new set);<br/>a reconnect needs nothing: the stored side fires on the next price
+```
+
+The monitor is the one deliberate exception to 005's pausing: it keeps its subscription while the app is hidden, because
+background delivery is what the owner chose (009 Q1). The watchlist and chart feeds still pause.
 
 ## Class Diagrams
 
@@ -587,6 +679,21 @@ classDiagram
     <<sealed>>
     +location String
     +parse(name)$ AppRoute
+  }
+  class Drawing {
+    <<sealed>>
+    +String id
+    +Alert alert
+    +isValid bool
+    +moveBy(dt, dp) Drawing
+    +toJson() Map
+    +fromJson(json)$ Drawing
+  }
+  class AlertNotifier {
+    <<interface>>
+    +permission() Future
+    +requestPermission() Future
+    +show(title, body, channelName) Future
   }
   class MaType {
     <<enumeration>>
@@ -656,9 +763,16 @@ classDiagram
   LiveSocket <|.. WebSocketLiveSocket : private, connectWebSocket()
   MarketRepository <|.. BinanceRepository
   Exception <|.. MarketDataException
-  StatelessWidget <|-- FinChartApp
+  StatefulWidget <|-- FinChartApp
   AppRoute <|-- HomeRoute
   AppRoute <|-- ChartRoute
+  AppRoute <|-- AlertsRoute
+  Drawing <|-- HorizontalLine
+  Drawing <|-- TrendLine
+  AlertNotifier <|.. PluginAlertNotifier
+  AlertNotifier <|.. UnsupportedAlertNotifier
+  ChangeNotifier <|-- AlertMonitor
+  StatelessWidget <|-- AlertsScreen
   StatefulWidget <|-- WatchlistScreen
   StatefulWidget <|-- SymbolSearchScreen
   StatefulWidget <|-- ChartScreen
@@ -716,6 +830,34 @@ classDiagram
     +setMacd(symbol, config) Future~bool~
     +movePaneBy(symbol, pane, step) Future~bool~
     +setPaneOrder(symbol, order) Future~bool~
+    -Map _drawings
+    +drawingsFor(symbol) List~Drawing~
+    +addDrawing(symbol, drawing) Future~Drawing~
+    +updateDrawing(symbol, drawing) Future~bool~
+    +removeDrawing(symbol, id) Future~bool~
+    +alertDrawings List
+    +setAlert(symbol, id, repeat) Future~bool~
+    +deleteAlert(symbol, id) Future~bool~
+    +updateAlert(symbol, id, next) Future
+  }
+  class AlertMonitor {
+    +AppState state
+    +MarketRepository repository
+    +AlertNotifier notifier
+    +symbols Set~String~
+    +notificationPermission NotificationPermission
+    +firings Stream~AlertFiring~
+    +setInFront(inFront)
+    +ensurePermission() Future
+    +requestPermission() Future
+    +dispose()
+  }
+  class Alert {
+    +AlertRepeat repeat
+    +AlertState state
+    +AlertSide watching
+    +DateTime lastFired
+    +quietPeriod$ Duration
   }
   class SettingsStore {
     +loadWatchlist() Future
@@ -736,6 +878,8 @@ classDiagram
     +saveListSorts(sorts) Future
     +loadShownList() Future
     +saveShownList(list) Future
+    +loadDrawings() Future~Map~
+    +saveDrawings(symbol, drawings) Future
     +loadX() Future
   }
   class ListId {
@@ -926,6 +1070,11 @@ classDiagram
   BinanceRepository ..> PriceUpdate : parseMiniTickerMessage()
   CandleFeed --> MarketRepository
   PriceFeed --> MarketRepository
+  AlertMonitor --> AppState
+  AlertMonitor --> MarketRepository : watchPrices()
+  AlertMonitor --> AlertNotifier
+  AlertMonitor ..> Alert : evaluateAlert()
+  AppState --> SettingsStore
   CandleFeed ..> CandleUpdate : mergeCandle()
   CandleUpdate --> Candle
   BinanceRepository ..> MarketDataException : throws
@@ -940,6 +1089,23 @@ classDiagram
     +String initialInterval
     +AppState state
     +MarketRepository repository
+    +AlertMonitor monitor
+    -DrawingTool _tool
+    -String _selectedDrawingId
+  }
+  class AlertsScreen {
+    +AppState state
+    +AlertMonitor monitor
+  }
+  class ChartFrame {
+    +lo double
+    +hi double
+    +yOf(price) double
+    +priceAt(y) double
+    +xOfIndex(i) double
+    +xOfTime(t) double
+    +timeAt(x) DateTime
+    +inPricePane(p) bool
   }
   class CandleChart {
     +List~Candle~ candles
@@ -951,6 +1117,13 @@ classDiagram
     +int viewResetCount
     +RememberedView initialView
     +onViewChanged(view)
+    +List~Drawing~ drawings
+    +DrawingTool tool
+    +String selectedDrawingId
+    +Duration interval
+    +onPlace(drawing)
+    +onSelect(id)
+    +onMove(drawing)
   }
   class ChartViewport {
     +double visible
@@ -975,6 +1148,9 @@ classDiagram
     +double offset
     +int selected
     +int pricePaneIndex
+    +List~Drawing~ drawings
+    +Drawing preview
+    +frame(size) ChartFrame
     -_range(frame, pane)
     -_drawAxisLabels(canvas, frame, pane)
     -_paintBand(...)
@@ -1034,6 +1210,14 @@ classDiagram
   FinChartApp ..> AppRoute : parse()
   FinChartApp ..> WatchlistScreen : creates
   FinChartApp ..> ChartScreen : creates
+  FinChartApp ..> AlertsScreen : creates
+  FinChartApp --> AlertMonitor : owns, firings → SnackBar
+  AlertsScreen --> AppState : alertDrawings, setAlert, deleteAlert
+  AlertsScreen --> AlertMonitor : permission banner
+  ChartScreen --> AlertMonitor : ensurePermission()
+  ChartScreen --> AppState : drawingsFor, add / update / removeDrawing, setAlert
+  CandleChart ..> ChartFrame : hit tests, placing (painter.frame())
+  CandleChartPainter ..> ChartFrame : paint coordinates
   ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
   ChartScreen --> MarketRepository
@@ -1086,6 +1270,7 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
 | `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup) |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
+| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); the alert and its state live inside its drawing. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
@@ -1159,3 +1344,18 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   several; removing on "All" removes everywhere, in a group only there; adding while a group is shown adds to both. Group
   names are trimmed, at most 40 characters, unique ignoring case, and may not be "All" in any language. New keys
   `groups`, `listSorts`, `shownList`, each read on its own. See [008-watchlist-sort-groups](008-watchlist-sort-groups/plan.md).
+- 2026-11-25: chart drawings and price alerts (`009-chart-drawings-alerts`): horizontal lines and trend lines on the price
+  pane, per symbol (`drawings.<SYMBOL>`) and shared by its intervals; points are UTC moments and prices, not candle indexes,
+  so they stay put across intervals, new candles and restarts. A pure `ChartFrame` maps price ↔ y and moment ↔ x
+  (interpolated between candle starts, extrapolated by the interval before the first and after the newest candle) for the
+  painter and the gestures alike (`CandleChartPainter.frame()`); drawings never change the price range. Without a tool the
+  gestures are as before; a drag moves a drawing only when it starts on the selected one. Any line can carry one `Alert`
+  ("once" or "every time"): the first live price off the level decides the watched side, which is stored, so a crossing
+  during a disconnect or while the app was closed fires with the next price; "every time" fires at most once per 60 s.
+  An app-wide `AlertMonitor` owned by `FinChartApp` (now stateful) keeps one `watchPrices` subscription for the symbols
+  with waiting alerts and, unlike the feeds of 005, keeps it while the app is hidden; firings go to a `SnackBar` in front,
+  to a system notification in the background, or wait for the app to come to the front without notification permission.
+  System notifications use `flutter_local_notifications` 23 on Android and on the web (its version 23 supports the web
+  through its own service worker, so the planned own `package:web` code was dropped); Android needs `compileSdk = 37`,
+  core library desugaring and `POST_NOTIFICATIONS`. Alert list page `/alerts` (`AlertsRoute`). See
+  [009-chart-drawings-alerts](009-chart-drawings-alerts/plan.md).

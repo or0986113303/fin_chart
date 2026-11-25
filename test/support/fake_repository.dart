@@ -118,6 +118,17 @@ class FakeRepository implements MarketRepository {
   void pushPrice(String symbol, double price) => priceStreams.last
       .add(LiveUpdate(PriceUpdate(symbol: symbol, price: price)));
 
+  /// Pushes a price update on every open price stream watching [symbol]
+  /// (the watchlist's and the alert monitor's).
+  void pushPriceToAll(String symbol, double price) {
+    for (var i = 0; i < priceStreams.length; i++) {
+      if (!priceCancelled[i] && priceWatchArgs[i].contains(symbol)) {
+        priceStreams[i]
+            .add(LiveUpdate(PriceUpdate(symbol: symbol, price: price)));
+      }
+    }
+  }
+
   /// Pushes a status change on the latest price stream.
   void pushPriceStatus(LiveStatus status) =>
       priceStreams.last.add(LiveStatusChanged(status));

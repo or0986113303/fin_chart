@@ -1,10 +1,12 @@
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/indicators/volume_delta.dart';
+import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/cvd_config.dart';
 import 'package:fin_chart/models/delta_config.dart';
+import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
@@ -1080,5 +1082,273 @@ void main() {
     await state.addSymbol('BNBUSDT');
     await state.removeSymbol('BNBUSDT');
     expect(notified, 2);
+  });
+
+  group('drawings', () {
+    final trend = TrendLine(
+      a: ChartPoint(DateTime.utc(2024, 11, 24), 50000),
+      b: ChartPoint(DateTime.utc(2024, 11, 25), 52000),
+    );
+
+    test('addDrawing assigns the next id, appends, persists, notifies once',
+        () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final first =
+          await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      expect(first, const HorizontalLine(id: 'd1', price: 51000));
+      expect(notified, 1);
+      final second = await state.addDrawing('BTCUSDT', trend);
+      expect(second, trend.withId('d2'));
+      expect(state.drawingsFor('BTCUSDT'), [first, second]);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('drawings.BTCUSDT'), isTrue);
+    });
+
+    test('an invalid drawing gives null and changes nothing', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(
+        await state.addDrawing('BTCUSDT', const HorizontalLine(price: 0)),
+        isNull,
+      );
+      final flat = TrendLine(
+        a: ChartPoint(DateTime.utc(2024, 11, 24), 1),
+        b: ChartPoint(DateTime.utc(2024, 11, 24), 2),
+      );
+      expect(await state.addDrawing('BTCUSDT', flat), isNull);
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('drawings.BTCUSDT'), isFalse);
+    });
+
+    test('updateDrawing replaces by id; unknown id or invalid is false',
+        () async {
+      final state = await loadState();
+      final line =
+          await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(
+        await state.updateDrawing(
+          'BTCUSDT',
+          const HorizontalLine(id: 'd1', price: 52000),
+        ),
+        isTrue,
+      );
+      expect(state.drawingsFor('BTCUSDT'), [
+        const HorizontalLine(id: 'd1', price: 52000),
+      ]);
+      expect(notified, 1);
+      expect(
+        await state.updateDrawing(
+          'BTCUSDT',
+          const HorizontalLine(id: 'd9', price: 1),
+        ),
+        isFalse,
+      );
+      expect(
+        await state.updateDrawing(
+          'ETHUSDT',
+          const HorizontalLine(id: 'd1', price: 1),
+        ),
+        isFalse,
+      );
+      expect(
+        await state.updateDrawing(
+          'BTCUSDT',
+          const HorizontalLine(id: 'd1', price: -1),
+        ),
+        isFalse,
+      );
+      // Unchanged: true without notifying.
+      expect(
+        await state.updateDrawing(
+          'BTCUSDT',
+          const HorizontalLine(id: 'd1', price: 52000),
+        ),
+        isTrue,
+      );
+      expect(notified, 1);
+      expect(line, isNotNull);
+    });
+
+    test('removeDrawing removes by id; unknown id is false', () async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      await state.addDrawing('BTCUSDT', trend);
+      expect(await state.removeDrawing('BTCUSDT', 'd1'), isTrue);
+      expect(state.drawingsFor('BTCUSDT'), [trend.withId('d2')]);
+      expect(await state.removeDrawing('BTCUSDT', 'd1'), isFalse);
+      expect(await state.removeDrawing('BTCUSDT', 'd2'), isTrue);
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('drawings.BTCUSDT'), isFalse);
+      // A removed id is not reused while later ones exist; with none, d1.
+      expect(
+        (await state.addDrawing('BTCUSDT', const HorizontalLine(price: 1)))!.id,
+        'd1',
+      );
+    });
+
+    test('drawings are per symbol and survive load()', () async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      await state.addDrawing('SOLUSDT', trend);
+      expect(state.drawingsFor('ETHUSDT'), isEmpty);
+      final again = await loadState();
+      expect(again.drawingsFor('BTCUSDT'), [
+        const HorizontalLine(id: 'd1', price: 51000),
+      ]);
+      expect(again.drawingsFor('SOLUSDT'), [trend.withId('d1')]);
+    });
+
+    test('resetSymbol and removeSymbol leave drawings untouched', () async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      await state.resetSymbol('BTCUSDT');
+      await state.removeSymbol('BTCUSDT');
+      expect(state.drawingsFor('BTCUSDT'), hasLength(1));
+      expect((await loadState()).drawingsFor('BTCUSDT'), hasLength(1));
+    });
+  });
+
+  group('alerts', () {
+    /// A state with a horizontal line d1 on BTCUSDT.
+    Future<AppState> withLine() async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', const HorizontalLine(price: 51000));
+      return state;
+    }
+
+    Alert? alertOf(AppState state, [String symbol = 'BTCUSDT']) =>
+        state.drawingsFor(symbol).first.alert;
+
+    test('setAlert turns an alert on, switches repeat and turns it off',
+        () async {
+      final state = await withLine();
+      expect(await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once), isTrue);
+      expect(alertOf(state), const Alert.on(AlertRepeat.once));
+
+      await state.updateAlert(
+        'BTCUSDT',
+        'd1',
+        const Alert(repeat: AlertRepeat.once, watching: AlertSide.rising),
+      );
+      expect(
+        await state.setAlert('BTCUSDT', 'd1', AlertRepeat.everyTime),
+        isTrue,
+      );
+      expect(
+        alertOf(state),
+        const Alert.on(AlertRepeat.everyTime),
+        reason: 'turning on resets the watched side',
+      );
+
+      expect(await state.setAlert('BTCUSDT', 'd1', null), isTrue);
+      expect(alertOf(state)!.state, AlertState.off);
+      expect(alertOf(state)!.repeat, AlertRepeat.everyTime);
+
+      expect(await state.setAlert('BTCUSDT', 'd9', AlertRepeat.once), isFalse);
+      expect(await state.setAlert('ETHUSDT', 'd1', AlertRepeat.once), isFalse);
+    });
+
+    test('turning a triggered alert on again makes it wait anew', () async {
+      final state = await withLine();
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      await state.updateAlert(
+        'BTCUSDT',
+        'd1',
+        Alert(
+          repeat: AlertRepeat.once,
+          state: AlertState.triggered,
+          watching: AlertSide.rising,
+          lastFired: DateTime.utc(2024),
+        ),
+      );
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      expect(alertOf(state), const Alert.on(AlertRepeat.once));
+    });
+
+    test('deleteAlert keeps the line; removeDrawing removes its alert',
+        () async {
+      final state = await withLine();
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      expect(await state.deleteAlert('BTCUSDT', 'd1'), isTrue);
+      expect(state.drawingsFor('BTCUSDT'), [
+        const HorizontalLine(id: 'd1', price: 51000),
+      ]);
+      expect(await state.deleteAlert('BTCUSDT', 'd9'), isFalse);
+
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      await state.removeDrawing('BTCUSDT', 'd1');
+      expect(state.alertDrawings, isEmpty);
+    });
+
+    test('alertDrawings lists every symbol, sorted by symbol', () async {
+      final state = await loadState();
+      for (final symbol in ['SOLUSDT', 'BTCUSDT', 'ETHUSDT']) {
+        await state.addDrawing(symbol, const HorizontalLine(price: 10));
+        await state.addDrawing(symbol, const HorizontalLine(price: 20));
+      }
+      await state.setAlert('SOLUSDT', 'd2', AlertRepeat.once);
+      await state.setAlert('BTCUSDT', 'd2', AlertRepeat.everyTime);
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      await state.setAlert('ETHUSDT', 'd1', null);
+      expect(
+        [for (final e in state.alertDrawings) '${e.symbol} ${e.drawing.id}'],
+        ['BTCUSDT d1', 'BTCUSDT d2', 'SOLUSDT d2'],
+        reason: 'turning off a line without an alert adds none',
+      );
+    });
+
+    test('updateAlert persists every change, notifies only state changes',
+        () async {
+      final state = await withLine();
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      const watching = Alert(
+        repeat: AlertRepeat.once,
+        watching: AlertSide.rising,
+      );
+      await state.updateAlert('BTCUSDT', 'd1', watching);
+      expect(alertOf(state), watching);
+      expect(notified, 0);
+      expect(alertOf(await loadState()), watching, reason: 'persisted');
+
+      final triggered = watching.copyWith(
+        state: AlertState.triggered,
+        lastFired: () => DateTime.utc(2024, 11, 24),
+      );
+      await state.updateAlert('BTCUSDT', 'd1', triggered);
+      expect(notified, 1);
+      expect(alertOf(await loadState()), triggered);
+
+      await state.updateAlert('BTCUSDT', 'd9', triggered);
+      expect(notified, 1, reason: 'unknown drawing');
+    });
+
+    test('alerts and states survive load()', () async {
+      final state = await withLine();
+      await state.addDrawing(
+        'ETHUSDT',
+        TrendLine(
+          a: ChartPoint(DateTime.utc(2024, 11, 24), 2000),
+          b: ChartPoint(DateTime.utc(2024, 11, 25), 2100),
+        ),
+      );
+      await state.setAlert('BTCUSDT', 'd1', AlertRepeat.everyTime);
+      await state.setAlert('ETHUSDT', 'd1', AlertRepeat.once);
+      await state.setAlert('ETHUSDT', 'd1', null);
+      final again = await loadState();
+      expect(alertOf(again), const Alert.on(AlertRepeat.everyTime));
+      expect(alertOf(again, 'ETHUSDT')!.state, AlertState.off);
+      expect(again.alertDrawings, hasLength(2));
+    });
   });
 }

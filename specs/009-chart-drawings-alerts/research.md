@@ -93,12 +93,20 @@ model and the contract.
 - **Alternatives considered**: evaluating inside `PriceFeed` (paused when hidden, only watchlist symbols); inside
   `CandleFeed` (only the open chart).
 
-## Decision 8: System notifications (web: own code; Android: `flutter_local_notifications`)
+## Decision 8: System notifications (`flutter_local_notifications` on the web and on Android)
 
+- **Revised during implementation** (owner, T002, 2026-11-25): the version resolved then, 23.0.4, supports the web
+  through `flutter_local_notifications_web` 2.0.0 (the browser Notification API shown through the plugin's own service
+  worker, registered at run time; no HTML change). The owner chose the plugin on the web as well, so there is no own
+  browser notification code and `web` stays a transitive dependency (the original plan made it direct). The plugin
+  needs `compileSdk` 37 and core library desugaring on Android. The original decision is kept below; its web part is
+  superseded.
 - **Decision** (owner, at design confirmation on 2026-11-24): an `AlertNotifier` interface (`permission()`,
-  `requestPermission()`, `show(title, body)`) with `lib/data/alert_notifier.dart` choosing by conditional import:
-  - web: the browser Notification API through `package:web` (a Dart team package, already in `pubspec.lock` 1.1.2 as a
-    dependency of `web_socket`; it becomes a direct dependency); `flutter_local_notifications` has no web support;
+  `requestPermission()`, `show(title, body, channelName)`) with `lib/data/alert_notifier.dart` choosing by conditional
+  import:
+  - web (superseded, see above): the browser Notification API through `package:web` (a Dart team package, already in
+    `pubspec.lock` 1.1.2 as a dependency of `web_socket`; it becomes a direct dependency); `flutter_local_notifications`
+    has no web support;
   - Android: the `flutter_local_notifications` plugin (one channel "Price alerts", id `price_alerts`; permission
     requested at run time on Android 13+ through the plugin's Android implementation; tapping the notification opens
     the app); the `POST_NOTIFICATIONS` permission and any Android build settings the plugin's setup guide requires
@@ -143,4 +151,4 @@ model and the contract.
 - **Decision**: unit tests for `ChartFrame`, `alertLevel`, `evaluateAlert`, `snapPrice`, the drawing JSON and hit tests;
   store and `AppState` tests with mock preferences; `AlertMonitor` tests with `FakeRepository.enableLive()`, a fake
   notifier and a simulated lifecycle; widget flows for placing, moving, deleting, alerts in front and the alert list.
-  The plugin on Android and the browser notification code are verified by hand (quickstart).
+  The plugin on Android and on the web is verified by hand (quickstart).

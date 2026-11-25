@@ -80,7 +80,7 @@ void dispose();
 - In front: each firing goes to `firings`. Hidden: `notifier.show(title, body)` when permission is granted; otherwise
   the firing is kept and emitted on `firings` when `setInFront(true)` is called. Each firing is delivered exactly once.
 - Texts of notifications from `AppStrings.forLanguage(state.language)`: `alertTitle(symbol)`,
-  `alertBody(level, price)` with values already formatted by `formatPrice()`.
+  `alertBody(level, price)` with values already formatted by `formatPrice()`, channel name `alertChannelName`.
 - Never paused by visibility; cancels its subscription when `symbols` becomes empty and on `dispose()`.
 
 ## AlertNotifier (`lib/data/alert_notifier.dart`)
@@ -90,20 +90,27 @@ enum NotificationPermission { granted, denied, notAsked, unsupported }
 abstract interface class AlertNotifier {
   Future<NotificationPermission> permission();
   Future<NotificationPermission> requestPermission();
-  Future<void> show(String title, String body);
+  Future<void> show(String title, String body, String channelName);
 }
-AlertNotifier platformAlertNotifier();   // conditional import: web / io
+class UnsupportedAlertNotifier implements AlertNotifier { ... }   // permission() = unsupported, show() does nothing
+AlertNotifier platformAlertNotifier();   // conditional import: web / io selector
 ```
 
-Web (`lib/data/alert_notifier_web.dart`): `permission()` maps `Notification.permission` (`granted`, `denied`, `default`
-→ `notAsked`); `requestPermission()` calls `Notification.requestPermission()`; `show()` creates a `Notification`
-whose click focuses the app's window and closes the notification.
+Revised in T002 (owner, 2026-11-25): `flutter_local_notifications` 23 supports the web, so both platforms use the plugin
+and there is no own browser code.
 
-Android (`lib/data/alert_notifier_io.dart`, only when `Platform.isAndroid`): `flutter_local_notifications` initialised
-once with a channel id `price_alerts` named `AppStrings.alertChannelName`, `permission()` from the
-plugin's Android implementation (`areNotificationsEnabled()`), `requestPermission()` through it on Android 13+,
-`show()` with a new notification id per firing; tapping opens the app. Manifest: `android.permission.POST_NOTIFICATIONS`
-plus what the plugin's setup guide requires for the resolved version.
+`lib/data/alert_notifier_plugin.dart` (`PluginAlertNotifier`): `flutter_local_notifications` initialised once (lazily,
+on the first call), `show()` with a new notification id per firing; tapping opens / focuses the app.
+- Web (selected by `lib/data/alert_notifier_web.dart`): permission from the plugin's web implementation
+  (`permissionStatus`: granted, denied, default → `notAsked`), `requestPermission()` through
+  `requestNotificationsPermission()` (only from a user action: turning an alert on, or the banner button); the plugin
+  shows the notification through its own service worker.
+- Android (selected by `lib/data/alert_notifier_io.dart` when `Platform.isAndroid`; other io platforms, including
+  `flutter test`, get `UnsupportedAlertNotifier`): channel id `price_alerts` named by the `channelName` argument
+  (`AppStrings.alertChannelName`), `permission()` from `areNotificationsEnabled()` (`notAsked` until a request in this
+  process returned false, then `denied`), `requestPermission()` through `requestNotificationsPermission()` on Android 13+.
+  Manifest: `android.permission.POST_NOTIFICATIONS`; Gradle: `compileSdk = 37`, core library desugaring
+  (`desugar_jdk_libs` 2.1.4), `multiDexEnabled`.
 
 ## FinChartApp (`lib/app.dart`)
 
@@ -112,7 +119,8 @@ plus what the plugin's setup guide requires for the resolved version.
 is neither web nor Android, the platform notifier is `unsupported` and does nothing, so existing tests need no
 notifier), a `scaffoldMessengerKey`, and an
 `AppLifecycleListener` forwarding to `setInFront`. A firing shows a `SnackBar` `Key('alert-snackbar')` with
-`AppStrings.alertFired(symbol, level, price)` and an action that opens the symbol's chart.
+`AppStrings.alertFired(symbol, level, price)` and an action `Key('alert-snackbar-open')` (`AppStrings.openChart`,
+added in T032) that opens the symbol's chart through the app's `navigatorKey`.
 
 ## AppStrings (`lib/l10n/app_strings.dart`; zh-Hant and en, FR-015)
 

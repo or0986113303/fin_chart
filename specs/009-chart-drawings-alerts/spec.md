@@ -23,6 +23,10 @@ lines), price alerts". The owner chose to build drawing tools and price alerts t
   turned on again) or "every time" the price crosses the line.
 - Q (design confirmation): own Android notification code or a plugin? → A: the `flutter_local_notifications` plugin on
   Android; the web keeps its own browser notification code (the plugin has no web support).
+- Q (implementation, T002, 2026-11-25): the resolved plugin version 23.0.4 does support the web (through
+  `flutter_local_notifications_web` and its own service worker); use it on the web too, or keep own code? → A: the
+  plugin on the web too; no own browser notification code, `web` stays a transitive dependency. The plugin needs
+  `compileSdk` 37 → A: set `compileSdk = 37` (Gradle installs the platform).
 
 ## User Scenarios & Testing *(mandatory)*
 

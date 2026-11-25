@@ -5,13 +5,22 @@ import 'package:material_ui/material_ui.dart';
 
 import '../indicators/macd.dart';
 import '../l10n/app_strings.dart';
+import '../models/alert.dart';
 import '../models/candle.dart';
+import '../models/drawing.dart';
 import '../models/remembered_view.dart';
 import '../util/format.dart';
+import 'chart_frame.dart';
 import 'chart_viewport.dart';
 
 /// Called with the view after the user moved or zoomed the chart.
 typedef ChartViewChanged = ValueChanged<RememberedView>;
+
+/// Called with a drawing the user placed or moved.
+typedef DrawingChanged = ValueChanged<Drawing>;
+
+/// The drawing tool chosen on the chart page; null is no tool.
+enum DrawingTool { hline, trend }
 
 /// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
@@ -151,7 +160,35 @@ class CandleChart extends StatefulWidget {
     this.viewResetCount = 0,
     this.initialView,
     this.onViewChanged,
+    this.drawings = const [],
+    this.tool,
+    this.selectedDrawingId,
+    this.interval = const Duration(days: 1),
+    this.onPlace,
+    this.onSelect,
+    this.onMove,
   });
+
+  /// The drawings of the symbol, in drawing order.
+  final List<Drawing> drawings;
+
+  /// The chosen drawing tool; null keeps the gestures as without drawings.
+  final DrawingTool? tool;
+
+  /// The selected drawing, drawn with handles; a drag on it moves it.
+  final String? selectedDrawingId;
+
+  /// The candle length, for moments after the newest candle.
+  final Duration interval;
+
+  /// Called with a drawing placed with [tool]; its id is `''`.
+  final DrawingChanged? onPlace;
+
+  /// Called with the drawing tapped without a tool, or null for none.
+  final ValueChanged<String?>? onSelect;
+
+  /// Called with the moved drawing at the end of a drag.
+  final DrawingChanged? onMove;
 
   /// Changes when the view must be reset (a load of new candles).
   final int viewResetCount;
@@ -195,6 +232,24 @@ class _CandleChartState extends State<CandleChart> {
   double get _chartWidth =>
       math.max(1.0, _size.width - CandleChartPainter.priceAxisWidth);
 
+  /// Where the last pointer went down; a drag on the selected drawing is
+  /// decided from it, before the touch slop moved the focal point.
+  Offset? _down;
+
+  /// The drawing being dragged: as it was, the trend line end dragged (null
+  /// for the whole drawing) and where the drag started.
+  ({Drawing original, int? end, Offset from})? _move;
+
+  /// [_move]'s drawing where the finger has taken it.
+  Drawing? _moved;
+
+  /// The first point of an unfinished trend line.
+  ChartPoint? _trendStart;
+
+  /// Where the preview of an unfinished trend line ends: the last pointer
+  /// position over the chart.
+  Offset? _pointer;
+
   @override
   void initState() {
     super.initState();
@@ -204,6 +259,12 @@ class _CandleChartState extends State<CandleChart> {
   @override
   void didUpdateWidget(CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
+    // Another tool, none, or a load drops an unfinished trend line.
+    if (oldWidget.tool != widget.tool ||
+        oldWidget.viewResetCount != widget.viewResetCount) {
+      _trendStart = null;
+      _pointer = null;
+    }
     if (oldWidget.viewResetCount != widget.viewResetCount) {
       _view = ChartViewport.restore(widget.initialView, widget.candles);
       _selected = null;
@@ -213,15 +274,174 @@ class _CandleChartState extends State<CandleChart> {
       _view = followed.view;
       _selected = followed.selected;
     }
+    if (oldWidget.selectedDrawingId != widget.selectedDrawingId) {
+      _move = null;
+      _moved = null;
+    }
   }
 
   int? _indexAt(double dx) => _view.indexAt(dx, _chartWidth, _count);
 
+  /// The unfinished trend line from its first point to the pointer.
+  Drawing? _preview() {
+    final start = _trendStart;
+    if (start == null) {
+      return null;
+    }
+    final p = _pointer;
+    final f = _frame();
+    return TrendLine(
+      a: start,
+      b: p == null ? start : ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)),
+    );
+  }
+
+  /// The painter for the current view; [scheme] gives its colours. The
+  /// preview is left out for [_frame], whose geometry does not depend on it.
+  CandleChartPainter _painter(ColorScheme? scheme, {bool preview = true}) {
+    final view = _view.clamp(_count);
+    final moved = _moved;
+    return CandleChartPainter(
+      candles: widget.candles,
+      overlays: widget.overlays,
+      bands: widget.bands,
+      subPanes: widget.subPanes,
+      pricePaneIndex: widget.pricePaneIndex,
+      visible: view.visible,
+      offset: view.offset,
+      selected: _selected,
+      showTime: widget.showTime,
+      textColor: scheme?.onSurfaceVariant ?? const Color(0xFF000000),
+      gridColor: scheme?.outlineVariant ?? const Color(0xFF000000),
+      drawings: moved == null
+          ? widget.drawings
+          : [
+              for (final d in widget.drawings) d.id == moved.id ? moved : d,
+            ],
+      selectedDrawingId: widget.selectedDrawingId,
+      preview: preview ? _preview() : null,
+      interval: widget.interval,
+    );
+  }
+
+  /// The geometry of what is painted now, for hit tests and placing.
+  ChartFrame _frame() => _painter(null, preview: false).frame(_size);
+
+  void _onTap(Offset p) {
+    final f = _frame();
+    switch (widget.tool) {
+      case DrawingTool.hline:
+        if (!f.inPricePane(p)) {
+          return;
+        }
+        final line = HorizontalLine(price: snapPrice(f.priceAt(p.dy)));
+        if (line.isValid) {
+          widget.onPlace?.call(line);
+        }
+      case DrawingTool.trend:
+        if (!f.inPricePane(p)) {
+          return;
+        }
+        final point = ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy));
+        final start = _trendStart;
+        if (start == null) {
+          setState(() {
+            _trendStart = point;
+            _pointer = p;
+          });
+          return;
+        }
+        setState(() {
+          _trendStart = null;
+          _pointer = null;
+        });
+        final line = TrendLine(a: start, b: point);
+        if (line.isValid) {
+          widget.onPlace?.call(line);
+        }
+      case null:
+        widget.onSelect?.call(hitDrawing(widget.drawings, p, f)?.id);
+    }
+  }
+
+  /// The drag of the selected drawing that starts at [_down], or null when
+  /// the drag pans the chart.
+  ({Drawing original, int? end, Offset from})? _dragOnSelected(
+    ScaleStartDetails details,
+  ) {
+    final selected = widget.selectedDrawingId;
+    final down = _down;
+    if (widget.tool != null ||
+        selected == null ||
+        down == null ||
+        details.pointerCount != 1) {
+      return null;
+    }
+    final hit = hitDrawing(widget.drawings, down, _frame());
+    if (hit == null || hit.id != selected) {
+      return null;
+    }
+    final original = widget.drawings.firstWhere((d) => d.id == selected);
+    return (original: original, end: hit.end, from: down);
+  }
+
+  /// [move]'s drawing taken from its start to [to] in [f].
+  static Drawing _movedTo(
+    ({Drawing original, int? end, Offset from}) move,
+    Offset to,
+    ChartFrame f,
+  ) {
+    final dp = f.priceAt(to.dy) - f.priceAt(move.from.dy);
+    final dt = f.timeAt(to.dx).difference(f.timeAt(move.from.dx));
+    return switch (move.original) {
+      final HorizontalLine line => () {
+          final moved = line.moveBy(Duration.zero, dp);
+          return moved.copyWith(price: snapPrice(moved.price));
+        }(),
+      final TrendLine line => switch (move.end) {
+          null => line.moveBy(dt, dp),
+          final end =>
+            line.withEnd(end, (end == 0 ? line.a : line.b).moveBy(dt, dp)),
+        },
+    };
+  }
+
+  /// Moves the end of the trend line preview to [p].
+  void _followPointer(Offset p) {
+    if (_trendStart != null) {
+      setState(() => _pointer = p);
+    }
+  }
+
   void _onScaleStart(ScaleStartDetails details) {
     _startVisible = _view.visible;
+    _move = _dragOnSelected(details);
+    _moved = null;
+  }
+
+  void _onScaleEnd(ScaleEndDetails details) {
+    final move = _move;
+    if (move == null) {
+      _reportView();
+      return;
+    }
+    final moved = _moved;
+    setState(() {
+      _move = null;
+      _moved = null;
+    });
+    if (moved != null && moved != move.original && moved.isValid) {
+      widget.onMove?.call(moved);
+    }
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
+    final move = _move;
+    if (move != null) {
+      setState(
+          () => _moved = _movedTo(move, details.localFocalPoint, _frame()));
+      return;
+    }
     setState(() {
       if (details.pointerCount > 1) {
         _view = _view.zoom(_startVisible / details.scale, _count);
@@ -254,9 +474,7 @@ class _CandleChartState extends State<CandleChart> {
     return LayoutBuilder(
       builder: (context, constraints) {
         _size = constraints.biggest;
-        final view = _view.clamp(_count);
-        final visible = view.visible;
-        final offset = view.offset;
+        final offset = _view.clamp(_count).offset;
         final lastVisible =
             ((_count - offset).ceil() - 1).clamp(0, _count - 1).toInt();
         final legendIndex = _selected ?? lastVisible;
@@ -272,11 +490,15 @@ class _CandleChartState extends State<CandleChart> {
         );
         return Listener(
           onPointerSignal: _onPointerSignal,
+          onPointerDown: (e) => _down = e.localPosition,
+          onPointerHover: (e) => _followPointer(e.localPosition),
+          onPointerMove: (e) => _followPointer(e.localPosition),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => _onTap(d.localPosition),
             onScaleStart: _onScaleStart,
             onScaleUpdate: _onScaleUpdate,
-            onScaleEnd: (_) => _reportView(),
+            onScaleEnd: _onScaleEnd,
             onLongPressStart: (d) =>
                 setState(() => _selected = _indexAt(d.localPosition.dx)),
             onLongPressMoveUpdate: (d) =>
@@ -285,21 +507,7 @@ class _CandleChartState extends State<CandleChart> {
             child: Stack(
               children: [
                 Positioned.fill(
-                  child: CustomPaint(
-                    painter: CandleChartPainter(
-                      candles: widget.candles,
-                      overlays: widget.overlays,
-                      bands: widget.bands,
-                      subPanes: panes,
-                      pricePaneIndex: widget.pricePaneIndex,
-                      visible: visible,
-                      offset: offset,
-                      selected: _selected,
-                      showTime: widget.showTime,
-                      textColor: scheme.onSurfaceVariant,
-                      gridColor: scheme.outlineVariant,
-                    ),
-                  ),
+                  child: CustomPaint(painter: _painter(scheme)),
                 ),
                 Positioned(
                   left: 8,
@@ -523,7 +731,23 @@ class CandleChartPainter extends CustomPainter {
     required this.showTime,
     required this.textColor,
     required this.gridColor,
+    this.drawings = const [],
+    this.selectedDrawingId,
+    this.preview,
+    this.interval = const Duration(days: 1),
   });
+
+  /// Drawings on the price pane; they never change its price range.
+  final List<Drawing> drawings;
+
+  /// The drawing drawn with handles.
+  final String? selectedDrawingId;
+
+  /// The unfinished trend line while it is placed.
+  final Drawing? preview;
+
+  /// The candle length, for moments after the newest candle.
+  final Duration interval;
 
   static const double priceAxisWidth = 64;
   static const double timeAxisHeight = 22;
@@ -566,58 +790,45 @@ class CandleChartPainter extends CustomPainter {
   final Color textColor;
   final Color gridColor;
 
+  /// The geometry this painter uses for [size]; the chart's gestures use the
+  /// same (research.md D3).
+  ChartFrame frame(Size size) => ChartFrame(
+        candles: candles,
+        overlays: overlays,
+        bands: bands,
+        viewport: ChartViewport(visible: visible, offset: offset),
+        size: size,
+        layout: PaneLayout(
+          plotHeight: math.max(1.0, size.height - timeAxisHeight),
+          subPaneCount: subPanes.length,
+          pricePaneIndex: pricePaneIndex,
+        ),
+        interval: interval,
+      );
+
   @override
   void paint(Canvas canvas, Size size) {
     final count = candles.length;
     if (count == 0) {
       return;
     }
-    final chartW = math.max(1.0, size.width - priceAxisWidth);
-    final plotH = math.max(1.0, size.height - timeAxisHeight);
-    final layout = PaneLayout(
-      plotHeight: plotH,
-      subPaneCount: subPanes.length,
-      pricePaneIndex: pricePaneIndex,
-    );
+    final frame = this.frame(size);
+    final layout = frame.layout;
+    final chartW = frame.chartWidth;
+    final plotH = layout.plotHeight;
     final chartH = layout.priceHeight;
     final mainTop = layout.priceTop;
     final mainBottom = layout.priceBottom;
-    final candleW = chartW / visible;
-    final end = count - offset;
-    final first = math.max(0, (end - visible).floor());
-    final last = math.min(count - 1, end.ceil() - 1);
+    final candleW = frame.candleWidth;
+    final first = frame.first;
+    final last = frame.last;
     if (last < first) {
       return;
     }
-
-    // Price range: visible candles, overlay lines and band edges.
-    final lines = [
-      for (final overlay in overlays) overlay.values,
-      for (final band in bands) ...[band.upper, band.lower],
-    ];
-    var lo = double.infinity;
-    var hi = double.negativeInfinity;
-    for (var i = first; i <= last; i++) {
-      lo = math.min(lo, candles[i].low);
-      hi = math.max(hi, candles[i].high);
-      for (final values in lines) {
-        final v = i < values.length ? values[i] : null;
-        if (v != null) {
-          lo = math.min(lo, v);
-          hi = math.max(hi, v);
-        }
-      }
-    }
-    if (hi - lo < 1e-12) {
-      hi = lo + 1;
-    }
-    final pad = (hi - lo) * 0.06;
-    lo -= pad;
-    hi += pad;
-
-    double yOf(double price) =>
-        mainTop + chartH * (1 - (price - lo) / (hi - lo));
-    double xOf(int index) => chartW - (end - index - 0.5) * candleW;
+    final lo = frame.lo;
+    final hi = frame.hi;
+    final yOf = frame.yOf;
+    final xOf = frame.xOfIndex;
 
     final gridPaint = Paint()
       ..color = gridColor
@@ -706,6 +917,14 @@ class CandleChartPainter extends CustomPainter {
           ..style = PaintingStyle.stroke
           ..strokeWidth = 1.5,
       );
+    }
+
+    // Drawings over the candles; they never change the price range.
+    for (final drawing in drawings) {
+      _paintDrawing(canvas, frame, drawing, drawing.id == selectedDrawingId);
+    }
+    if (preview case final preview?) {
+      _paintDrawing(canvas, frame, preview, true);
     }
 
     // Crosshair.
@@ -798,6 +1017,117 @@ class CandleChartPainter extends CustomPainter {
         center: true,
       );
     }
+
+    // Prices of horizontal lines on the axis, over the grid labels.
+    for (final drawing in drawings) {
+      if (drawing is! HorizontalLine) {
+        continue;
+      }
+      final y = yOf(drawing.price);
+      if (y < mainTop || y > mainBottom) {
+        continue;
+      }
+      canvas.drawRect(
+        Rect.fromLTWH(chartW, y - 8, priceAxisWidth, 16),
+        Paint()..color = _colorOf(drawing),
+      );
+      _drawText(
+        canvas,
+        formatPrice(drawing.price),
+        Offset(chartW + 4, y - 6),
+        const Color(0xFFFFFFFF),
+      );
+      if (drawing.alert case final alert?) {
+        _paintAlertMark(canvas, chartW - 6, y, alert);
+      }
+    }
+  }
+
+  /// Colour of drawings.
+  static const Color drawingColor = Color(0xFF42A5F5);
+
+  /// Colour of a line whose alert is waiting.
+  static const Color alertColor = Color(0xFFFFB300);
+
+  /// Whether [drawing]'s alert is waiting (drawn dashed in [alertColor]).
+  static bool _alertWaiting(Drawing drawing) =>
+      drawing.alert?.state == AlertState.waiting;
+
+  /// The colour of [drawing].
+  static Color _colorOf(Drawing drawing) =>
+      _alertWaiting(drawing) ? alertColor : drawingColor;
+
+  /// Paints [drawing] in the price pane (the canvas is clipped to it), with
+  /// handles when [selected]; a waiting alert makes it dashed.
+  void _paintDrawing(
+    Canvas canvas,
+    ChartFrame f,
+    Drawing drawing,
+    bool selected,
+  ) {
+    final color = _colorOf(drawing);
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = selected ? 2 : 1.2;
+    final dashed = _alertWaiting(drawing);
+    void line(Offset from, Offset to) => dashed
+        ? _dashedLine(canvas, from, to, paint)
+        : canvas.drawLine(from, to, paint);
+    switch (drawing) {
+      case HorizontalLine(:final price):
+        final y = f.yOf(price);
+        if (y < f.layout.priceTop - 2 || y > f.layout.priceBottom + 2) {
+          return;
+        }
+        line(Offset(0, y), Offset(f.chartWidth, y));
+        if (selected) {
+          _paintHandle(canvas, Offset(f.chartWidth / 2, y), color);
+        }
+      case TrendLine(:final a, :final b):
+        final pa = Offset(f.xOfTime(a.time), f.yOf(a.price));
+        final pb = Offset(f.xOfTime(b.time), f.yOf(b.price));
+        line(pa, pb);
+        if (selected) {
+          _paintHandle(canvas, pa, color);
+          _paintHandle(canvas, pb, color);
+        }
+    }
+  }
+
+  /// A dashed line from [from] to [to]: 6 px dashes with 4 px gaps.
+  static void _dashedLine(Canvas canvas, Offset from, Offset to, Paint paint) {
+    final delta = to - from;
+    final length = delta.distance;
+    if (length == 0) {
+      return;
+    }
+    final unit = delta / length;
+    for (var s = 0.0; s < length; s += 10) {
+      final e = math.min(s + 6, length);
+      canvas.drawLine(from + unit * s, from + unit * e, paint);
+    }
+  }
+
+  /// A round handle at [centre] of a selected drawing.
+  static void _paintHandle(Canvas canvas, Offset centre, Color color) {
+    canvas
+      ..drawCircle(centre, 5, Paint()..color = color)
+      ..drawCircle(centre, 3, Paint()..color = const Color(0xFFFFFFFF));
+  }
+
+  /// The alert mark next to a price label at [y]: filled while waiting,
+  /// hollow when triggered or off.
+  static void _paintAlertMark(Canvas canvas, double x, double y, Alert alert) {
+    final waiting = alert.state == AlertState.waiting;
+    canvas.drawCircle(
+      Offset(x, y),
+      3.5,
+      Paint()
+        ..color = waiting ? alertColor : const Color(0xFFFFFFFF)
+        ..style = waiting ? PaintingStyle.fill : PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
   }
 
   /// Fills between the upper and lower lines of [band] for every contiguous
@@ -1179,7 +1509,11 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.selected != selected ||
         oldDelegate.showTime != showTime ||
         oldDelegate.textColor != textColor ||
-        oldDelegate.gridColor != gridColor;
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.drawings != drawings ||
+        oldDelegate.selectedDrawingId != selectedDrawingId ||
+        oldDelegate.preview != preview ||
+        oldDelegate.interval != interval;
   }
 }
 

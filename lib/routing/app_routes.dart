@@ -18,6 +18,9 @@ sealed class AppRoute {
       for (final s in uri.pathSegments)
         if (s.isNotEmpty) s,
     ];
+    if (segments.length == 1 && segments[0] == 'alerts') {
+      return const AlertsRoute();
+    }
     if (segments.length != 2 || segments[0] != 'chart') {
       return const HomeRoute();
     }
@@ -81,4 +84,21 @@ class ChartRoute extends AppRoute {
 
   @override
   String toString() => 'ChartRoute($symbol, $interval)';
+}
+
+/// The list of every alert (research.md D10).
+class AlertsRoute extends AppRoute {
+  const AlertsRoute();
+
+  @override
+  String get location => '/alerts';
+
+  @override
+  bool operator ==(Object other) => other is AlertsRoute;
+
+  @override
+  int get hashCode => (AlertsRoute).hashCode;
+
+  @override
+  String toString() => 'AlertsRoute()';
 }

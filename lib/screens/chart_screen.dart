@@ -11,12 +11,15 @@ import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
 import '../models/candle.dart';
 import '../models/cvd_config.dart';
+import '../models/drawing.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../routing/app_routes.dart';
+import '../models/alert.dart';
+import '../state/alert_monitor.dart';
 import '../state/app_state.dart';
 import '../state/candle_feed.dart';
 import '../widgets/candle_chart.dart';
@@ -30,9 +33,14 @@ class ChartScreen extends StatefulWidget {
     this.initialInterval = ChartRoute.defaultInterval,
     required this.state,
     required this.repository,
+    this.monitor,
   });
 
   static const List<String> intervals = ChartRoute.intervals;
+
+  /// Asks for notification permission when an alert is turned on; none in
+  /// tests that build the screen alone.
+  final AlertMonitor? monitor;
 
   final String symbol;
 
@@ -84,6 +92,12 @@ class _ChartScreenState extends State<ChartScreen> {
     if (interval == _feed.interval) {
       return;
     }
+    // The tool, an unfinished trend line and the selection do not carry
+    // over to another interval (research.md D5).
+    setState(() {
+      _tool = null;
+      _selectedDrawingId = null;
+    });
     _feed.select(interval);
     // Keep the browser URL in step so a reload reopens this interval.
     // Replace the history entry: switching intervals is not navigation.
@@ -106,6 +120,138 @@ class _ChartScreenState extends State<ChartScreen> {
   /// Confirmed resets of this symbol; added to the feed's count so the chart
   /// returns to the default view.
   int _manualResets = 0;
+
+  /// The chosen drawing tool; null is none.
+  DrawingTool? _tool;
+
+  /// The selected drawing of this symbol.
+  String? _selectedDrawingId;
+
+  /// Chooses [tool], or puts it away when it is the chosen one.
+  void _toggleTool(DrawingTool tool) =>
+      setState(() => _tool = _tool == tool ? null : tool);
+
+  /// Deletes the selected drawing.
+  void _deleteSelected() {
+    final id = _selectedDrawingId;
+    if (id == null) {
+      return;
+    }
+    setState(() => _selectedDrawingId = null);
+    widget.state.removeDrawing(widget.symbol, id).ignore();
+  }
+
+  /// Stores a drawing placed with the tool and puts the tool away.
+  void _place(Drawing drawing) {
+    setState(() => _tool = null);
+    widget.state.addDrawing(widget.symbol, drawing).ignore();
+  }
+
+  /// The length of one candle of [interval].
+  static Duration _intervalLength(String interval) => switch (interval) {
+        '15m' => const Duration(minutes: 15),
+        '1h' => const Duration(hours: 1),
+        '4h' => const Duration(hours: 4),
+        '1w' => const Duration(days: 7),
+        _ => const Duration(days: 1),
+      };
+
+  /// Off / once / every time for the selected line's alert; turning it on
+  /// asks for notification permission the first time.
+  void _openAlertSheet() {
+    final id = _selectedDrawingId;
+    if (id == null) {
+      return;
+    }
+    final drawing = widget.state
+        .drawingsFor(widget.symbol)
+        .where((d) => d.id == id)
+        .firstOrNull;
+    if (drawing == null) {
+      return;
+    }
+    final alert = drawing.alert;
+    final current =
+        alert == null || alert.state == AlertState.off ? null : alert.repeat;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) {
+        final strings = AppStrings.of(sheetContext);
+        Widget option(String key, String label, AlertRepeat? repeat) =>
+            ListTile(
+              key: Key(key),
+              title: Text(label),
+              trailing: current == repeat ? const Icon(Icons.check) : null,
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _setAlert(id, repeat);
+              },
+            );
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              option('alert-off', strings.alertOff, null),
+              option('alert-once', strings.alertOnce, AlertRepeat.once),
+              option(
+                'alert-every',
+                strings.alertEveryTime,
+                AlertRepeat.everyTime,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _setAlert(String id, AlertRepeat? repeat) async {
+    await widget.state.setAlert(widget.symbol, id, repeat);
+    if (repeat != null) {
+      await widget.monitor?.ensurePermission();
+    }
+  }
+
+  /// The drawing tools, and the actions on the selected drawing.
+  Widget _buildToolRow(AppStrings strings) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: [
+          IconButton(
+            key: const Key('tool-hline'),
+            tooltip: strings.toolHorizontalLine,
+            isSelected: _tool == DrawingTool.hline,
+            icon: const Icon(Icons.horizontal_rule),
+            onPressed: () => _toggleTool(DrawingTool.hline),
+          ),
+          IconButton(
+            key: const Key('tool-trend'),
+            tooltip: strings.toolTrendLine,
+            isSelected: _tool == DrawingTool.trend,
+            icon: const Icon(Icons.trending_up),
+            onPressed: () => _toggleTool(DrawingTool.trend),
+          ),
+          const Spacer(),
+          if (_selectedDrawingId != null)
+            IconButton(
+              key: const Key('drawing-alert'),
+              tooltip: strings.alert,
+              icon: const Icon(Icons.notifications_outlined),
+              onPressed: _openAlertSheet,
+            ),
+          if (_selectedDrawingId != null)
+            IconButton(
+              key: const Key('drawing-delete'),
+              tooltip: strings.deleteDrawing,
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _deleteSelected,
+            ),
+        ],
+      ),
+    );
+  }
 
   void _openIndicators() {
     showModalBottomSheet<void>(
@@ -140,6 +286,13 @@ class _ChartScreenState extends State<ChartScreen> {
                   ),
                 ),
               IconButton(
+                key: const Key('alerts-button'),
+                tooltip: strings.alerts,
+                icon: const Icon(Icons.notifications_outlined),
+                onPressed: () => Navigator.of(context)
+                    .pushNamed(const AlertsRoute().location),
+              ),
+              IconButton(
                 key: const Key('indicators-button'),
                 tooltip: strings.indicators,
                 icon: const Icon(Icons.show_chart),
@@ -171,6 +324,7 @@ class _ChartScreenState extends State<ChartScreen> {
                   ],
                 ),
               ),
+              _buildToolRow(strings),
               if (_feed.loading) const LinearProgressIndicator(),
               Expanded(child: _buildChart()),
             ],
@@ -312,6 +466,14 @@ class _ChartScreenState extends State<ChartScreen> {
             : null;
         return CandleChart(
           candles: candles,
+          drawings: widget.state.drawingsFor(widget.symbol),
+          tool: _tool,
+          selectedDrawingId: _selectedDrawingId,
+          interval: _intervalLength(interval),
+          onPlace: _place,
+          onSelect: (id) => setState(() => _selectedDrawingId = id),
+          onMove: (drawing) =>
+              widget.state.updateDrawing(widget.symbol, drawing).ignore(),
           viewResetCount: viewResetCount,
           initialView: widget.state.viewFor(widget.symbol, interval),
           onViewChanged: _saveView,

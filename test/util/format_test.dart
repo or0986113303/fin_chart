@@ -51,4 +51,28 @@ void main() {
       expect(formatSignedVolume(0), '0');
     });
   });
+
+  group('snapPrice', () {
+    test('2 decimals at 100 and above', () {
+      expect(snapPrice(51000.123), 51000.12);
+      expect(snapPrice(123.456), 123.46);
+    });
+
+    test('4 decimals from 1 to below 100', () {
+      expect(snapPrice(1.234567), 1.2346);
+      expect(snapPrice(99.99994), 99.9999);
+    });
+
+    test('6 decimals below 1', () {
+      expect(snapPrice(0.000123456), 0.000123);
+      expect(snapPrice(0.9999994), 0.999999);
+    });
+
+    test('agrees with formatPrice', () {
+      for (final price in [51234.5678, 2.71828, 0.00012345, 150.0, 0.5]) {
+        expect(formatPrice(snapPrice(price)), formatPrice(price));
+        expect(snapPrice(price), double.parse(formatPrice(price)));
+      }
+    });
+  });
 }

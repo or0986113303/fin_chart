@@ -268,4 +268,15 @@ classDiagram
 
 ## Decision Log
 
-(Filled in after implementation.)
+- 2026-11-24 (design confirmation): drawings stay in `AppState` (option A of this document's "where drawings live" was
+  not taken: one state object, unchanged constructors); alerts are watched by an `AlertMonitor` owned by a stateful
+  `FinChartApp` rather than created in `main.dart`; Android notifications through `flutter_local_notifications`
+  instead of an own platform channel (option F), chosen by the owner for its handling of Android versions and devices.
+- 2026-11-25 (implementation, T002): the resolved plugin version 23.0.4 supports the web through its own service
+  worker, so the owner chose it for the web as well; the `package:web` notifier of option E/F was not written. The
+  plugin needs `compileSdk` 37 and core library desugaring.
+- 2026-11-25 (implementation): the geometry this document calls `ChartMapper` became `ChartFrame`, produced by the
+  painter itself (`CandleChartPainter.frame()`), so a gesture always uses the painted coordinates; a drag moves a
+  drawing only when it starts on the selected one, decided from the pointer-down position (before the touch slop).
+- Open item of this document, the second live connection: kept. The monitor's subscription covers only symbols with a
+  waiting alert and is cancelled when there are none; the watchlist feed keeps its own.

@@ -2,6 +2,8 @@
     <!-- Market data (REST and WebSocket) needs network access in release builds too;
          flutter create adds it only to the debug and profile manifests. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Price alerts (009) show system notifications; asked at run time on Android 13+. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <application
         android:label="fin_chart"
         android:name="${applicationName}"

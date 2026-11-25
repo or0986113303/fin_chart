@@ -55,16 +55,25 @@ Abbreviations: **DM** = [data-model.md](data-model.md), **C** = [contracts/drawi
 
 **Purpose**: the two packages of plan Technical Context, and the starting point.
 
-- [ ] T001 Run `scripts/check.sh` on the branch before any change and record the test count (baseline 569) in this
-  task's line when done.
-- [ ] T002 Add `web` (direct) and `flutter_local_notifications` to pubspec.yaml (`flutter pub add`, through
+- [X] T001 Run `scripts/check.sh` on the branch before any change and record the test count (baseline 569) in this
+  task's line when done. Done 2026-11-25: all checks pass, 569 tests, zero analyzer issues.
+- [X] T002 Add `web` (direct) and `flutter_local_notifications` to pubspec.yaml (`flutter pub add`, through
   `scripts/_env.sh` for the PATH); reasons are in R D8 (Constitution IV). Follow the plugin's Android setup guide for
   the resolved version: `android.permission.POST_NOTIFICATIONS` in android/app/src/main/AndroidManifest.xml and the
   Gradle settings it requires (for example core library desugaring in android/app/build.gradle*). Verify with
   `flutter build apk --debug`; record the resolved versions and every Android setting changed in this task's line.
-- [ ] T003 Run `scripts/check.sh`; review the lock file report (expected: `web` transitive → direct, the plugin and its
-  dependencies added); on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer
-  reports zero issues and all tests and the language check pass.
+  Done 2026-11-25: `flutter_local_notifications` 23.0.4 (with `_platform_interface` 13.0.0, `_web` 2.0.0, `_linux`
+  9.0.0, `_windows` 4.0.1, `timezone` 0.11.2, `xml` 7.1.0, `petitparser` 7.1.0). It supports the web, so the owner
+  chose it for the web too and `web` was removed again (stays transitive 1.1.2; R D8 revised). Android:
+  `POST_NOTIFICATIONS` in the manifest; android/app/build.gradle.kts `compileSdk = 37` (plugin minimum; Gradle
+  installed Android SDK Platform 37.0), `isCoreLibraryDesugaringEnabled = true`, `multiDexEnabled = true`,
+  `coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")`; AGP 9.3.1 already meets the 9.1.1 minimum.
+  `flutter build apk --debug` succeeded.
+- [X] T003 Run `scripts/check.sh`; review the lock file report (expected, revised in T002: the plugin and its
+  dependencies added, `web` unchanged); on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+  the analyzer reports zero issues and all tests and the language check pass. Done 2026-11-25: all pass, 569 tests;
+  lock report: 9 packages added (the plugin and its 5 platform parts, `dbus`, `petitparser`, `timezone`, `xml`), none
+  changed, `web` unchanged.
 
 ---
 
@@ -74,7 +83,7 @@ Abbreviations: **DM** = [data-model.md](data-model.md), **C** = [contracts/drawi
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 Skeleton per Phase Rules:
+- [X] T004 Skeleton per Phase Rules:
   - lib/models/alert.dart: enums `AlertRepeat`, `AlertState`, `AlertSide`; `Alert` with DM `Alert.repeat`,
     `Alert.state`, `Alert.watching`, `Alert.lastFired` (constructor, `Alert.on()`, `Alert.quietPeriod`, `copyWith`,
     `==`, `hashCode`);
@@ -92,41 +101,41 @@ Abbreviations: **DM** = [data-model.md](data-model.md), **C** = [contracts/drawi
 
 ### Tests for the foundation
 
-- [ ] T005 [P] Unit tests in test/models/drawing_test.dart: JSON round trips of both types with and without an alert
+- [X] T005 [P] Unit tests in test/models/drawing_test.dart: JSON round trips of both types with and without an alert
   (DM "Stored data"); unreadable entries and unreadable alerts (the alert dropped, the line kept); `ChartPoint.price`
   ≤ 0 or not finite rejected; `TrendLine` points normalised so `a.time` ≤ `b.time`, equal times refused (DM
   `TrendLine.a` / `TrendLine.b`); `Drawing.id` form `d<n>` and `nextDrawingId()` (`d1` for none, one above the
   highest, gaps not reused); `moveBy()` / `withEnd()` move the right points and reset `Alert.watching` to null.
-- [ ] T006 [P] Unit tests in test/widget/chart_frame_test.dart: `lo` / `hi` equal today's painter rule for candles,
+- [X] T006 [P] Unit tests in test/widget/chart_frame_test.dart: `lo` / `hi` equal today's painter rule for candles,
   overlays and band edges (6 % padding, flat range); `yOf` / `priceAt` round trip; `xOfIndex` equals today's `xOf`;
   `xOfTime` / `timeAt` round trip at candle starts, interpolated between them, extrapolated by the interval before the
   first and in the empty area after the newest candle (R D3); `hitDrawing()` within 12 px of a horizontal line, of a
   trend line body and of each end, the last drawn wins, nothing outside tolerance.
-- [ ] T007 [P] Unit tests in test/util/format_test.dart (group `snapPrice`): 2 / 4 / 6 decimals by level per R D11,
+- [X] T007 [P] Unit tests in test/util/format_test.dart (group `snapPrice`): 2 / 4 / 6 decimals by level per R D11,
   agreeing with `formatPrice()`.
-- [ ] T008 [P] Store tests in test/data/settings_store_test.dart (group `drawings`): round trip per symbol; an empty list
+- [X] T008 [P] Store tests in test/data/settings_store_test.dart (group `drawings`): round trip per symbol; an empty list
   removes the key; unreadable key or other version → no drawings for that symbol, other symbols kept; unreadable entry
   skipped.
-- [ ] T009 [P] State tests in test/state/app_state_test.dart (group `drawings`): `addDrawing` assigns `nextDrawingId()`,
+- [X] T009 [P] State tests in test/state/app_state_test.dart (group `drawings`): `addDrawing` assigns `nextDrawingId()`,
   appends, persists, notifies once; invalid drawing → `null`, nothing changes; `updateDrawing` by id, unknown id →
   `false`; `removeDrawing`; drawings are per symbol and survive `load()`; `resetSymbol()` and `removeSymbol()` leave
   them untouched.
 
 ### Implementation for the foundation
 
-- [ ] T010 [P] Implement lib/models/drawing.dart and the JSON of lib/models/alert.dart per DM "ChartPoint",
+- [X] T010 [P] Implement lib/models/drawing.dart and the JSON of lib/models/alert.dart per DM "ChartPoint",
   "Drawing", "Alert" (fields `ChartPoint.time`, `ChartPoint.price`, `Drawing.id`, `Drawing.alert`,
   `HorizontalLine.price`, `TrendLine.a`, `TrendLine.b`, `Alert.repeat`, `Alert.state`, `Alert.watching`,
   `Alert.lastFired`) and R D1 / D2.
-- [ ] T011 [P] Implement lib/widgets/chart_frame.dart per DM "ChartFrame", R D3 and C `hitDrawing`.
-- [ ] T012 [P] Implement `snapPrice()` in lib/util/format.dart per R D11.
-- [ ] T013 Implement `loadDrawings()` / `saveDrawings()` in lib/data/settings_store.dart per DM "Stored data" (after
+- [X] T011 [P] Implement lib/widgets/chart_frame.dart per DM "ChartFrame", R D3 and C `hitDrawing`.
+- [X] T012 [P] Implement `snapPrice()` in lib/util/format.dart per R D11.
+- [X] T013 Implement `loadDrawings()` / `saveDrawings()` in lib/data/settings_store.dart per DM "Stored data" (after
   T010).
-- [ ] T014 Implement the drawing members of lib/state/app_state.dart per DM "AppState" and the CLAUDE.md mutator rules;
+- [X] T014 Implement the drawing members of lib/state/app_state.dart per DM "AppState" and the CLAUDE.md mutator rules;
   `load()` reads every `drawings.*` key (after T013).
-- [ ] T015 Make `CandleChartPainter` in lib/widgets/candle_chart.dart use `ChartFrame` instead of its local range,
+- [X] T015 Make `CandleChartPainter` in lib/widgets/candle_chart.dart use `ChartFrame` instead of its local range,
   `yOf` and `xOf` (no visible change; existing chart tests keep passing unchanged).
-- [ ] T016 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T016 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -142,7 +151,7 @@ without a tool (FR-001, FR-002, FR-004–FR-006).
 
 ### Skeleton for User Story 1
 
-- [ ] T017 [US1] Skeleton per Phase Rules:
+- [X] T017 [US1] Skeleton per Phase Rules:
   - lib/widgets/candle_chart.dart: `enum DrawingTool { hline, trend }`; the optional `CandleChart` parameters and the
     optional `CandleChartPainter` parameters (`drawings`, `selectedDrawingId`, `preview`, `interval`) of C
     "CandleChart" (stored, not yet used), so the US1 and US2 tests (T018, T022, T022a) compile;
@@ -153,7 +162,7 @@ without a tool (FR-001, FR-002, FR-004–FR-006).
 
 ### Tests for User Story 1
 
-- [ ] T018 [US1] Widget flow tests in test/widget/app_flow_test.dart (group `drawings`), US1 scenarios 1–6:
+- [X] T018 [US1] Widget flow tests in test/widget/app_flow_test.dart (group `drawings`), US1 scenarios 1–6:
   `tool-hline` then a tap places a line at the snapped price under the tap (expected price from the same `ChartFrame`
   as the chart, or from the stored drawing), the tool is put away; drag the selected line moves it and persists on
   release; tap the line selects it, `drawing-delete` removes it, gone after a restart; switching to 1d and restarting
@@ -163,15 +172,15 @@ without a tool (FR-001, FR-002, FR-004–FR-006).
 
 ### Implementation for User Story 1
 
-- [ ] T019 [US1] In lib/widgets/candle_chart.dart: paint horizontal lines (clipped to the price pane, price label on
+- [X] T019 [US1] In lib/widgets/candle_chart.dart: paint horizontal lines (clipped to the price pane, price label on
   the axis, handles when selected); tap handling with `tool == hline` → `onPlace` with the price snapped per DM
   `HorizontalLine.price` (`snapPrice()`); without a tool
   `hitDrawing()` → `onSelect`; a drag starting on the selected line moves it (`onMove` on release), otherwise pans
   (R D4).
-- [ ] T020 [US1] In lib/screens/chart_screen.dart: tool state, selection, wiring to `AppState` (`addDrawing`,
+- [X] T020 [US1] In lib/screens/chart_screen.dart: tool state, selection, wiring to `AppState` (`addDrawing`,
   `updateDrawing`, `removeDrawing`); an interval switch clears tool and selection (R D5); pass `interval` as a
   `Duration`.
-- [ ] T021 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T021 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: User Story 1 works on its own
@@ -190,23 +199,23 @@ and `CandleChartPainter` drawing parameters incl. `preview`), so this phase star
 
 ### Tests for User Story 2
 
-- [ ] T022 [US2] Widget flow tests in test/widget/app_flow_test.dart (group `trend lines`), US2 scenarios 1–6: two taps
+- [X] T022 [US2] Widget flow tests in test/widget/app_flow_test.dart (group `trend lines`), US2 scenarios 1–6: two taps
   with `tool-trend` create a line (SC-001: 3 taps in all) whose points are the moments and prices under the taps; a preview is painted after
   the first tap (painter receives the preview); dragging an end moves only that end, dragging the body moves both by
   the same time and price; switching to 4h keeps both points; an end in the empty area keeps its moment when a live
   candle arrives; an interval switch or putting the tool away after one tap creates nothing.
-- [ ] T022a [P] [US2] SC-002 unit test in test/widget/candle_chart_paint_test.dart: call `CandleChartPainter.paint` on a
+- [X] T022a [P] [US2] SC-002 unit test in test/widget/candle_chart_paint_test.dart: call `CandleChartPainter.paint` on a
   `Canvas(PictureRecorder())` (1000 candles, 120 visible, default panes) with 0 and with 50 drawings (25 horizontal,
   25 trend lines, some with alerts), 100 runs each after a warm-up, measured with `Stopwatch`; the average with 50
   drawings is at most 2 ms above the average without drawings.
 
 ### Implementation for User Story 2
 
-- [ ] T023 [US2] In lib/widgets/candle_chart.dart: paint trend lines as segments (`xOfTime`, `yOf`), the preview, the
+- [X] T023 [US2] In lib/widgets/candle_chart.dart: paint trend lines as segments (`xOfTime`, `yOf`), the preview, the
   handles; the two-tap placement; end / body dragging via `hitDrawing().end`.
-- [ ] T024 [US2] In lib/screens/chart_screen.dart: the unfinished-line state is dropped on interval switch, tool change
+- [X] T024 [US2] In lib/screens/chart_screen.dart: the unfinished-line state is dropped on interval switch, tool change
   and leaving (R D5).
-- [ ] T025 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T025 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: User Stories 1 and 2 work independently
@@ -223,11 +232,12 @@ triggered; restart: kept; hidden app: the fake notifier receives one notificatio
 
 ### Skeleton for User Story 3
 
-- [ ] T026 [US3] Skeleton per Phase Rules:
+- [X] T026 [US3] Skeleton per Phase Rules:
   - lib/models/alert.dart: `alertLevel()` and `evaluateAlert()` throwing (C "Pure functions");
-  - lib/data/alert_notifier.dart (+ alert_notifier_web.dart, alert_notifier_io.dart): `NotificationPermission`,
-    `AlertNotifier`, `platformAlertNotifier()` by conditional import; web and io implementations throwing except
-    `permission()` on non-Android io returning `unsupported` (C "AlertNotifier");
+  - lib/data/alert_notifier.dart (+ alert_notifier_plugin.dart, alert_notifier_web.dart, alert_notifier_io.dart;
+    revised in T002): `NotificationPermission`, `AlertNotifier`, `UnsupportedAlertNotifier` (real),
+    `platformAlertNotifier()` by conditional import of the web / io selectors (real); `PluginAlertNotifier` throwing
+    (C "AlertNotifier");
   - test/support/fake_alert_notifier.dart: a real fake (configurable permission, records `requestPermission()` and
     `show()` calls);
   - lib/state/alert_monitor.dart: `AlertMonitor`, `AlertFiring`, the members of C "AlertMonitor" throwing;
@@ -239,15 +249,15 @@ triggered; restart: kept; hidden app: the fake notifier receives one notificatio
 
 ### Tests for User Story 3
 
-- [ ] T027 [P] [US3] Unit tests in test/models/alert_test.dart: `alertLevel` for a horizontal line, along a trend line,
+- [X] T027 [P] [US3] Unit tests in test/models/alert_test.dart: `alertLevel` for a horizontal line, along a trend line,
   after its later point and `null` before its earlier point; `evaluateAlert` per R D6 and DM state diagram (side
   decided by the first price off the level, a price on the level decides nothing; rising fires at `>=`, falling at
   `<=`; once → triggered; every time → other side; prices within `Alert.quietPeriod` after `lastFired` ignored
   and the side kept; off / triggered never fire); JSON of every state.
-- [ ] T028 [P] [US3] State tests in test/state/app_state_test.dart (group `alerts`): `setAlert` on / off / switching
+- [X] T028 [P] [US3] State tests in test/state/app_state_test.dart (group `alerts`): `setAlert` on / off / switching
   repeat (on resets `Alert.watching`); `deleteAlert` keeps the line; `removeDrawing` removes its alert; `alertDrawings`
   over all symbols; `updateAlert` persists and notifies only when `Alert.state` changed; all survive `load()`.
-- [ ] T029 [P] [US3] Monitor tests in test/state/alert_monitor_test.dart (testWidgets clock, `FakeRepository.enableLive()`,
+- [X] T029 [P] [US3] Monitor tests in test/state/alert_monitor_test.dart (testWidgets clock, `FakeRepository.enableLive()`,
   `FakeAlertNotifier`, injected `now`): SC-004 in front: a firing is emitted while the crossing price event is
   handled, without any timer (the fake clock does not advance); subscribes only to symbols with a waiting alert and resubscribes when the set
   changes, none when empty; a crossing price fires once and updates the alert; in front → `firings`, hidden with
@@ -255,11 +265,11 @@ triggered; restart: kept; hidden app: the fake notifier receives one notificatio
   `setInFront(true)`; every time fires again only after `Alert.quietPeriod`; a trend line alert fires along its slope; reconnect
   (`pushPriceResumed`) and a fresh monitor over persisted state (scenario 9) fire from the stored side; not paused when
   hidden; `dispose()` cancels.
-- [ ] T030 [P] [US3] Routing test in test/routing/app_routes_test.dart: `parse('/alerts')` → `AlertsRoute`,
+- [X] T030 [P] [US3] Routing test in test/routing/app_routes_test.dart: `parse('/alerts')` → `AlertsRoute`,
   `AlertsRoute().location`, unknown paths still → `HomeRoute`.
-- [ ] T031 [P] [US3] l10n tests in test/l10n/app_strings_test.dart: `alertTitle`, `alertBody`, `alertFired` place each
+- [X] T031 [P] [US3] l10n tests in test/l10n/app_strings_test.dart: `alertTitle`, `alertBody`, `alertFired` place each
   value once in both languages.
-- [ ] T032 [US3] Widget flow tests in test/widget/app_flow_test.dart (group `alerts`), US3 scenarios 1–9 with a
+- [X] T032 [US3] Widget flow tests in test/widget/app_flow_test.dart (group `alerts`), US3 scenarios 1–9 with a
   `FakeAlertNotifier`: select a line → `drawing-alert` → `alert-once` asks permission once, the line is painted in the
   alert style (SC-001: 2 taps after the selection); a pushed live price shows `Key('alert-snackbar')` on the chart page and on the watchlist page, its
   action opens the chart; `alert-every` fires again only after the quiet period; `alerts-button` opens `/alerts`
@@ -269,22 +279,21 @@ triggered; restart: kept; hidden app: the fake notifier receives one notificatio
 
 ### Implementation for User Story 3
 
-- [ ] T033 [P] [US3] Implement `alertLevel()` and `evaluateAlert()` in lib/models/alert.dart per DM "Alert" (fields
+- [X] T033 [P] [US3] Implement `alertLevel()` and `evaluateAlert()` in lib/models/alert.dart per DM "Alert" (fields
   `Alert.state`, `Alert.watching`, `Alert.lastFired`) and R D6.
-- [ ] T034 [US3] Implement the alert members of lib/state/app_state.dart per DM "AppState".
-- [ ] T035 [US3] Implement lib/state/alert_monitor.dart per C "AlertMonitor" and R D7 / D9 (after T033, T034).
-- [ ] T036 [P] [US3] Implement lib/data/alert_notifier_web.dart (`package:web` Notification; a click focuses the
-  app's window and closes the notification) and
-  lib/data/alert_notifier_io.dart (`flutter_local_notifications` on Android only) per C "AlertNotifier" and R D8.
+- [X] T034 [US3] Implement the alert members of lib/state/app_state.dart per DM "AppState".
+- [X] T035 [US3] Implement lib/state/alert_monitor.dart per C "AlertMonitor" and R D7 / D9 (after T033, T034).
+- [X] T036 [P] [US3] Implement `PluginAlertNotifier` in lib/data/alert_notifier_plugin.dart
+  (`flutter_local_notifications` on the web and on Android; revised in T002) per C "AlertNotifier" and R D8.
   Not reachable by `flutter test`; verified by hand in T042 (quickstart steps 8–9).
-- [ ] T037 [US3] In lib/app.dart: own the `AlertMonitor`, `scaffoldMessengerKey`, `AppLifecycleListener` →
+- [X] T037 [US3] In lib/app.dart: own the `AlertMonitor`, `scaffoldMessengerKey`, `AppLifecycleListener` →
   `setInFront`, `SnackBar` per C "FinChartApp", `AlertsRoute` in `_buildRoute` and the initial stack; `AppRoute.parse()`
   maps `/alerts` in lib/routing/app_routes.dart.
-- [ ] T038 [US3] In lib/screens/chart_screen.dart and lib/widgets/candle_chart.dart: `drawing-alert` and its sheet
+- [X] T038 [US3] In lib/screens/chart_screen.dart and lib/widgets/candle_chart.dart: `drawing-alert` and its sheet
   (`ensurePermission()` on turning on), the alert style of C "CandleChart", `alerts-button`.
-- [ ] T039 [US3] Implement lib/screens/alerts_screen.dart per C "AlertsScreen" and add `alerts-button` to
+- [X] T039 [US3] Implement lib/screens/alerts_screen.dart per C "AlertsScreen" and add `alerts-button` to
   lib/screens/watchlist_screen.dart.
-- [ ] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: all stories work
@@ -295,20 +304,20 @@ triggered; restart: kept; hidden app: the fake notifier receives one notificatio
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T041 `flutter build apk --debug` and a web build (`flutter build web`) succeed with the plugin and `package:web`.
-- [ ] T042 Manual validation per quickstart.md steps 1–12 on the web and on Android (steps 8–9 cover the code that
+- [X] T041 `flutter build apk --debug` and a web build (`flutter build web`) succeed with the plugin (on both platforms since T002).
+- [X] T042 Manual validation per quickstart.md steps 1–12 on the web and on Android (steps 8–9 cover the code that
   automated tests cannot reach). Steps that need the owner's browser or device are run by the owner and reported back;
   record the results in format-comparison.md.
-- [ ] T043 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, startup flow, new flows
+- [X] T043 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, startup flow, new flows
   "Placing and moving a drawing" and "An alert fires", painting with `ChartFrame`, class diagrams, Stored Data,
   Decision Log incl. the exception to 005's pausing); add the 009 row to specs/README.md.
-- [ ] T044 Dual design documents: update `format-comparison.md` with what the implementation actually changed (the
+- [X] T044 Dual design documents: update `format-comparison.md` with what the implementation actually changed (the
   "Actually changed" column, effort, `/speckit-analyze` findings, Verdict) and the Decision Log of legacy-design.md.
-- [ ] T045 Update `CLAUDE.md`: "Architecture" tree (new models, `ChartFrame`, `AlertMonitor`, notifier, alerts screen,
-  tests), dependencies (`web`, `flutter_local_notifications` and the Android settings), conventions for drawings if
+- [X] T045 Update `CLAUDE.md`: "Architecture" tree (new models, `ChartFrame`, `AlertMonitor`, notifier, alerts screen,
+  tests), dependencies (`flutter_local_notifications` and the Android settings), conventions for drawings if
   needed, the Roadmap (item 2 done).
-- [ ] T046 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch.
-- [ ] T047 Run `scripts/check.sh`
+- [X] T046 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch.
+- [X] T047 Run `scripts/check.sh`
 
 ---
 

@@ -44,25 +44,27 @@ options in three tables (A/B state, C/D watching, E/F notifications).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/drawing.dart`, `alert.dart` (new) | yes | yes (one models file) | |
-| `lib/widgets/chart_frame.dart` / `ChartMapper` (new) | yes | yes | |
-| `lib/state/alert_monitor.dart` / `AlertWatcher` (new) | yes | yes | |
-| `lib/state/drawing_state.dart` (new) | no | yes | |
-| `lib/state/app_state.dart` | yes | no | |
-| `lib/data/alert_notifier*.dart` (new) | yes | yes | |
-| `lib/data/settings_store.dart` | yes | yes | |
-| `lib/screens/alerts_screen.dart` (new) | yes | yes | |
-| `lib/screens/chart_screen.dart`, `watchlist_screen.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/app.dart` | yes (stateful, owns the monitor) | yes (passes the new state) | |
-| `lib/main.dart` | no | yes | |
-| `lib/routing/app_routes.dart` | yes (`AlertsRoute`) | no | |
-| `lib/util/format.dart` (`snapPrice`) | yes | no (snapping only in the test plan) | |
-| `lib/l10n/*` | yes | no | |
-| `AndroidManifest.xml`, `pubspec.yaml`, Android Gradle settings | yes | yes (manifest, pubspec) | |
-| `MainActivity.kt` | no (plugin instead) | yes | |
-| existing widget tests (`FinChartApp(...)` calls) | no | yes | |
-| `specs/architecture.md`, `CLAUDE.md` | yes | no | |
+| `lib/models/drawing.dart`, `alert.dart` (new) | yes | yes (one models file) | yes (two files) |
+| `lib/widgets/chart_frame.dart` / `ChartMapper` (new) | yes | yes | yes (`ChartFrame`, built by `CandleChartPainter.frame()`) |
+| `lib/state/alert_monitor.dart` / `AlertWatcher` (new) | yes | yes | yes (`AlertMonitor`) |
+| `lib/state/drawing_state.dart` (new) | no | yes | no |
+| `lib/state/app_state.dart` | yes | no | yes |
+| `lib/data/alert_notifier*.dart` (new) | yes | yes | yes: interface, `_plugin` (web and Android), `_io` / `_web` selectors (revised in T002) |
+| `lib/data/settings_store.dart` | yes | yes | yes |
+| `lib/screens/alerts_screen.dart` (new) | yes | yes | yes |
+| `lib/screens/chart_screen.dart`, `watchlist_screen.dart` | yes | yes | yes |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes |
+| `lib/app.dart` | yes (stateful, owns the monitor) | yes (passes the new state) | yes (stateful, owns the monitor, `navigatorKey`, `scaffoldMessengerKey`) |
+| `lib/main.dart` | no | yes | no |
+| `lib/routing/app_routes.dart` | yes (`AlertsRoute`) | no | yes |
+| `lib/util/format.dart` (`snapPrice`) | yes | no (snapping only in the test plan) | yes |
+| `lib/l10n/*` | yes | no | yes (21 members) |
+| `AndroidManifest.xml`, `pubspec.yaml`, Android Gradle settings | yes | yes (manifest, pubspec) | yes (`compileSdk = 37`, desugaring, `multiDexEnabled`; `web` not made direct) |
+| `MainActivity.kt` | no (plugin instead) | yes | no |
+| existing widget tests (`FinChartApp(...)` calls) | no | yes | no (assertion report: none changed) |
+| `test/support/fake_repository.dart` (`pushPriceToAll`), `test/support/fake_alert_notifier.dart` (new) | yes (fake notifier) | no | yes |
+| `lib/data/alert_notifier_plugin.dart` vs `package:web` code | `package:web` on the web | `package:web` on the web | plugin on both (T002: version 23 supports the web) |
+| `specs/architecture.md`, `CLAUDE.md` | yes | no | yes |
 
 Diagrams:
 - The legacy flow diagrams show the tap decision (tool / select / clear), the drag decision (end / body / pan) and the
@@ -93,9 +95,33 @@ Diagrams:
     `evaluateAlert()` (models), a layering inversion missed in round 1 (moved to `Alert.quietPeriod`); the new test
     file was missing from the plan and quickstart. Legacy: it keeps the one-minute gap inside the watcher flow, so it
     has no such split.
+- Implementation (2026-11-25): 48 tasks in 6 phases; tests 569 → 674 (105 new); `scripts/check.sh` passed after
+  every phase; assertion report empty throughout; lock report: 9 packages added.
+- Deviations found during implementation:
+  - T002: the resolved `flutter_local_notifications` 23.0.4 supports the web (service worker), contradicting D8's
+    premise; the owner chose the plugin on both platforms, so the planned `package:web` code and the direct `web`
+    dependency were dropped; it also needs `compileSdk` 37 (Gradle installed the platform). Neither format had checked
+    the current plugin version; both carried the same wrong premise.
+  - Contract additions: `UnsupportedAlertNotifier`, `show(..., channelName)`, `AlertMonitor.requestPermission()` (the
+    banner) and `Key('alert-snackbar-open')`; `CandleChartPainter.frame(Size)` so the gestures use exactly the painter's
+    geometry.
+  - Two new tests needed corrections of their own expectations (no existing assertion changed): trend line prices
+    compared with a 1e-9 tolerance (screen-to-local conversion), and waiting for the SnackBar to slide in before
+    tapping its action.
+- Process slips: about a dozen Dart edits used an import, a type or a private member before adding it (or added a
+  definition one edit before its use), including after the owner approved "one Edit per Dart file per message, import
+  or definition first" on 2026-11-25; the four new notifier files also imported each other in a cycle at creation.
+  Each was fixed by the next edit and the analyzer hook caught all of them. The owner plans a guard hook as a separate
+  feature (one Edit per Dart file per message; `unused_*` warnings non-blocking, errors blocking).
 - Before analysis, the legacy document misses two points the Spec Kit documents settle: background delivery being
   best effort, and keeping `FinChartApp`'s constructor so existing tests do not change.
 
 ## Verdict
 
-(Filled in after implementation.)
+Spec Kit predicted the changed files better: every file it listed changed, and nothing it left out did; the legacy
+document predicted a `DrawingState`, `main.dart`, `MainActivity.kt` and changes to existing widget tests that did not
+happen, and missed `app_state.dart`, `app_routes.dart`, `format.dart` and the l10n files. Both formats shared the one
+real surprise (the plugin's web support), so neither was better there. The legacy flow diagrams were the quicker
+reference for the tap and drag decisions while implementing `CandleChart`; the Spec Kit contract keys were what the
+widget tests were written against. Manual validation (T042): quickstart steps 1–12 on the web and on Android, including the plugin notifications of steps
+8–9, were run by the owner and reported done on 2026-11-25.

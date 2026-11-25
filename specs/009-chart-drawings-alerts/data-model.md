@@ -110,10 +110,10 @@ Per price update: for each waiting alert of the symbol, `level = alertLevel(draw
 | --- | --- |
 | `Future<NotificationPermission> permission()` | `granted`, `denied`, `notAsked`, `unsupported` |
 | `Future<NotificationPermission> requestPermission()` | asks where the platform allows it |
-| `Future<void> show(String title, String body)` | one system notification |
+| `Future<void> show(String title, String body, String channelName)` | one system notification (`channelName` = the Android channel's name in the app language) |
 
-Implementations: web (`package:web` `Notification`), Android (`flutter_local_notifications`), others
-(unsupported); `test/support/fake_alert_notifier.dart` records calls.
+Implementations: web and Android (`flutter_local_notifications`, revised in T002), others (unsupported);
+`test/support/fake_alert_notifier.dart` records calls.
 
 ## Stored data (SharedPreferences)
 

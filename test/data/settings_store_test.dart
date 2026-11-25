@@ -1,6 +1,8 @@
 import 'dart:convert';
 
 import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/alert.dart';
+import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
@@ -299,6 +301,70 @@ void main() {
         prefs.getKeys(),
         {'view.BTCUSDT2.1d', 'view.ETHUSDT.4h', 'watchlist'},
       );
+    });
+  });
+
+  group('drawings', () {
+    final trend = TrendLine(
+      id: 'd2',
+      a: ChartPoint(DateTime.utc(2024, 11, 24), 50000),
+      b: ChartPoint(DateTime.utc(2024, 11, 25), 52000),
+      alert: const Alert(repeat: AlertRepeat.everyTime),
+    );
+    const line = HorizontalLine(id: 'd1', price: 51000);
+
+    test('nothing stored reads as no drawings', () async {
+      expect(await SettingsStore().loadDrawings(), isEmpty);
+    });
+
+    test('drawings are saved per symbol and read back in order', () async {
+      await SettingsStore().saveDrawings('BTCUSDT', [line, trend]);
+      await SettingsStore().saveDrawings('ETHUSDT', const [
+        HorizontalLine(id: 'd1', price: 3000),
+      ]);
+      final prefs = await SharedPreferences.getInstance();
+      final json = jsonDecode(prefs.getString('drawings.BTCUSDT')!);
+      expect((json as Map<String, dynamic>)['v'], 1);
+      expect((json['drawings'] as List<dynamic>).length, 2);
+      expect(await SettingsStore().loadDrawings(), {
+        'BTCUSDT': [line, trend],
+        'ETHUSDT': const [HorizontalLine(id: 'd1', price: 3000)],
+      });
+    });
+
+    test('an empty list removes the key', () async {
+      await SettingsStore().saveDrawings('BTCUSDT', [line]);
+      await SettingsStore().saveDrawings('BTCUSDT', const []);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('drawings.BTCUSDT'), isFalse);
+    });
+
+    test('an unreadable key gives no drawings for that symbol only', () async {
+      SharedPreferences.setMockInitialValues({
+        'drawings.BTCUSDT': '{"v":1,"drawings":[{"id":"d1","type":"hline",'
+            '"price":51000}]}',
+        'drawings.ETHUSDT': 'not json',
+        'drawings.SOLUSDT': '{"v":2,"drawings":[]}',
+        'drawings.XRPUSDT': '{"v":1,"drawings":"none"}',
+        'drawings.': '{"v":1,"drawings":[]}',
+        'drawings.ADAUSDT': 7,
+      });
+      expect(await SettingsStore().loadDrawings(), {
+        'BTCUSDT': [line],
+      });
+    });
+
+    test('an unreadable entry is skipped, the others kept', () async {
+      SharedPreferences.setMockInitialValues({
+        'drawings.BTCUSDT': '{"v":1,"drawings":['
+            '{"id":"d1","type":"hline","price":51000},'
+            '{"id":"d2","type":"circle"},'
+            '{"id":"d3","type":"hline","price":-1},'
+            '{"id":"d4","type":"hline","price":52000}]}',
+      });
+      expect(await SettingsStore().loadDrawings(), {
+        'BTCUSDT': const [line, HorizontalLine(id: 'd4', price: 52000)],
+      });
     });
   });
 }
