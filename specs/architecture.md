@@ -114,6 +114,7 @@ flowchart TB
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
     replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?"]
     transcriptTool["tool/transcript.dart<br/>assistant text / thinking blocks, current turn"]
+    guardTool["tool/edit_guard.dart<br/>same-message Dart edits; analyzer verdict"]
     lockSh["scripts/lock_report.sh<br/>report only, never fails"]
     lockTool["tool/lock_report.dart<br/>pubspec.lock versions vs HEAD, pubspec.yaml changed?"]
     emuSh["scripts/emulator.sh<br/>Linux emulator (WSLg under WSL), --wait for VS Code F5"]
@@ -246,6 +247,9 @@ flowchart TB
   postHook[("PostToolUse, every tool<br/>post_tool_language.sh")] -- "report new blocks once" --> replyTool
   replyTool --> transcriptTool
   replyTool -. "offset, denied hashes" .-> hookState[(".dev/hooks/#lt;session_id#gt;.json")]
+  preEditHook[("PreToolUse Edit|Write<br/>pre_edit_guard.sh")] -- "deny a second edit of one Dart file in one message" --> guardTool
+  postEditHook[("PostToolUse Edit|Write<br/>post_edit_analyze.sh")] -- "only on analyzer issues: unused-* = information" --> guardTool
+  guardTool -. "tool_use lines of the last message (tail)" .-> transcriptFile[("Claude Code transcript")]
 ```
 
 ## Main Flows
@@ -1359,3 +1363,12 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   through its own service worker, so the planned own `package:web` code was dropped); Android needs `compileSdk = 37`,
   core library desugaring and `POST_NOTIFICATIONS`. Alert list page `/alerts` (`AlertsRoute`). See
   [009-chart-drawings-alerts](009-chart-drawings-alerts/plan.md).
+- 2026-11-25: Dart edit order guard (`010-dart-edit-order-guard`): a `PreToolUse` hook on `Edit|Write`
+  (`pre_edit_guard.sh` → `tool/edit_guard.dart --hook pre-edit`) refuses a change of a `.dart` file when an earlier
+  `tool_use` of the same assistant message (same `message.id` in the transcript, read from the end) changes the same file,
+  so an import or definition is always analyzed before the edit that uses it; stateless, unreadable input passes,
+  sidechain calls are ignored. The post-edit analyzer hook passes the five "not used yet" warnings (`unused_import`,
+  `unused_element`, `unused_field`, `unused_local_variable`, `unused_element_parameter`) as additional context instead
+  of blocking (`--analyzer-verdict`, only when the analyzer reported issues); `scripts/check.sh` keeps requiring zero
+  issues. The VS Code workspace settings set `remote.restoreForwardedPorts: false`, so a window reload drops the ports
+  Dart-Code forwarded for earlier debug sessions. See [010-dart-edit-order-guard](010-dart-edit-order-guard/plan.md).

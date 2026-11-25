@@ -45,6 +45,7 @@ details and the architecture conventions; it does not repeat the principles.
 | Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
 | Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
 | Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
+| Run the edit order guard by hand (hook JSON on stdin; prints the deny JSON or nothing) / classify saved `dart analyze` output (exit 0 clean, 10 information only, 2 blocking) | `dart tool/edit_guard.dart --hook pre-edit` / `dart tool/edit_guard.dart --analyzer-verdict <file>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
 | Android APK | `flutter build apk --debug` |
 | Show the previous session | `scripts/session_show.sh` |
@@ -141,17 +142,27 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
    Bash, keeps the old content, shows non-existent errors in the Problems panel and F5 reports them as build errors.
    The PostToolUse hook below also only runs for Edit / Write, so files changed by Bash skip the immediate analysis.
    Split large changes into several Edits, or rewrite the whole file with Write.
-   **Every Edit / Write leaves the Dart file analyzable**: add an import together with its first use, write definitions
-   before or together with their uses, and make a change that cannot be split that way as one Write. An analyzer
-   error reported by the hook is fixed before the next edit.
-   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them.
+   **One Edit or Write per Dart file per message** (010): never send two changes of the same `.dart` file in one message
+   (parallel tool calls); the `PreToolUse` hook `pre_edit_guard.sh` refuses the second one. An import or definition goes
+   in its own edit, sent first; the edit that uses it follows in a later message, after the analyzer result. A small file
+   whose change spans distant places may be rewritten with one Write instead.
+   **Errors are fixed before the next edit**: the post-edit hook blocks on every error and warning, except the five
+   "not used yet" warnings `unused_import`, `unused_element`, `unused_field`, `unused_local_variable`,
+   `unused_element_parameter`, which it passes on as information (expected for one step, until the next edit uses the
+   definition). `scripts/check.sh` still fails on them, so every definition must end up used.
+   Reason: in 003, edits continued past expected hook errors, so real errors were hidden among them; in 008 and 009
+   about a dozen edits sent the use ahead of its import or definition in one message, also after the rule was agreed.
    If the Problems panel disagrees with `scripts/analyze.sh`, ask the user to run "Dart: Restart Analysis Server".
 
 (The hooks below are active after `scripts/install_dev_config.sh` has run; without them, run `scripts/check.sh` after
 every change yourself and `scripts/session_show.sh` at the start.)
 
+Before every Edit / Write of a `.dart` file, `pre_edit_guard.sh` (`tool/edit_guard.dart --hook pre-edit`, contract
+`specs/010-dart-edit-order-guard/contracts/edit-guard.md`) refuses it when an earlier Edit / Write of the same message (same
+`message.id` in the transcript) changes the same file; unreadable input passes, and sub-agent calls are not checked.
 After every Edit / Write of a `.dart` file, a hook formats it and runs `dart analyze` on it;
-errors or warnings are reported back immediately. Fix them before continuing.
+errors or warnings are reported back immediately. Fix them before continuing; only the five "not used yet" warnings
+of item 6 come back as information (`tool/edit_guard.dart --analyzer-verdict`).
 
 Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
 `specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
@@ -324,7 +335,8 @@ test/
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
-                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories)
+                                 boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
+                                 (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, alerts, alert list)
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
@@ -339,6 +351,9 @@ tool/
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
                                  (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
   transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
+  edit_guard.dart                Dart edit order guard (010): `--hook pre-edit` refuses a second Edit / Write of one .dart file in one
+                                 assistant message (tool_use lines of the transcript tail, same message.id); `--analyzer-verdict <file>`
+                                 classifies dart analyze output (unused-* warnings only → information)
   assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
   lock_report.dart               report of pubspec.lock package version changes since HEAD and whether pubspec.yaml changed
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents

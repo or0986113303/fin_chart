@@ -404,3 +404,26 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. (done) Manual validation.
 2. Commit `009-chart-drawings-alerts` and merge it into `develop` (and `main` if wanted).
 3. Then a small feature (e.g. `010-dart-edit-order-guard`): a PreToolUse guard that refuses a second Edit of the same Dart file in one message, `unused_*` warnings non-blocking and errors blocking in the analyzer hook, and the CLAUDE.md Development Workflow rule rewritten accordingly. Also in 010 (owner, 2026-11-25): `"remote.restoreForwardedPorts": false` in `dev_config/vscode/settings.json`, because Dart-Code forwards the random VM service / DDS / DTD / DevTools ports of every debug session through `vscode.env.asExternalUri()` ("User Forwarded"), VS Code never removes them when the session ends, and restores them all on every window reload; a pre-launch task cannot remove them (no CLI or API from WSL), so the list is cleared by a window reload instead.
+
+## 2026-11-25 Dart edit order guard and forwarded ports (feature 010)
+
+**Done**
+- `009-chart-drawings-alerts` was committed (`59db56c`) and merged into `develop` (`65c7c8b`) before this branch, after the owner's manual validation.
+- `010-dart-edit-order-guard` (this branch): full Spec Kit flow with both design formats: specify → plan (research D1–D8 from this session's transcript: the calls of one assistant message are separate `tool_use` lines sharing `message.id`) → dual design documents → design confirmation (owner) → tasks → analyze (round 1: 1 HIGH, 3 MEDIUM, 3 LOW, all fixed; round 2: none) → implement, 27 tasks in 7 phases.
+  - US1 (MVP): `PreToolUse` hook `Edit|Write` (`dev_config/claude/hooks/pre_edit_guard.sh` → `tool/edit_guard.dart --hook pre-edit`) refuses a change of a `.dart` file when an earlier Edit / Write of the same message changes the same file; the current call is found by `tool_use_id` or by name and input; stateless; unreadable input, missing calls and sidechain calls pass. 0.23 s on a 6.9 MB transcript.
+  - US2: `post_edit_analyze.sh` asks `tool/edit_guard.dart --analyzer-verdict` only when the analyzer reported issues; only `unused_import`, `unused_element`, `unused_field`, `unused_local_variable`, `unused_element_parameter` → exit 0 with `additionalContext`; anything else blocks as before. `scripts/check.sh` unchanged.
+  - US3: `CLAUDE.md` Development Workflow item 6 rewritten (one Edit / Write per Dart file per message, import or definition first, the five warnings as information, reasons 003 / 008 / 009), hooks paragraph, Common Commands, tree.
+  - US4: `"remote.restoreForwardedPorts": false` in `dev_config/vscode/settings.json` (installed).
+  - Documents: `specs/architecture.md` (development checks subgraph, Decision Log), `specs/README.md` row, `format-comparison.md` (scope, measurements, Verdict), `legacy-design.md` Decision Log.
+
+**Status**
+- Branch `010-dart-edit-order-guard`: design documents (`45c1efa`), implementation (`fad19f9`) and the validation results committed, merged into `develop`.
+- `scripts/check.sh` passes: zero analyzer issues, all 697 tests pass (674 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: no change.
+- Hooks installed with `scripts/install_dev_config.sh -y`. The post-edit change is live already (the script runs anew each time); the new `PreToolUse` registration loads only in a new Claude Code session.
+- T022 manual validation (quickstart steps 1–5) done by the owner on 2026-11-25; in the resumed session the refusal was also observed live, the hook input carries `tool_use_id`, and identical duplicate Edits are rejected by Claude Code before the hook. All 27 tasks are done.
+
+**Next**
+1. (done) Manual validation.
+2. Commit `010-dart-edit-order-guard` and merge it into `develop` (and `main` if wanted).
+3. SC-001: the handoff note of the next feature states whether any analyzer error right after an edit came from the order of edits in one message.
+4. Roadmap item 1 or 2 (more indicators, more drawing tools / alert conditions).

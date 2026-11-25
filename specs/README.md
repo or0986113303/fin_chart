@@ -23,6 +23,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | [007-per-symbol-settings](007-per-symbol-settings/spec.md) | Indicator setup per symbol (shared by its intervals), remembered view per symbol and interval, "Reset this chart" and "Make default"; legacy settings read as the default setup | Implemented |
 | [008-watchlist-sort-groups](008-watchlist-sort-groups/spec.md) | Watchlist change since 00:00 UTC (day opens with 3 retries and a midnight refetch), manual order and a lasting sort per list (held under a finger), groups as separate lists switched by chips | Implemented |
 | [009-chart-drawings-alerts](009-chart-drawings-alerts/spec.md) | Horizontal lines and trend lines per symbol (moments and prices, every interval), price alerts on lines (once / every time) told in the app and by system notifications (`flutter_local_notifications` on Android and the web), alert list `/alerts` | Implemented |
+| [010-dart-edit-order-guard](010-dart-edit-order-guard/spec.md) | Development guard: one Edit / Write per Dart file per assistant message (PreToolUse), "not used yet" analyzer warnings as information between edits, VS Code forwarded ports cleared on reload | Implemented |
 
 ## Legacy (before Spec Kit)
 
