@@ -417,13 +417,13 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   - Documents: `specs/architecture.md` (development checks subgraph, Decision Log), `specs/README.md` row, `format-comparison.md` (scope, measurements, Verdict), `legacy-design.md` Decision Log.
 
 **Status**
-- Branch `010-dart-edit-order-guard`: design documents (`45c1efa`) and the implementation committed; not merged (T022 pending); `develop` at `65c7c8b`.
+- Branch `010-dart-edit-order-guard`: design documents (`45c1efa`), implementation (`fad19f9`) and the validation results committed, merged into `develop`.
 - `scripts/check.sh` passes: zero analyzer issues, all 697 tests pass (674 before the feature), language check and its tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file report: no change.
 - Hooks installed with `scripts/install_dev_config.sh -y`. The post-edit change is live already (the script runs anew each time); the new `PreToolUse` registration loads only in a new Claude Code session.
-- T022 manual validation (quickstart steps 1–5: refusal live, information-only warning, window reload clears forwarded ports) is pending: it needs a new session and a VS Code window reload. 26 of 27 tasks are done once T027 passes.
+- T022 manual validation (quickstart steps 1–5) done by the owner on 2026-11-25; in the resumed session the refusal was also observed live, the hook input carries `tool_use_id`, and identical duplicate Edits are rejected by Claude Code before the hook. All 27 tasks are done.
 
 **Next**
-1. In a new session: run quickstart steps 1–5 (T022), record in `format-comparison.md` whether `tool_use_id` was present and whether the workspace setting was honoured (if not, move it to the user settings and note it in `CLAUDE.md`).
+1. (done) Manual validation.
 2. Commit `010-dart-edit-order-guard` and merge it into `develop` (and `main` if wanted).
 3. SC-001: the handoff note of the next feature states whether any analyzer error right after an edit came from the order of edits in one message.
 4. Roadmap item 1 or 2 (more indicators, more drawing tools / alert conditions).

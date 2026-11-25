@@ -192,7 +192,7 @@ refused; alone, or for another file, it passes.
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T022 Manual validation per quickstart.md steps 1–5 in a new Claude Code session and VS Code window (run by the
+- [X] T022 Manual validation per quickstart.md steps 1–5 in a new Claude Code session and VS Code window (run by the
   owner where it needs the editor); record the results, including whether `tool_use_id` was present (R D1) and whether
   the workspace setting was honoured (R D7), in format-comparison.md.
 - [X] T023 Update `specs/architecture.md` as listed in plan.md Design Delta (development checks subgraph: `pre_edit_guard.sh`,

@@ -85,4 +85,14 @@ Both formats predicted the same files, and every predicted file changed; Spec Ki
 `specs/architecture.md`. For tooling this small the legacy document was as good at predicting scope; the Spec Kit
 documents were the ones that carried the details implementation needed (the transcript line shape, identifying the
 current call with or without `tool_use_id`, the information channel, the timing budget) and that `/speckit-analyze`
-checked. Manual validation (T022, a new session and a window reload) is recorded below when done.
+checked.
+
+Manual validation (T022, 2026-11-25): the owner ran quickstart steps 1–5 and reported them done. In the resumed session the
+assistant also observed, with a temporary log in the installed hook (removed afterwards):
+- The hook input carries `tool_use_id` (research D1: the input-equality fallback is not needed today, kept for safety).
+- Two different Edits of one Dart file in one message: the second was refused with the reason; the same change sent
+  alone in the next message was applied (story 1 scenarios 1 and 3).
+- When the first call of a batch reaches `PreToolUse`, the batch's `tool_use` lines are not in the transcript yet; by the
+  second call both are. The guard only needs the second, so this ordering is sufficient.
+- Two identical Edits in one message: the second never reaches the hook, because Claude Code rejects it first
+  ("String to replace not found"); nothing is applied twice.
