@@ -47,6 +47,15 @@ void main() {
         expect(AppRoute.parse(name), const HomeRoute(), reason: name);
       }
     });
+
+    test('the alert list', () {
+      expect(AppRoute.parse('/alerts'), const AlertsRoute());
+      expect(AppRoute.parse('/alerts/'), const AlertsRoute());
+      expect(const AlertsRoute().location, '/alerts');
+      for (final name in ['/alert', '/alerts/x', '/alertsx']) {
+        expect(AppRoute.parse(name), const HomeRoute(), reason: name);
+      }
+    });
   });
 
   group('location', () {

@@ -10,6 +10,10 @@ String formatPrice(double value) {
   return value.toStringAsFixed(6);
 }
 
+/// [value] rounded to the decimals [formatPrice] shows for it (research.md
+/// D11), so a stored price agrees with its axis label.
+double snapPrice(double value) => double.parse(formatPrice(value));
+
 /// Compact volume text: up to two decimals below 1000, then K / M / B.
 String formatVolume(double value) {
   final abs = value.abs();

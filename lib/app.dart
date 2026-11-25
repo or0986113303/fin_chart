@@ -1,18 +1,96 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
+import 'data/alert_notifier.dart';
 import 'data/market_repository.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_language.dart';
 import 'routing/app_routes.dart';
+import 'screens/alerts_screen.dart';
 import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
+import 'state/alert_monitor.dart';
 import 'state/app_state.dart';
+import 'util/format.dart';
 
-class FinChartApp extends StatelessWidget {
-  const FinChartApp({super.key, required this.state, required this.repository});
+class FinChartApp extends StatefulWidget {
+  const FinChartApp({
+    super.key,
+    required this.state,
+    required this.repository,
+    this.notifier,
+  });
 
   final AppState state;
   final MarketRepository repository;
+
+  /// System notifications of alerts; the platform's when null (none under
+  /// `flutter test`).
+  final AlertNotifier? notifier;
+
+  @override
+  State<FinChartApp> createState() => _FinChartAppState();
+}
+
+class _FinChartAppState extends State<FinChartApp> {
+  /// Watches the alerts of every symbol while the app runs, also hidden.
+  late final AlertMonitor _monitor = AlertMonitor(
+    state: widget.state,
+    repository: widget.repository,
+    notifier: widget.notifier ?? platformAlertNotifier(),
+  );
+
+  /// Shows fired alerts on whatever page is open.
+  final _messenger = GlobalKey<ScaffoldMessengerState>();
+  final _navigator = GlobalKey<NavigatorState>();
+
+  StreamSubscription<AlertFiring>? _firings;
+
+  /// Tells the monitor whether the app is in front.
+  AppLifecycleListener? _lifecycle;
+
+  AppState get _state => widget.state;
+
+  @override
+  void initState() {
+    super.initState();
+    _firings = _monitor.firings.listen(_showFiring);
+    _lifecycle = AppLifecycleListener(
+      onShow: () => _monitor.setInFront(true),
+      onHide: () => _monitor.setInFront(false),
+    );
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    _firings?.cancel().ignore();
+    _monitor.dispose();
+    super.dispose();
+  }
+
+  void _showFiring(AlertFiring firing) {
+    final strings = AppStrings.forLanguage(_state.language);
+    _messenger.currentState?.showSnackBar(
+      SnackBar(
+        key: const Key('alert-snackbar'),
+        content: Text(
+          strings.alertFired(
+            firing.symbol,
+            formatPrice(firing.level),
+            formatPrice(firing.price),
+          ),
+        ),
+        action: SnackBarAction(
+          key: const Key('alert-snackbar-open'),
+          label: strings.openChart,
+          onPressed: () => _navigator.currentState
+              ?.pushNamed(ChartRoute(firing.symbol).location),
+        ),
+      ),
+    );
+  }
 
   /// Builds the page for [route]. The route's location becomes the route
   /// name, which the navigator reports to the browser as the URL.
@@ -21,24 +99,28 @@ class FinChartApp extends StatelessWidget {
     return MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => switch (route) {
-        HomeRoute() => WatchlistScreen(state: state, repository: repository),
+        HomeRoute() =>
+          WatchlistScreen(state: _state, repository: widget.repository),
         ChartRoute(:final symbol, :final interval) => ChartScreen(
             symbol: symbol,
             initialInterval: interval,
-            state: state,
-            repository: repository,
+            state: _state,
+            repository: widget.repository,
+            monitor: _monitor,
           ),
+        AlertsRoute() => AlertsScreen(state: _state, monitor: _monitor),
       },
     );
   }
 
-  /// The start-up stack: a chart URL (e.g. after a browser reload) opens the
-  /// chart on top of the watchlist, so going back still reaches the list.
+  /// The start-up stack: a chart or alert list URL (e.g. after a browser
+  /// reload) opens that page on top of the watchlist, so going back still
+  /// reaches the list.
   List<Route<dynamic>> _initialRoutes(String initialRoute) {
     final route = AppRoute.parse(initialRoute);
     return [
       _buildRoute(const HomeRoute()),
-      if (route is ChartRoute) _buildRoute(route),
+      if (route is! HomeRoute) _buildRoute(route),
     ];
   }
 
@@ -48,12 +130,14 @@ class FinChartApp extends StatelessWidget {
     // pages (the initial routes are generated once), so a language change
     // keeps the open page and its state.
     return ListenableBuilder(
-      listenable: state,
+      listenable: _state,
       builder: (context, _) => MaterialApp(
         title: 'FinChart',
         debugShowCheckedModeBanner: false,
+        scaffoldMessengerKey: _messenger,
+        navigatorKey: _navigator,
         // The language follows only the in-app setting, never the device.
-        locale: appLocale(state.language),
+        locale: appLocale(_state.language),
         supportedLocales: [for (final l in AppLanguage.values) appLocale(l)],
         localizationsDelegates: const [
           AppStrings.delegate,
