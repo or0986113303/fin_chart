@@ -84,6 +84,7 @@ abstract class AppStrings {
   String get paneDelta;
   String get paneRsi;
   String get paneMacd;
+  String get paneMvrv;
   String get cvdLabelNone;
   String get cvdLabelDaily;
   String get cvdLabelWeekly;
@@ -216,6 +217,7 @@ abstract class AppStrings {
         ChartPane.delta => paneDelta,
         ChartPane.rsi => paneRsi,
         ChartPane.macd => paneMacd,
+        ChartPane.mvrv => paneMvrv,
       };
 
   String cvdLabel(CvdReset reset) => switch (reset) {

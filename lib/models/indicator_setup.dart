@@ -3,12 +3,13 @@ import 'cvd_config.dart';
 import 'delta_config.dart';
 import 'indicator_config.dart';
 import 'macd_config.dart';
+import 'mvrv_config.dart';
 import 'pane_order.dart';
 import 'rsi_config.dart';
 import 'volume_config.dart';
 
 /// Every indicator setting of one symbol: moving averages, Bollinger Bands,
-/// volume, Delta, CVD, RSI, MACD and the pane order. Immutable.
+/// volume, Delta, CVD, RSI, MACD, MVRV Z-Score and the pane order. Immutable.
 final class IndicatorSetup {
   IndicatorSetup({
     List<IndicatorConfig> indicators = IndicatorConfig.defaults,
@@ -18,6 +19,7 @@ final class IndicatorSetup {
     this.cvd = CvdConfig.defaults,
     this.rsi = RsiConfig.defaults,
     this.macd = MacdConfig.defaults,
+    this.mvrv = MvrvConfig.defaults,
     List<ChartPane> paneOrder = ChartPane.defaultOrder,
   })  : indicators = List.unmodifiable(indicators),
         paneOrder = List.unmodifiable(paneOrder);
@@ -34,6 +36,9 @@ final class IndicatorSetup {
   final RsiConfig rsi;
   final MacdConfig macd;
 
+  /// The MVRV Z-Score sub-chart (012).
+  final MvrvConfig mvrv;
+
   /// Top-to-bottom order of the price chart and the sub-charts.
   final List<ChartPane> paneOrder;
 
@@ -45,6 +50,7 @@ final class IndicatorSetup {
     CvdConfig? cvd,
     RsiConfig? rsi,
     MacdConfig? macd,
+    MvrvConfig? mvrv,
     List<ChartPane>? paneOrder,
   }) =>
       IndicatorSetup(
@@ -55,6 +61,7 @@ final class IndicatorSetup {
         cvd: cvd ?? this.cvd,
         rsi: rsi ?? this.rsi,
         macd: macd ?? this.macd,
+        mvrv: mvrv ?? this.mvrv,
         paneOrder: paneOrder ?? this.paneOrder,
       );
 
@@ -71,6 +78,7 @@ final class IndicatorSetup {
         'cvd': cvd.toJson(),
         'rsi': rsi.toJson(),
         'macd': macd.toJson(),
+        'mvrv': mvrv.toJson(),
         'paneOrder': [for (final p in paneOrder) p.name],
       };
 
@@ -97,6 +105,8 @@ final class IndicatorSetup {
           RsiConfig.defaults);
       final macd = _config(json, 'macd', MacdConfig.fromJson, (c) => c.isValid,
           MacdConfig.defaults);
+      final mvrv = _config(json, 'mvrv', MvrvConfig.fromJson, (c) => c.isValid,
+          MvrvConfig.defaults);
       if (indicators == null ||
           paneOrder == null ||
           bollinger == null ||
@@ -104,7 +114,8 @@ final class IndicatorSetup {
           delta == null ||
           cvd == null ||
           rsi == null ||
-          macd == null) {
+          macd == null ||
+          mvrv == null) {
         return null;
       }
       return IndicatorSetup(
@@ -115,6 +126,7 @@ final class IndicatorSetup {
         cvd: cvd,
         rsi: rsi,
         macd: macd,
+        mvrv: mvrv,
         paneOrder: paneOrder,
       );
     } on Object {
@@ -177,6 +189,7 @@ final class IndicatorSetup {
       other.cvd == cvd &&
       other.rsi == rsi &&
       other.macd == macd &&
+      other.mvrv == mvrv &&
       _listEquals(other.paneOrder, paneOrder);
 
   @override
@@ -188,6 +201,7 @@ final class IndicatorSetup {
         cvd,
         rsi,
         macd,
+        mvrv,
         Object.hashAll(paneOrder),
       );
 

@@ -182,6 +182,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       ChartPane.delta => setup.delta.enabled || setup.cvd.enabled,
       ChartPane.rsi => setup.rsi.enabled,
       ChartPane.macd => setup.macd.enabled,
+      ChartPane.mvrv => setup.mvrv.enabled,
     };
   }
 

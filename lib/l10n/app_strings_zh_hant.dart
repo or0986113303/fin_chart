@@ -65,6 +65,8 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get paneMacd => 'MACD';
   @override
+  String get paneMvrv => 'MVRV Z';
+  @override
   String get cvdLabelNone => 'CVD';
   @override
   String get cvdLabelDaily => 'CVD（每日）';

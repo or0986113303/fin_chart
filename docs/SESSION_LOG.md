@@ -473,3 +473,38 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Commit `011-fibonacci-text-drawings` and merge it into `develop` (and `main` if wanted).
 2. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).
+
+## 2026-11-26 MVRV Z-Score sub-pane: design and Phase 2 (feature 012, in progress)
+
+**Done**
+- `011-fibonacci-text-drawings` committed (`4c20028`) and merged into `develop` (`04596e3`) and `main` (`278f36b`);
+  `develop` follows `main`.
+- `012-mvrv-zscore` (this branch, nothing committed yet): specify (owner: sub-pane, every asset the source has, every
+  interval; zones 0 for all and 7 for BTC only; no alerts) → plan (research D1–D10; data from the Coin Metrics Community
+  API without a key, measured: whole BTC history in one 0.8 MB request, CORS open; FR-007 refined to an hourly refetch
+  while yesterday is missing) → tasks (48) → dual design documents → `/speckit-analyze` (round 1: 2 HIGH, 4 MEDIUM, 6 LOW,
+  all fixed) → design confirmed by the owner.
+  - Phase 2 (foundation): `MvrvDay` / `baseAssetOf()`, `mvrvZScore()` (Welford), `OnChainRepository` /
+    `CoinMetricsRepository` (catalog and history, follows `next_page_url` only on its own service, at most 10 pages),
+    `MvrvConfig` in `IndicatorSetup`, `ChartPane.mvrv` (appended), `paneMvrv`, `MvrvFeed` (catalog once per run, series
+    per asset, hourly refetch while yesterday is missing, retry), `AppState.setMvrv()`; `ChartScreen._subPane()` returns
+    null for `mvrv` until US1 (T029).
+  - Existing tests updated with the owner's approval for the new pane: 9 full pane lists got `ChartPane.mvrv` appended;
+    the 2 "past either end" tests now use `ChartPane.defaultOrder.first` / `.last` (the assertion report lists these 4
+    lines).
+  - SC-001 of 010: every analyzer error right after an edit was expected (tests written before their code, switches over
+    `ChartPane` lacking the new value); none came from two edits of one file in one message.
+- Two responses in this session were stopped by a safety classifier (Anthropic's, not the project): one owner message,
+  and the response writing T011, whose edit therefore never ran.
+
+**Status**
+- Branch `012-mvrv-zscore`: design documents and Phases 1, 2 and 2b committed together.
+- Phase 2b (new session): T011 added the group "MVRV Z-Score settings" to `test/state/app_state_test.dart` (default off,
+  writes only `setup.<SYMBOL>`, unchanged value neither notifies nor writes, reset and make default carry it); T011a
+  `scripts/check.sh` passes: zero analyzer issues, 793 tests pass, language check and script tests pass; assertion
+  report: the 4 approved boundary changes; lock file: no change (no new package).
+
+**Next**
+1. Phase 3 (US1, MVP): `mvrvForCandles()` / `mvrvAxisRange()`, `MvrvPane` and painter branches, `FinChartApp.onChain` +
+   `MvrvFeed` wiring, `ChartScreen` and the sheet switch; then stop for the owner's validation with real data.
+2. Phases 4–6 (US2 intervals, US3 other assets, documents), then commit and merge.

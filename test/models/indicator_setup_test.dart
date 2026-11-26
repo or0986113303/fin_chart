@@ -7,6 +7,7 @@ import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
@@ -24,8 +25,10 @@ final IndicatorSetup custom = IndicatorSetup(
   cvd: const CvdConfig(enabled: true, reset: CvdReset.weekly),
   rsi: const RsiConfig(enabled: true, period: 7),
   macd: const MacdConfig(enabled: true, fast: 8, slow: 21, signal: 5),
+  mvrv: const MvrvConfig(enabled: true),
   paneOrder: const [
     ChartPane.macd,
+    ChartPane.mvrv,
     ChartPane.price,
     ChartPane.volume,
     ChartPane.delta,
@@ -82,7 +85,38 @@ void main() {
       ChartPane.volume,
       ChartPane.rsi,
       ChartPane.delta,
+      ChartPane.mvrv,
     ]);
+  });
+
+  group('MVRV Z-Score (012)', () {
+    test('MvrvConfig is off by default and survives JSON', () {
+      expect(MvrvConfig.defaults.enabled, isFalse);
+      expect(IndicatorSetup.defaults.mvrv, MvrvConfig.defaults);
+      expect(MvrvConfig.fromJson(const {'enabled': true}),
+          const MvrvConfig(enabled: true));
+      expect(MvrvConfig.fromJson(const {}), MvrvConfig.defaults);
+      expect(const MvrvConfig(enabled: true).toJson(), {'enabled': true});
+      expect(MvrvConfig.defaults.label, 'MVRV Z');
+    });
+
+    test('a stored setup without mvrv reads it as off, with the pane last', () {
+      final json = storedJson()
+        ..remove('mvrv')
+        ..['paneOrder'] = ['macd', 'price', 'volume', 'delta', 'rsi'];
+      final setup = IndicatorSetup.fromJson(json)!;
+      expect(setup.mvrv, MvrvConfig.defaults);
+      expect(setup.paneOrder.last, ChartPane.mvrv);
+    });
+
+    test('an unreadable mvrv makes the setup unreadable', () {
+      expect(IndicatorSetup.fromJson(storedJson()..['mvrv'] = 'on'), isNull);
+    });
+
+    test('copyWith and equality include mvrv', () {
+      expect(custom.copyWith(mvrv: MvrvConfig.defaults), isNot(custom));
+      expect(custom.toJson()['mvrv'], {'enabled': true});
+    });
   });
 
   test('unreadable values give null', () {

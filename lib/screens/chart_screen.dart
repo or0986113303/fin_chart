@@ -416,6 +416,9 @@ class _ChartScreenState extends State<ChartScreen> {
     switch (pane) {
       case ChartPane.price:
         return null;
+      case ChartPane.mvrv:
+        // Built from the on-chain feed in US1 (012 tasks T029).
+        return null;
       case ChartPane.volume:
         final config = setup.volume;
         if (!config.enabled) {
