@@ -256,11 +256,14 @@ lib/
                                  sortSymbols(manual, sort, prices, changes): stable, names ignoring case, missing values last, pure
   models/watch_group.dart        ListId (ListId.all or ListId.group(id); storage form `all` / `g<n>`), WatchGroup (id `g<n>`, name, symbols = its manual
                                  order), GroupNameError, validateGroupName() (trimmed, empty / > 40 / duplicate ignoring case), nextGroupId(), pure
-  models/drawing.dart            ChartPoint (UTC moment + price), sealed Drawing: HorizontalLine (snapped price) / TrendLine (a.time ≤ b.time, equal
-                                 times invalid); id `d<n>` (nextDrawingId(), gaps not reused), optional Alert, moveBy() / withEnd() (the alert's side
-                                 is decided anew), JSON (unreadable alert dropped, line kept), pure
+  models/drawing.dart            ChartPoint (UTC moment + price), sealed Drawing (id, alert getter): sealed LineDrawing (owns the optional Alert,
+                                 withAlert()) ← HorizontalLine (snapped price) / TrendLine (a.time ≤ b.time, equal times invalid); FibRetracement
+                                 (first / second kept in the order set, levels of fibRatios, non-positive left out, equal times invalid) and TextNote
+                                 (at, text: trimmed, ≤ TextNote.maxLength 100 user-perceived characters via package:characters, withText()), never an
+                                 alert; id `d<n>` (nextDrawingId(), gaps not reused), moveBy() / withEnd() (a line's alert side is decided anew),
+                                 JSON types hline / trend / fib / text (unreadable alert dropped, line kept), pure
   models/alert.dart              Alert (AlertRepeat once / everyTime, AlertState waiting / triggered / off, AlertSide watching, lastFired, quietPeriod 60 s),
-                                 alertLevel(drawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
+                                 alertLevel(LineDrawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
                                  off the level; rising ≥, falling ≤), pure
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
@@ -302,7 +305,7 @@ lib/
                                  day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
                                  formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
-                                 snapPrice() (rounded to the decimals formatPrice() shows)
+                                 snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
@@ -310,13 +313,18 @@ lib/
   screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
-                                 not-live indication; drawing tool row (tool-hline / tool-trend, drawing-alert sheet, drawing-delete), alerts-button
+                                 not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
+                                 drawing-edit for notes, drawing-delete), _NoteDialog (note-field ≤ 100, note-save / note-cancel), alerts-button
   screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
                                  notifications-off banner
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool, selection, onPlace /
-                                 onSelect / onMove) + CandleChartPainter (price pane + bands + sub-panes + drawings; frame(size))
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text,
+                                 _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove) +
+                                 CandleChartPainter (price pane + bands + sub-panes + drawings: Fibonacci levels with labels, note boxes; frame(size)
+                                 with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test)
   widgets/chart_frame.dart       ChartFrame: price range (drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
-                                 starts, extrapolated by the interval), inPricePane; hitDrawing() (12 px, last drawn wins), pure
+                                 starts, extrapolated by the interval), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
+                                 shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
+                                 joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
                                  and parameters; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
@@ -325,7 +333,7 @@ test/
   util/                          formatting functions
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
                                  (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
-                                 alertLevel / evaluateAlert
+                                 FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
                                  parseDayOpens / fetchDayOpens (chunks, per-symbol retry)
@@ -338,10 +346,11 @@ test/
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
-                                 (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, alerts, alert list)
+                                 (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
+                                 and the note dialog, alerts, alert list)
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
-  widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing
-  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint
+  widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
+  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds)
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
                                  day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
                                  pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor)
@@ -411,8 +420,12 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Drawings and alerts** (009): drawings belong to a symbol (`AppState.drawingsFor()`, key `drawings.<SYMBOL>`) and store UTC moments
   and prices, never candle indexes. Gestures and painting use the same geometry: `CandleChartPainter.frame(size)` → `ChartFrame`
   (`_CandleChartState._frame()`); never compute prices or times from pixels any other way. Drawings never enter the price range. Without a
-  tool the gestures stay as before; a drag moves a drawing only when the pointer went down on the selected one. An alert lives inside its
-  drawing; only `AlertMonitor` evaluates alerts (pure `alertLevel()` / `evaluateAlert()` in `lib/models/alert.dart`) and writes them back
+  tool the gestures stay as before; a drag moves a drawing only when the pointer went down on the selected one. Only lines carry alerts
+  (011): the alert lives inside a `LineDrawing`, and the alert code (`alertLevel()`, `alertDrawings`, `setAlert()` / `deleteAlert()` /
+  `updateAlert()`) takes lines only, so a new kind without alerts extends `Drawing` directly and a new line kind extends `LineDrawing`.
+  A drawing whose size comes from text layout (a note box) is measured by the painter and passed into `ChartFrame` (`noteSize` →
+  `noteRect()`), used by painting and hit tests alike; labels go through `CandleChartPainter.labelLayout()` (cached). Dialogs for drawings
+  belong to `ChartScreen` (`onPlaceNote` → `_NoteDialog`); `CandleChart` only reports gestures. Only `AlertMonitor` evaluates alerts (pure `alertLevel()` / `evaluateAlert()` in `lib/models/alert.dart`) and writes them back
   with `updateAlert()`. The monitor is the one live subscription that is not paused while the app is hidden. Widget tests that need
   notifications pass `FinChartApp(notifier: FakeAlertNotifier())`; without it the platform notifier is unsupported under `flutter test`.
   A live price for an alert test goes through `FakeRepository.pushPriceToAll()` (the monitor has its own stream).
@@ -498,8 +511,10 @@ list held under a finger, groups as separate lists switched by chips).
 Done: `009-chart-drawings-alerts` (horizontal lines and trend lines per symbol on every interval, price alerts on lines told in the app
 and by system notifications, alert list).
 
+Done: `011-fibonacci-text-drawings` (Fibonacci retracements and text notes per symbol; alerts restricted to lines by type).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
-2. More drawing tools (rays, channels, Fibonacci, text) and alert conditions beyond lines.
+2. More drawing tools (rays, channels; Fibonacci and text are done) and alert conditions beyond lines.
 3. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.

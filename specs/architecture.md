@@ -48,16 +48,16 @@ flowchart TB
   subgraph screenLayer["screens"]
     watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger"]
     search["SymbolSearchScreen<br/>symbol search"]
-    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools, selection, alert sheet"]
+    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools (line, trend, Fibonacci, text), selection,<br/>alert sheet (lines), note dialog (notes)"]
     alertsScr["AlertsScreen<br/>every alert of every symbol, switch, menu,<br/>notifications banner"]
   end
 
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move"]
-    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, hitDrawing()"]
+    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes"]
     sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
   end
 
@@ -102,7 +102,7 @@ flowchart TB
     dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
     sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
-    drawingM["Drawing: HorizontalLine / TrendLine, ChartPoint (pure)<br/>moments and prices, nextDrawingId()"]
+    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId()"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
   end
 
@@ -561,7 +561,7 @@ flowchart TD
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
   B2 --> C["ChartFrame (009): price range from candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count); yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (dashed amber with a waiting alert, handles when selected) → crosshair"]
+  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (dashed amber with a waiting alert, handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
@@ -582,16 +582,22 @@ sequenceDiagram
   participant AS as AppState
   participant SS as SettingsStore
 
-  U->>CS: tool-hline / tool-trend (toggle)
+  U->>CS: tool-hline / tool-trend / tool-fib / tool-text (toggle)
   CS->>CC: tool
   U->>CC: tap in the price pane
   CC->>F: painter.frame(size): priceAt(y), timeAt(x)
   alt horizontal line
     CC->>CS: onPlace(HorizontalLine(snapPrice(price)))
-  else trend line, first tap
-    Note over CC: first point kept; preview to the pointer (hover / move)
+  else trend line or Fibonacci, first tap
+    Note over CC: _pendingStart kept; preview (line or all levels) to the pointer (hover / move)
   else trend line, second tap
     CC->>CS: onPlace(TrendLine(a, b)) (equal moments refused)
+  else Fibonacci, second tap
+    CC->>CS: onPlace(FibRetracement(first, second)) in the order set<br/>(at the first point's moment: keeps waiting)
+  else text note
+    CC->>CS: onPlaceNote(point)
+    CS->>U: _NoteDialog (note-field, at most 100 characters, note-save / note-cancel)
+    U->>CS: save (trimmed text) or cancel (nothing stored)
   end
   CS->>AS: addDrawing(symbol, drawing) → d<n>; tool put away
   AS->>SS: saveDrawings(symbol) → drawings.SYMBOL
@@ -599,12 +605,18 @@ sequenceDiagram
   CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins)
   CC->>CS: onSelect(id or null)
   U->>CC: drag starting on the selected drawing (decided at pointer down)
-  Note over CC: follows the finger: a line by price, a trend line end or body by time and price;<br/>any other drag pans as before
+  Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor; any other drag pans as before
   CC->>CS: onMove(drawing) at the end of the drag
   CS->>AS: updateDrawing(symbol, drawing) (the alert watches its side anew)
+  U->>CS: drawing-edit (a note is selected)
+  CS->>U: _NoteDialog with the current text
+  U->>CS: save
+  CS->>AS: updateDrawing(symbol, note.withText(text))
 ```
 
-An interval switch, another tool or leaving the page drops the tool, an unfinished trend line and the selection.
+An interval switch, another tool or leaving the page drops the tool, an unfinished trend line or Fibonacci retracement
+and the selection. The selected drawing's buttons depend on its kind (011): `drawing-alert` for a line only,
+`drawing-edit` for a note only, `drawing-delete` for every kind.
 
 ### An alert fires
 
@@ -687,11 +699,28 @@ classDiagram
   class Drawing {
     <<sealed>>
     +String id
-    +Alert alert
+    +alert Alert
     +isValid bool
     +moveBy(dt, dp) Drawing
     +toJson() Map
     +fromJson(json)$ Drawing
+  }
+  class LineDrawing {
+    <<sealed>>
+    +Alert alert
+    +withAlert(alert) LineDrawing
+  }
+  class FibRetracement {
+    +ChartPoint first
+    +ChartPoint second
+    +levels List
+    +withEnd(end, point) FibRetracement
+  }
+  class TextNote {
+    +ChartPoint at
+    +String text
+    +maxLength$ int
+    +withText(text) TextNote
   }
   class AlertNotifier {
     <<interface>>
@@ -771,8 +800,11 @@ classDiagram
   AppRoute <|-- HomeRoute
   AppRoute <|-- ChartRoute
   AppRoute <|-- AlertsRoute
-  Drawing <|-- HorizontalLine
-  Drawing <|-- TrendLine
+  Drawing <|-- LineDrawing
+  LineDrawing <|-- HorizontalLine
+  LineDrawing <|-- TrendLine
+  Drawing <|-- FibRetracement
+  Drawing <|-- TextNote
   AlertNotifier <|.. PluginAlertNotifier
   AlertNotifier <|.. UnsupportedAlertNotifier
   ChangeNotifier <|-- AlertMonitor
@@ -839,7 +871,7 @@ classDiagram
     +addDrawing(symbol, drawing) Future~Drawing~
     +updateDrawing(symbol, drawing) Future~bool~
     +removeDrawing(symbol, id) Future~bool~
-    +alertDrawings List
+    +alertDrawings List (lines only)
     +setAlert(symbol, id, repeat) Future~bool~
     +deleteAlert(symbol, id) Future~bool~
     +updateAlert(symbol, id, next) Future
@@ -1096,6 +1128,11 @@ classDiagram
     +AlertMonitor monitor
     -DrawingTool _tool
     -String _selectedDrawingId
+    -_placeNote(point)
+    -_editSelectedNote()
+  }
+  class _NoteDialog {
+    +String initial
   }
   class AlertsScreen {
     +AppState state
@@ -1110,6 +1147,8 @@ classDiagram
     +xOfTime(t) double
     +timeAt(x) DateTime
     +inPricePane(p) bool
+    +noteSize Function
+    +noteRect(note) Rect
   }
   class CandleChart {
     +List~Candle~ candles
@@ -1126,6 +1165,7 @@ classDiagram
     +String selectedDrawingId
     +Duration interval
     +onPlace(drawing)
+    +onPlaceNote(point)
     +onSelect(id)
     +onMove(drawing)
   }
@@ -1155,6 +1195,8 @@ classDiagram
     +List~Drawing~ drawings
     +Drawing preview
     +frame(size) ChartFrame
+    +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
+    +noteBoxSize(note)$ Size
     -_range(frame, pane)
     -_drawAxisLabels(canvas, frame, pane)
     -_paintBand(...)
@@ -1220,6 +1262,7 @@ classDiagram
   AlertsScreen --> AlertMonitor : permission banner
   ChartScreen --> AlertMonitor : ensurePermission()
   ChartScreen --> AppState : drawingsFor, add / update / removeDrawing, setAlert
+  ChartScreen ..> _NoteDialog : place / edit a note
   CandleChart ..> ChartFrame : hit tests, placing (painter.frame())
   CandleChartPainter ..> ChartFrame : paint coordinates
   ChartScreen ..> ChartRoute : updates URL on interval switch
@@ -1274,7 +1317,7 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
 | `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup) |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
-| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); the alert and its state live inside its drawing. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
+| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
@@ -1372,3 +1415,15 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   of blocking (`--analyzer-verdict`, only when the analyzer reported issues); `scripts/check.sh` keeps requiring zero
   issues. The VS Code workspace settings set `remote.restoreForwardedPorts: false`, so a window reload drops the ports
   Dart-Code forwarded for earlier debug sessions. See [010-dart-edit-order-guard](010-dart-edit-order-guard/plan.md).
+- 2026-11-26: Fibonacci retracements and text notes (`011-fibonacci-text-drawings`): two more drawing kinds per symbol.
+  A sealed `LineDrawing` between `Drawing` and the two line kinds holds the alert, so only lines carry alerts by type
+  (`Drawing.alert` stays a getter, null for the new kinds; `alertLevel()`, `AppState.alertDrawings` and the alert
+  mutators take lines only). `FibRetracement` keeps its two points in the order set (level 1 at the first, level 0 at
+  the second) and derives eleven levels (0 … 1 and the extensions 1.618 … 4.618), leaving out levels at zero or below;
+  it is placed with the two taps of the trend line (shared `_pendingStart`, a preview of all levels). `TextNote` is an
+  anchor and a text of at most 100 user-perceived characters (`package:characters`, now a direct dependency, counted
+  like the text field); it is placed and edited through `_NoteDialog` on the chart page (`onPlaceNote`, `drawing-edit`).
+  A note's box comes from `ChartFrame.noteRect()` with a `noteSize` function from the painter, so painting and hit tests
+  share it. Level labels and notes are laid out through a bounded label cache in the painter: without it 50 Fibonacci
+  retracements cost +4.5 ms per paint (over SC-002's 2 ms), with it +0.6 ms. New entry types `fib` and `text` in
+  `drawings.<SYMBOL>`; older builds skip them. See [011-fibonacci-text-drawings](011-fibonacci-text-drawings/plan.md).

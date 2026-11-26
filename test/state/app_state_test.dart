@@ -1351,4 +1351,107 @@ void main() {
       expect(again.alertDrawings, hasLength(2));
     });
   });
+
+  group('Fibonacci retracements', () {
+    final fib = FibRetracement(
+      first: ChartPoint(DateTime.utc(2024, 11, 24), 50000),
+      second: ChartPoint(DateTime.utc(2024, 11, 25), 52000),
+    );
+
+    test('added, moved and removed like the other drawings', () async {
+      final state = await loadState();
+      final placed = await state.addDrawing('BTCUSDT', fib);
+      expect(placed, fib.withId('d1'));
+      final moved = placed! as FibRetracement;
+      final next =
+          moved.withEnd(1, ChartPoint(DateTime.utc(2024, 11, 26), 53000));
+      expect(await state.updateDrawing('BTCUSDT', next), isTrue);
+      expect((await loadState()).drawingsFor('BTCUSDT'), [next]);
+      expect(await state.removeDrawing('BTCUSDT', 'd1'), isTrue);
+      expect((await loadState()).drawingsFor('BTCUSDT'), isEmpty);
+    });
+
+    test('a flat retracement is accepted; equal moments are not', () async {
+      final state = await loadState();
+      final flat = FibRetracement(
+        first: ChartPoint(DateTime.utc(2024, 11, 24), 50000),
+        second: ChartPoint(DateTime.utc(2024, 11, 25), 50000),
+      );
+      expect(await state.addDrawing('BTCUSDT', flat), isNotNull);
+      final sameTime = FibRetracement(
+        first: ChartPoint(DateTime.utc(2024, 11, 24), 50000),
+        second: ChartPoint(DateTime.utc(2024, 11, 24), 52000),
+      );
+      expect(await state.addDrawing('BTCUSDT', sameTime), isNull);
+      expect(state.drawingsFor('BTCUSDT'), hasLength(1));
+    });
+
+    test('alerts are refused without notifying and never listed', () async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', fib);
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once), isFalse);
+      expect(await state.deleteAlert('BTCUSDT', 'd1'), isFalse);
+      await state.updateAlert(
+          'BTCUSDT', 'd1', const Alert.on(AlertRepeat.everyTime));
+      expect(notified, 0);
+      expect(state.drawingsFor('BTCUSDT').single.alert, isNull);
+      expect(state.alertDrawings, isEmpty);
+    });
+  });
+
+  group('text notes', () {
+    final note = TextNote(
+      at: ChartPoint(DateTime.utc(2024, 11, 24), 51000),
+      text: 'breakout',
+    );
+
+    test('added, edited, moved and removed; kept after a restart', () async {
+      final state = await loadState();
+      final placed = await state.addDrawing('BTCUSDT', note);
+      expect(placed, note.withId('d1'));
+      final edited = (placed! as TextNote).withText('false breakout');
+      expect(await state.updateDrawing('BTCUSDT', edited), isTrue);
+      expect((await loadState()).drawingsFor('BTCUSDT'), [edited]);
+      final moved = edited.moveBy(const Duration(hours: 4), 500);
+      expect(await state.updateDrawing('BTCUSDT', moved), isTrue);
+      final again = await loadState();
+      expect(again.drawingsFor('BTCUSDT'), [moved]);
+      expect((again.drawingsFor('BTCUSDT').single as TextNote).text,
+          'false breakout');
+      expect(again.drawingsFor('ETHUSDT'), isEmpty);
+      expect(await state.removeDrawing('BTCUSDT', 'd1'), isTrue);
+      expect((await loadState()).drawingsFor('BTCUSDT'), isEmpty);
+    });
+
+    test('an invalid text is refused', () async {
+      final state = await loadState();
+      expect(await state.addDrawing('BTCUSDT', note.withText('   ')), isNull);
+      expect(
+        await state.addDrawing(
+            'BTCUSDT', note.withText('x' * (TextNote.maxLength + 1))),
+        isNull,
+      );
+      expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      final placed = await state.addDrawing('BTCUSDT', note);
+      expect(
+        await state.updateDrawing(
+            'BTCUSDT', (placed! as TextNote).withText('')),
+        isFalse,
+      );
+      expect(state.drawingsFor('BTCUSDT'), [placed]);
+    });
+
+    test('alerts are refused without notifying and never listed', () async {
+      final state = await loadState();
+      await state.addDrawing('BTCUSDT', note);
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once), isFalse);
+      expect(await state.deleteAlert('BTCUSDT', 'd1'), isFalse);
+      expect(notified, 0);
+      expect(state.alertDrawings, isEmpty);
+    });
+  });
 }

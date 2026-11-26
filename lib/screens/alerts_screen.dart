@@ -70,7 +70,7 @@ class AlertsScreen extends StatelessWidget {
     BuildContext context,
     AppStrings strings,
     String symbol,
-    Drawing drawing,
+    LineDrawing drawing,
   ) {
     final alert = drawing.alert!;
     final id = drawing.id;

@@ -24,6 +24,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | [008-watchlist-sort-groups](008-watchlist-sort-groups/spec.md) | Watchlist change since 00:00 UTC (day opens with 3 retries and a midnight refetch), manual order and a lasting sort per list (held under a finger), groups as separate lists switched by chips | Implemented |
 | [009-chart-drawings-alerts](009-chart-drawings-alerts/spec.md) | Horizontal lines and trend lines per symbol (moments and prices, every interval), price alerts on lines (once / every time) told in the app and by system notifications (`flutter_local_notifications` on Android and the web), alert list `/alerts` | Implemented |
 | [010-dart-edit-order-guard](010-dart-edit-order-guard/spec.md) | Development guard: one Edit / Write per Dart file per assistant message (PreToolUse), "not used yet" analyzer warnings as information between edits, VS Code forwarded ports cleared on reload | Implemented |
+| [011-fibonacci-text-drawings](011-fibonacci-text-drawings/spec.md) | Fibonacci retracements (two points in the order set, eleven levels with ratio and price labels) and text notes (anchor and up to 100 characters, placed and edited in a dialog) per symbol; alerts on lines only (`LineDrawing`) | Implemented |
 
 ## Legacy (before Spec Kit)
 

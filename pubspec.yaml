@@ -7,6 +7,9 @@ environment:
   sdk: ">=3.5.0 <4.0.0"
 
 dependencies:
+  # Counts note text length in user-perceived characters in the pure model,
+  # as the text field does (011 research D7); already locked through Flutter.
+  characters: ^1.4.1
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.0.4

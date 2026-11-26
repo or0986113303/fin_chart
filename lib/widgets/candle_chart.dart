@@ -20,7 +20,7 @@ typedef ChartViewChanged = ValueChanged<RememberedView>;
 typedef DrawingChanged = ValueChanged<Drawing>;
 
 /// The drawing tool chosen on the chart page; null is no tool.
-enum DrawingTool { hline, trend }
+enum DrawingTool { hline, trend, fib, text }
 
 /// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
@@ -165,9 +165,14 @@ class CandleChart extends StatefulWidget {
     this.selectedDrawingId,
     this.interval = const Duration(days: 1),
     this.onPlace,
+    this.onPlaceNote,
     this.onSelect,
     this.onMove,
   });
+
+  /// Called with the tapped moment and price when the text tool is chosen;
+  /// the page asks for the text (011 research D6).
+  final ValueChanged<ChartPoint>? onPlaceNote;
 
   /// The drawings of the symbol, in drawing order.
   final List<Drawing> drawings;
@@ -243,10 +248,11 @@ class _CandleChartState extends State<CandleChart> {
   /// [_move]'s drawing where the finger has taken it.
   Drawing? _moved;
 
-  /// The first point of an unfinished trend line.
-  ChartPoint? _trendStart;
+  /// The first point of an unfinished two-point drawing: a trend line or a
+  /// Fibonacci retracement (011 research D8).
+  ChartPoint? _pendingStart;
 
-  /// Where the preview of an unfinished trend line ends: the last pointer
+  /// Where the preview of an unfinished drawing ends: the last pointer
   /// position over the chart.
   Offset? _pointer;
 
@@ -259,10 +265,10 @@ class _CandleChartState extends State<CandleChart> {
   @override
   void didUpdateWidget(CandleChart oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // Another tool, none, or a load drops an unfinished trend line.
+    // Another tool, none, or a load drops an unfinished drawing.
     if (oldWidget.tool != widget.tool ||
         oldWidget.viewResetCount != widget.viewResetCount) {
-      _trendStart = null;
+      _pendingStart = null;
       _pointer = null;
     }
     if (oldWidget.viewResetCount != widget.viewResetCount) {
@@ -282,17 +288,25 @@ class _CandleChartState extends State<CandleChart> {
 
   int? _indexAt(double dx) => _view.indexAt(dx, _chartWidth, _count);
 
-  /// The unfinished trend line from its first point to the pointer.
+  /// The unfinished drawing of [tool] from [start] to [end].
+  static Drawing _twoPoint(
+          DrawingTool? tool, ChartPoint start, ChartPoint end) =>
+      tool == DrawingTool.fib
+          ? FibRetracement(first: start, second: end)
+          : TrendLine(a: start, b: end);
+
+  /// The unfinished drawing from its first point to the pointer.
   Drawing? _preview() {
-    final start = _trendStart;
+    final start = _pendingStart;
     if (start == null) {
       return null;
     }
     final p = _pointer;
     final f = _frame();
-    return TrendLine(
-      a: start,
-      b: p == null ? start : ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)),
+    return _twoPoint(
+      widget.tool,
+      start,
+      p == null ? start : ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)),
     );
   }
 
@@ -338,26 +352,37 @@ class _CandleChartState extends State<CandleChart> {
         if (line.isValid) {
           widget.onPlace?.call(line);
         }
-      case DrawingTool.trend:
+      case DrawingTool.trend || DrawingTool.fib:
         if (!f.inPricePane(p)) {
           return;
         }
         final point = ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy));
-        final start = _trendStart;
+        final start = _pendingStart;
         if (start == null) {
           setState(() {
-            _trendStart = point;
+            _pendingStart = point;
             _pointer = p;
           });
           return;
         }
+        final drawing = _twoPoint(widget.tool, start, point);
+        if (widget.tool == DrawingTool.fib && !drawing.isValid) {
+          // A second point at the first one's moment: keep waiting (011
+          // research D8).
+          setState(() => _pointer = p);
+          return;
+        }
         setState(() {
-          _trendStart = null;
+          _pendingStart = null;
           _pointer = null;
         });
-        final line = TrendLine(a: start, b: point);
-        if (line.isValid) {
-          widget.onPlace?.call(line);
+        if (drawing.isValid) {
+          widget.onPlace?.call(drawing);
+        }
+      case DrawingTool.text:
+        // The page asks for the text (011 research D6).
+        if (f.inPricePane(p)) {
+          widget.onPlaceNote?.call(ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)));
         }
       case null:
         widget.onSelect?.call(hitDrawing(widget.drawings, p, f)?.id);
@@ -403,12 +428,18 @@ class _CandleChartState extends State<CandleChart> {
           final end =>
             line.withEnd(end, (end == 0 ? line.a : line.b).moveBy(dt, dp)),
         },
+      final FibRetracement fib => switch (move.end) {
+          null => fib.moveBy(dt, dp),
+          final end => fib.withEnd(
+              end, (end == 0 ? fib.first : fib.second).moveBy(dt, dp)),
+        },
+      final TextNote note => note.moveBy(dt, dp),
     };
   }
 
-  /// Moves the end of the trend line preview to [p].
+  /// Moves the end of the preview of an unfinished drawing to [p].
   void _followPointer(Offset p) {
-    if (_trendStart != null) {
+    if (_pendingStart != null) {
       setState(() => _pointer = p);
     }
   }
@@ -804,6 +835,7 @@ class CandleChartPainter extends CustomPainter {
           pricePaneIndex: pricePaneIndex,
         ),
         interval: interval,
+        noteSize: noteBoxSize,
       );
 
   @override
@@ -1092,6 +1124,178 @@ class CandleChartPainter extends CustomPainter {
           _paintHandle(canvas, pa, color);
           _paintHandle(canvas, pb, color);
         }
+      case FibRetracement(:final first, :final second, :final levels):
+        _paintFib(canvas, f, first, second, levels, color, selected);
+      case TextNote():
+        _paintNote(canvas, f, drawing, color, selected);
+    }
+  }
+
+  /// Font size of note texts.
+  static const double noteFontSize = 12;
+
+  /// Space between a note's box and its text.
+  static const double notePadding = 4;
+
+  /// The widest a note's box gets; longer lines wrap.
+  static const double noteMaxWidth = 180;
+
+  /// The text of [note] laid out as it is painted.
+  static TextPainter _noteLabel(TextNote note) => labelLayout(
+        note.text,
+        drawingColor,
+        fontSize: noteFontSize,
+        maxWidth: noteMaxWidth - 2 * notePadding,
+      );
+
+  /// The size of [note]'s box as painted (011 research D4); passed to
+  /// [ChartFrame.noteSize] so gestures hit the painted box.
+  static Size noteBoxSize(TextNote note) {
+    final label = _noteLabel(note);
+    final size = Size(
+      label.width + 2 * notePadding,
+      label.height + 2 * notePadding,
+    );
+    _releaseLabel(label);
+    return size;
+  }
+
+  /// A text note (011 research D4): a box at [ChartFrame.noteRect] with the
+  /// text, a dot at the anchor; a thicker border and a handle when
+  /// [selected].
+  static void _paintNote(
+    Canvas canvas,
+    ChartFrame f,
+    TextNote note,
+    Color color,
+    bool selected,
+  ) {
+    final rect = f.noteRect(note);
+    final box = RRect.fromRectAndRadius(rect, const Radius.circular(3));
+    canvas
+      ..drawRRect(box, Paint()..color = color.withValues(alpha: 0.18))
+      ..drawRRect(
+        box,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = selected ? 2 : 1,
+      );
+    final label = _noteLabel(note);
+    label.paint(canvas, rect.topLeft + const Offset(notePadding, notePadding));
+    _releaseLabel(label);
+    final anchor = Offset(f.xOfTime(note.at.time), f.yOf(note.at.price));
+    if (selected) {
+      _paintHandle(canvas, anchor, color);
+    } else {
+      canvas.drawCircle(anchor, 3, Paint()..color = color);
+    }
+  }
+
+  /// A Fibonacci retracement (011 research D3): each level between the two
+  /// moments with a `<ratio> (<price>)` label kept inside the plot area, a
+  /// dashed line joining the points, handles on them when [selected].
+  static void _paintFib(
+    Canvas canvas,
+    ChartFrame f,
+    ChartPoint first,
+    ChartPoint second,
+    List<({double ratio, double price})> levels,
+    Color color,
+    bool selected,
+  ) {
+    final pf = Offset(f.xOfTime(first.time), f.yOf(first.price));
+    final ps = Offset(f.xOfTime(second.time), f.yOf(second.price));
+    final left = math.min(pf.dx, ps.dx);
+    final right = math.max(pf.dx, ps.dx);
+    for (final level in levels) {
+      final y = f.yOf(level.price);
+      if (y < f.layout.priceTop - 2 || y > f.layout.priceBottom + 2) {
+        continue;
+      }
+      final major = level.ratio == 0 || level.ratio == 0.5 || level.ratio == 1;
+      canvas.drawLine(
+        Offset(left, y),
+        Offset(right, y),
+        Paint()
+          ..color = major ? color : color.withValues(alpha: 0.7)
+          ..strokeWidth = (selected ? 2.0 : 1.2) * (major ? 1.0 : 0.7),
+      );
+      final label = labelLayout(
+        '${formatRatio(level.ratio)} (${formatPrice(level.price)})',
+        color,
+      );
+      final maxX = math.max(2.0, f.chartWidth - label.width - 2);
+      label.paint(
+        canvas,
+        Offset((left + 2).clamp(2.0, maxX), y - label.height - 1),
+      );
+      _releaseLabel(label);
+    }
+    _dashedLine(
+      canvas,
+      pf,
+      ps,
+      Paint()
+        ..color = color.withValues(alpha: 0.6)
+        ..strokeWidth = 1,
+    );
+    if (selected) {
+      _paintHandle(canvas, pf, color);
+      _paintHandle(canvas, ps, color);
+    }
+  }
+
+  /// Whether drawing labels are laid out once and reused across frames
+  /// (011 research D5); the paint test turns it off to measure the cost
+  /// without it.
+  @visibleForTesting
+  static bool labelCacheEnabled = true;
+
+  static final Map<(String, Color, double, double), TextPainter> _labels = {};
+
+  /// At most this many label layouts are kept; the cache is emptied when
+  /// full.
+  static const int _labelCacheSize = 2048;
+
+  /// [text] laid out in [color] at [fontSize], wrapped at [maxWidth]; the
+  /// same layout for painting and for measuring (011 research D4, D5).
+  /// Paint it, then pass it to [_releaseLabel].
+  static TextPainter labelLayout(
+    String text,
+    Color color, {
+    double fontSize = 10,
+    double maxWidth = double.infinity,
+  }) {
+    final key = (text, color, fontSize, maxWidth);
+    if (labelCacheEnabled) {
+      if (_labels[key] case final cached?) {
+        return cached;
+      }
+    }
+    final painter = TextPainter(
+      text: TextSpan(
+        text: text,
+        style: TextStyle(color: color, fontSize: fontSize),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: maxWidth);
+    if (labelCacheEnabled) {
+      if (_labels.length >= _labelCacheSize) {
+        for (final old in _labels.values) {
+          old.dispose();
+        }
+        _labels.clear();
+      }
+      _labels[key] = painter;
+    }
+    return painter;
+  }
+
+  /// Frees [label] when it is not kept in the cache.
+  static void _releaseLabel(TextPainter label) {
+    if (!labelCacheEnabled) {
+      label.dispose();
     }
   }
 

@@ -4,6 +4,7 @@ import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_test/flutter_test.dart';
 
 final DateTime t0 = DateTime.utc(2024);
@@ -86,6 +87,78 @@ void main() {
     final data = candles();
     final without = averageMicros(painterWith(data, const []));
     final with50 = averageMicros(painterWith(data, fiftyDrawings()));
+    expect(
+      with50 - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, with 50: ${with50.round()} us',
+    );
+  });
+
+  test(
+      'SC-002 (011): 50 Fibonacci retracements add at most 2 ms per paint '
+      'with the label cache', () {
+    final data = candles();
+    final fibs = [
+      for (var k = 0; k < 50; k++)
+        FibRetracement(
+          id: 'd${k + 1}',
+          first: ChartPoint(t0.add(Duration(days: 890 + k)), 98.0 + k * 0.2),
+          second: ChartPoint(t0.add(Duration(days: 960 + k)), 104.0 - k * 0.1),
+        ),
+    ];
+    final without = averageMicros(painterWith(data, const []));
+    addTearDown(() => CandleChartPainter.labelCacheEnabled = true);
+    CandleChartPainter.labelCacheEnabled = false;
+    final uncached = averageMicros(painterWith(data, fibs));
+    CandleChartPainter.labelCacheEnabled = true;
+    final cached = averageMicros(painterWith(data, fibs));
+    // Recorded in format-comparison.md (T022).
+    debugPrint('SC-002 (011): without drawings ${without.round()} us, '
+        '50 Fibonacci uncached ${uncached.round()} us, '
+        'cached ${cached.round()} us');
+    expect(
+      cached - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, cached: ${cached.round()} us, '
+          'uncached: ${uncached.round()} us',
+    );
+  });
+
+  test(
+      'SC-002 (011): 50 mixed drawings (Fibonacci retracements, notes, '
+      'lines) add at most 2 ms per paint', () {
+    final data = candles();
+    final mixed = <Drawing>[
+      for (var k = 0; k < 17; k++)
+        FibRetracement(
+          id: 'd${k + 1}',
+          first: ChartPoint(t0.add(Duration(days: 890 + k)), 98.0 + k * 0.2),
+          second: ChartPoint(t0.add(Duration(days: 960 + k)), 104.0 - k * 0.1),
+        ),
+      for (var k = 0; k < 17; k++)
+        TextNote(
+          id: 'd${k + 18}',
+          at: ChartPoint(t0.add(Duration(days: 900 + k * 5)), 98.0 + k * 0.4),
+          text: k.isEven
+              ? 'note $k'
+              : 'a longer note $k that wraps over more than one line\n'
+                  'with a line break',
+        ),
+      for (var k = 0; k < 8; k++)
+        HorizontalLine(id: 'd${k + 35}', price: 98.0 + k * 0.8),
+      for (var k = 0; k < 8; k++)
+        TrendLine(
+          id: 'd${k + 43}',
+          a: ChartPoint(t0.add(Duration(days: 890 + k)), 99.0 + k * 0.2),
+          b: ChartPoint(t0.add(Duration(days: 960 + k)), 103.0 - k * 0.1),
+        ),
+    ];
+    expect(mixed, hasLength(50));
+    final without = averageMicros(painterWith(data, const []));
+    final with50 = averageMicros(painterWith(data, mixed));
+    // Recorded in format-comparison.md (T033).
+    debugPrint('SC-002 (011): without drawings ${without.round()} us, '
+        '50 mixed ${with50.round()} us');
     expect(
       with50 - without,
       lessThanOrEqualTo(2000),

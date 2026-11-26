@@ -427,3 +427,49 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Commit `010-dart-edit-order-guard` and merge it into `develop` (and `main` if wanted).
 3. SC-001: the handoff note of the next feature states whether any analyzer error right after an edit came from the order of edits in one message.
 4. Roadmap item 1 or 2 (more indicators, more drawing tools / alert conditions).
+
+## 2026-11-26 Fibonacci retracements and text notes (feature 011)
+
+**Done**
+- `010-dart-edit-order-guard` was merged into `develop` and `main` (`58d31d8`, `e75dc18`) before this branch.
+- `011-fibonacci-text-drawings` (this branch): full Spec Kit flow with both design formats: specify → plan (research
+  D1–D10) → dual design documents → design confirmation (owner, 2026-11-26: Fibonacci keys `first` / `second`, the
+  `characters` dependency) → tasks → analyze (round 1: 4 MEDIUM, 5 LOW, all fixed; round 2: none) → implement, 41 tasks
+  in 5 phases.
+  - Phase 1: `characters` made a direct dependency (same locked version); the pending `.gitignore` lines for
+    `.widget_preview/` kept for this commit.
+  - Phase 2: sealed `LineDrawing` between `Drawing` and the two line kinds owns the alert; `alertLevel()`,
+    `AppState.alertDrawings`, `setAlert()` / `deleteAlert()` / `updateAlert()`, the alert monitor and the alert list
+    take lines only. No behaviour change; all 697 existing tests passed unchanged.
+  - US1 (MVP): `FibRetracement` (points in the order set, eleven levels, non-positive left out), `formatRatio()`,
+    Fibonacci hit tests (points, levels within the time span, joining line), two-tap placement shared with trend lines
+    (`_pendingStart`, preview of all levels, a second tap at the first moment keeps waiting), painting with labels kept in
+    the plot area, `tool-fib`, no alert button for it.
+  - US2: `TextNote` (anchor and at most 100 user-perceived characters), `ChartFrame.noteSize` / `noteRect()` shared by
+    painting and hit tests, `DrawingTool.text` and `CandleChart.onPlaceNote`, note boxes (wrapped at 180 px, anchor dot,
+    handle when selected), `tool-text`, `drawing-edit`, `_NoteDialog` (`note-field` with counter, `note-save` only for a
+    non-empty trimmed text, `note-cancel`); five new `AppStrings` members in both languages.
+  - SC-002: a bounded label layout cache in the painter is required: 50 Fibonacci retracements cost +4.5 ms per paint
+    without it (over 2 ms) and +0.6 ms with it; 50 mixed drawings +0.4 ms.
+  - Documents: `specs/architecture.md` (component diagram, painting and placing flows, class diagrams, Stored Data,
+    Decision Log), `specs/README.md` row, `CLAUDE.md` (tree, "Drawings and alerts" convention, Roadmap),
+    `format-comparison.md` (actual scope, measurements, manual validation, Verdict: Spec Kit predicted every changed
+    file and nothing else; legacy missed the label cache, `formatRatio()` and the dependency), `legacy-design.md`
+    Decision Log.
+  - SC-001 of 010: in this feature no analyzer error right after an edit came from two edits of one file in one message.
+    All were expected and fixed by the next edit: tests written before their class, `switch` statements over the sealed
+    `Drawing` lacking the new case once the class existed, and `_onTap()` after the new enum value. The guard was never
+    triggered. Two new flow tests failed on their first run (a missing `pump()` before tapping save, an exact price
+    compare after a drag) and were fixed in the new tests themselves.
+
+**Status**
+- Branch `011-fibonacci-text-drawings`: design documents committed (`5f8de9f`); implementation and documents ready to
+  commit, not merged yet.
+- `scripts/check.sh` passes: zero analyzer issues, all 751 tests pass (697 before the feature), language check and its
+  tests pass, emulator and device script tests pass; assertion report: none changed, removed or skipped; lock file
+  report: no package version changed (`characters` turned direct).
+- Manual validation (quickstart steps 1–10, web and Android) done by the owner on 2026-11-26. All 41 tasks are done.
+
+**Next**
+1. Commit `011-fibonacci-text-drawings` and merge it into `develop` (and `main` if wanted).
+2. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).

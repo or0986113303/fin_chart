@@ -56,6 +56,11 @@ int percentSign(double value) {
   return value > 0 ? 1 : -1;
 }
 
+/// A Fibonacci ratio in its shortest form: `0`, `0.236`, `1`, `4.618`.
+String formatRatio(double ratio) => ratio == ratio.truncateToDouble()
+    ? ratio.toInt().toString()
+    : ratio.toString();
+
 String _two(int v) => v.toString().padLeft(2, '0');
 
 /// Time axis label. Shows only the date when [withTime] is false.
