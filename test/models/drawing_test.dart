@@ -240,4 +240,253 @@ void main() {
       expect(trend.withEnd(1, point(3, 30)).alert!.watching, isNull);
     });
   });
+
+  group('Fibonacci retracement', () {
+    FibRetracement fib(ChartPoint first, ChartPoint second) =>
+        FibRetracement(id: 'd3', first: first, second: second);
+
+    /// The level prices of [f] by ratio.
+    Map<double, double> pricesOf(FibRetracement f) => {
+          for (final level in f.levels) level.ratio: level.price,
+        };
+
+    test('JSON keeps the points as set, under first and second', () {
+      final f = fib(point(25, 52000), point(24, 50000));
+      expect(f.toJson(), {
+        'id': 'd3',
+        'type': 'fib',
+        'first': {'t': utc(25).millisecondsSinceEpoch, 'p': 52000.0},
+        'second': {'t': utc(24).millisecondsSinceEpoch, 'p': 50000.0},
+      });
+      final read = Drawing.fromJson(f.toJson());
+      expect(read, f);
+      read as FibRetracement;
+      expect(read.first, point(25, 52000));
+      expect(read.second, point(24, 50000));
+    });
+
+    test('the points are never reordered by time', () {
+      final f = fib(point(25, 52000), point(24, 50000));
+      expect(f.first, point(25, 52000));
+      expect(f.second, point(24, 50000));
+      expect(f.start, utc(24));
+      expect(f.end, utc(25));
+    });
+
+    test('has no alert; an alert member in its JSON is ignored', () {
+      final f = fib(point(24, 50000), point(25, 52000));
+      expect(f.alert, isNull);
+      final json = {
+        ...f.toJson(),
+        'alert': {'repeat': 'once', 'state': 'waiting'},
+      };
+      final read = Drawing.fromJson(json);
+      expect(read, f);
+      expect(read!.alert, isNull);
+    });
+
+    test('unreadable entries are null', () {
+      final good = fib(point(24, 50000), point(25, 52000)).toJson();
+      expect(Drawing.fromJson({...good}..remove('first')), isNull);
+      expect(Drawing.fromJson({...good, 'second': 'x'}), isNull);
+      expect(
+        Drawing.fromJson({
+          ...good,
+          'second': {'t': utc(24).millisecondsSinceEpoch, 'p': 51000.0},
+        }),
+        isNull,
+        reason: 'equal moments',
+      );
+      expect(
+        Drawing.fromJson({
+          ...good,
+          'first': {'t': utc(24).millisecondsSinceEpoch, 'p': -1.0},
+        }),
+        isNull,
+      );
+    });
+
+    test('validity: different moments and valid prices; equal prices allowed',
+        () {
+      expect(fib(point(24, 50000), point(25, 52000)).isValid, isTrue);
+      expect(fib(point(24, 50000), point(25, 50000)).isValid, isTrue);
+      expect(fib(point(24, 50000), point(24, 52000)).isValid, isFalse);
+      expect(fib(point(24, 0), point(25, 52000)).isValid, isFalse);
+      expect(
+        fib(point(24, 50000), point(25, double.nan)).isValid,
+        isFalse,
+      );
+    });
+
+    test('eleven ratios in order', () {
+      expect(fibRatios, [
+        0,
+        0.236,
+        0.382,
+        0.5,
+        0.618,
+        0.786,
+        1,
+        1.618,
+        2.618,
+        3.618,
+        4.618,
+      ]);
+    });
+
+    test('levels of a rise from 50 000 to 52 000 (spec US1)', () {
+      final levels = pricesOf(fib(point(24, 50000), point(25, 52000)));
+      final expected = <double, double>{
+        0.0: 52000.0,
+        0.236: 51528.0,
+        0.382: 51236.0,
+        0.5: 51000.0,
+        0.618: 50764.0,
+        0.786: 50428.0,
+        1.0: 50000.0,
+        1.618: 48764.0,
+        2.618: 46764.0,
+        3.618: 44764.0,
+        4.618: 42764.0,
+      };
+      expect(levels.keys, expected.keys);
+      for (final entry in expected.entries) {
+        expect(levels[entry.key], closeTo(entry.value, 1e-6),
+            reason: 'ratio ${entry.key}');
+      }
+    });
+
+    test('levels of a fall: retracements read upwards, extensions above', () {
+      final levels = pricesOf(fib(point(24, 52000), point(25, 50000)));
+      expect(levels[0], closeTo(50000, 1e-6));
+      expect(levels[0.618], closeTo(51236, 1e-6));
+      expect(levels[1], closeTo(52000, 1e-6));
+      expect(levels[4.618], closeTo(59236, 1e-6));
+    });
+
+    test('a flat range puts every level on one price', () {
+      final f = fib(point(24, 50000), point(25, 50000));
+      expect(f.levels, hasLength(11));
+      for (final level in f.levels) {
+        expect(level.price, 50000);
+      }
+    });
+
+    test('levels at zero or below are left out', () {
+      // 20 000 -> 50 000: level r is 50 000 - r * 30 000, so 1.618 is still
+      // at 1 460 and 2.618 and up are below zero.
+      final levels = pricesOf(fib(point(24, 20000), point(25, 50000)));
+      expect(levels.keys, [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.618]);
+      expect(levels[1.618], closeTo(1460, 1e-6));
+      // A fall keeps all of them.
+      expect(fib(point(24, 50000), point(25, 20000)).levels, hasLength(11));
+    });
+
+    test('moveBy moves both points; withEnd replaces one without reordering',
+        () {
+      final f = fib(point(24, 50000), point(25, 52000));
+      expect(
+        f.moveBy(const Duration(days: 1), 100),
+        fib(point(25, 50100), point(26, 52100)),
+      );
+      expect(
+        f.withEnd(0, point(26, 49000)),
+        fib(point(26, 49000), point(25, 52000)),
+      );
+      expect(
+        f.withEnd(1, point(23, 53000)),
+        fib(point(24, 50000), point(23, 53000)),
+      );
+      expect(f.withId('d9').id, 'd9');
+    });
+
+    test('the stored form of lines is unchanged', () {
+      const line = HorizontalLine(id: 'd1', price: 51000);
+      expect(line.toJson().keys, ['id', 'type', 'price']);
+      final trend = TrendLine(id: 'd2', a: point(24, 1), b: point(25, 2));
+      expect(trend.toJson().keys, ['id', 'type', 'a', 'b']);
+    });
+  });
+
+  group('text note', () {
+    TextNote note(String text, [ChartPoint? at]) =>
+        TextNote(id: 'd4', at: at ?? point(24, 51000), text: text);
+
+    test('JSON under at and text', () {
+      final n = note('breakout');
+      expect(n.toJson(), {
+        'id': 'd4',
+        'type': 'text',
+        'at': {'t': utc(24).millisecondsSinceEpoch, 'p': 51000.0},
+        'text': 'breakout',
+      });
+      expect(Drawing.fromJson(n.toJson()), n);
+    });
+
+    test('line breaks are kept', () {
+      final n = note('first line\nsecond line');
+      final read = Drawing.fromJson(n.toJson())! as TextNote;
+      expect(read.text, 'first line\nsecond line');
+    });
+
+    test('has no alert; an alert member in its JSON is ignored', () {
+      final n = note('breakout');
+      expect(n.alert, isNull);
+      final read = Drawing.fromJson({
+        ...n.toJson(),
+        'alert': {'repeat': 'once', 'state': 'waiting'},
+      });
+      expect(read, n);
+      expect(read!.alert, isNull);
+    });
+
+    test('unreadable entries are null', () {
+      final good = note('breakout').toJson();
+      expect(Drawing.fromJson({...good}..remove('at')), isNull);
+      expect(Drawing.fromJson({...good}..remove('text')), isNull);
+      expect(Drawing.fromJson({...good, 'text': 5}), isNull);
+      expect(Drawing.fromJson({...good, 'text': '   '}), isNull);
+      expect(Drawing.fromJson({...good, 'text': 'x' * 101}), isNull);
+      expect(
+        Drawing.fromJson({
+          ...good,
+          'at': {'t': utc(24).millisecondsSinceEpoch, 'p': 0.0},
+        }),
+        isNull,
+      );
+    });
+
+    test('validity: trimmed text not empty, at most 100 characters', () {
+      expect(TextNote.maxLength, 100);
+      expect(note('breakout').isValid, isTrue);
+      expect(note('').isValid, isFalse);
+      expect(note('  \n ').isValid, isFalse);
+      expect(note('x' * 100).isValid, isTrue);
+      expect(note('x' * 101).isValid, isFalse);
+      expect(note('ok', point(24, -1)).isValid, isFalse);
+    });
+
+    test('an emoji or a combined character counts once', () {
+      const thumb = '\u{1F44D}';
+      const accented = 'é';
+      expect(note(thumb * 100).isValid, isTrue);
+      expect(note(thumb * 101).isValid, isFalse);
+      expect(note(accented * 100).isValid, isTrue);
+      expect(note(accented * 101).isValid, isFalse);
+    });
+
+    test('moveBy moves the anchor; withText keeps id and anchor', () {
+      final n = note('breakout');
+      expect(
+        n.moveBy(const Duration(days: 1), 100),
+        note('breakout', point(25, 51100)),
+      );
+      final edited = n.withText('false breakout');
+      expect(edited, note('false breakout'));
+      expect(edited.id, 'd4');
+      expect(edited.at, n.at);
+      expect(n.withId('d9').id, 'd9');
+      expect(note('a') == note('b'), isFalse);
+    });
+  });
 }

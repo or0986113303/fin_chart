@@ -216,4 +216,16 @@ others stay. Existing `hline` / `trend` entries are written exactly as before. A
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- 2026-11-26, design confirmation: Fibonacci keys `first` / `second` as proposed here (Spec Kit had `a` / `b`); the
+  note anchor is stored under `at`, not `point`.
+- Alerts only on lines: Option B (sealed `LineDrawing`) was built instead of Option A. The type rule removed the need
+  for never-reached switch arms; the alert monitor and the alert list changed only in their parameter types, and the
+  existing tests needed no change.
+- Note size: Option C as chosen, with the measurement passed into the pure `ChartFrame` as a `noteSize` function
+  (`ChartFrame.noteRect()`), so the frame itself does no text layout and is unit-tested with a fixed size.
+- Open item settled: the 100-character limit counts user-perceived characters with `package:characters`, made a
+  direct dependency (same locked version).
+- Not in this design: a bounded label layout cache in the painter, required by SC-002 (50 Fibonacci retracements cost
+  +4.5 ms per paint without it, +0.6 ms with it); `formatRatio()` in `lib/util/format.dart` for the level labels.

@@ -212,8 +212,19 @@ final class AppStringsZhHant extends AppStrings {
   String get toolHorizontalLine => '水平線';
   @override
   String get toolTrendLine => '趨勢線';
+
+  @override
+  String get toolFibonacci => '斐波那契回撤';
+  @override
+  String get toolText => '文字';
   @override
   String get deleteDrawing => '刪除繪圖';
+  @override
+  String get noteAddTitle => '新增文字';
+  @override
+  String get noteEditTitle => '編輯文字';
+  @override
+  String get noteHint => '輸入文字';
   @override
   String get alert => '警示';
   @override

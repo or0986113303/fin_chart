@@ -2291,6 +2291,415 @@ void main() {
       });
     });
 
+    group('Fibonacci retracements', () {
+      Future<void> chooseFib(WidgetTester tester) async {
+        await tester.tap(find.byKey(const Key('tool-fib')));
+        await tester.pumpAndSettle();
+      }
+
+      ChartPoint pointAt(ChartFrame f, Offset p) =>
+          ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy));
+
+      /// The first point: upper right, so the second is earlier in time.
+      Offset first(ChartFrame f) => Offset(
+            f.chartWidth * 0.7,
+            f.layout.priceTop + f.layout.priceHeight * 0.3,
+          );
+
+      /// The second point: lower left.
+      Offset second(ChartFrame f) => Offset(
+            f.chartWidth * 0.3,
+            f.layout.priceTop + f.layout.priceHeight * 0.7,
+          );
+
+      /// Draws a retracement with the tool (3 taps); returns it as stored.
+      Future<FibRetracement> draw(WidgetTester tester) async {
+        await chooseFib(tester);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(tester, first(f)));
+        await tester.pumpAndSettle();
+        await tester.tapAt(onScreen(tester, second(f)));
+        await tester.pumpAndSettle();
+        return state.drawingsFor('BTCUSDT').single as FibRetracement;
+      }
+
+      /// Where [fib]'s points are drawn in [f].
+      (Offset, Offset) pointsOf(ChartFrame f, FibRetracement fib) => (
+            Offset(f.xOfTime(fib.first.time), f.yOf(fib.first.price)),
+            Offset(f.xOfTime(fib.second.time), f.yOf(fib.second.price)),
+          );
+
+      testWidgets(
+          'three taps place it with the points in the order set, with a '
+          'preview after the first', (tester) async {
+        await openChart(tester);
+        await chooseFib(tester);
+        expect(toolSelected(tester, 'tool-fib'), isTrue);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(tester, first(f)));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+        final preview = painter(tester).preview;
+        expect(preview, isA<FibRetracement>());
+        // The tap goes through a screen-to-local conversion, so the price
+        // agrees to rounding only.
+        final previewFirst = (preview! as FibRetracement).first;
+        expect(previewFirst.time, pointAt(f, first(f)).time);
+        expect(previewFirst.price, closeTo(pointAt(f, first(f)).price, 1e-9));
+
+        // SC-001: three taps (the tool, then two points).
+        await tester.tapAt(onScreen(tester, second(f)));
+        await tester.pumpAndSettle();
+        final fib = state.drawingsFor('BTCUSDT').single as FibRetracement;
+        final a = pointAt(f, first(f));
+        final b = pointAt(f, second(f));
+        expect(fib.id, 'd1');
+        expect(fib.first.time, a.time);
+        expect(fib.second.time, b.time);
+        expect(fib.first.price, closeTo(a.price, 1e-9));
+        expect(fib.second.price, closeTo(b.price, 1e-9));
+        expect(fib.second.time.isBefore(fib.first.time), isTrue,
+            reason: 'not reordered by time');
+        expect(painter(tester).preview, isNull);
+        expect(toolSelected(tester, 'tool-fib'), isFalse, reason: 'put away');
+      });
+
+      testWidgets('a second tap at the first moment keeps waiting',
+          (tester) async {
+        await openChart(tester);
+        await chooseFib(tester);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(tester, first(f)));
+        await tester.pumpAndSettle();
+        await tester.tapAt(onScreen(tester, Offset(first(f).dx, second(f).dy)));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+        expect(painter(tester).preview, isA<FibRetracement>());
+        expect(toolSelected(tester, 'tool-fib'), isTrue);
+
+        await tester.tapAt(onScreen(tester, second(f)));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), hasLength(1));
+      });
+
+      testWidgets('changing the tool or the interval drops the first point',
+          (tester) async {
+        await openChart(tester);
+        await chooseFib(tester);
+        await tester.tapAt(onScreen(tester, first(frame(tester))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('tool-trend')));
+        await tester.pumpAndSettle();
+        expect(painter(tester).preview, isNull);
+
+        await chooseFib(tester);
+        await tester.tapAt(onScreen(tester, first(frame(tester))));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).preview, isNull);
+        expect(toolSelected(tester, 'tool-fib'), isFalse);
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      });
+
+      testWidgets('a selected retracement offers delete but no alert',
+          (tester) async {
+        await openChart(tester);
+        final fib = await draw(tester);
+        final (pf, _) = pointsOf(frame(tester), fib);
+        await tester.tapAt(onScreen(tester, pf));
+        await tester.pumpAndSettle();
+        expect(painter(tester).selectedDrawingId, 'd1');
+        expect(find.byKey(const Key('drawing-delete')), findsOneWidget);
+        expect(find.byKey(const Key('drawing-alert')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('drawing-delete')));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      });
+
+      testWidgets('dragging a point moves only it; dragging the line moves all',
+          (tester) async {
+        await openChart(tester);
+        final fib = await draw(tester);
+        final f = frame(tester);
+        final (pf, _) = pointsOf(f, fib);
+        await tester.tapAt(onScreen(tester, pf));
+        await tester.pumpAndSettle();
+
+        const by = Offset(-30, 20);
+        await tester.dragFrom(onScreen(tester, pf), by);
+        await tester.pumpAndSettle();
+        final dt = f.timeAt(pf.dx + by.dx).difference(f.timeAt(pf.dx));
+        final dp = f.priceAt(pf.dy + by.dy) - f.priceAt(pf.dy);
+        final ended = fib.withEnd(0, fib.first.moveBy(dt, dp));
+        expect(state.drawingsFor('BTCUSDT'), [ended]);
+
+        // The middle of the joining line moves the whole drawing.
+        final (pf2, ps2) = pointsOf(f, ended);
+        final mid = (pf2 + ps2) / 2;
+        const by2 = Offset(40, 30);
+        await tester.dragFrom(onScreen(tester, mid), by2);
+        await tester.pumpAndSettle();
+        final dt2 = f.timeAt(mid.dx + by2.dx).difference(f.timeAt(mid.dx));
+        final dp2 = f.priceAt(mid.dy + by2.dy) - f.priceAt(mid.dy);
+        expect(state.drawingsFor('BTCUSDT'), [ended.moveBy(dt2, dp2)]);
+      });
+
+      testWidgets(
+          'panning and zooming leave it stored as it was; the interval and '
+          'a restart keep it', (tester) async {
+        await openChart(tester);
+        final fib = await draw(tester);
+
+        await tester.drag(find.byType(CandleChart), const Offset(200, 0));
+        await tester.pumpAndSettle();
+        final centre = tester.getCenter(find.byType(CandleChart));
+        final g1 = await tester.startGesture(centre - const Offset(40, 0));
+        final g2 = await tester.startGesture(centre + const Offset(40, 0));
+        await g1.moveBy(const Offset(-40, 0));
+        await g2.moveBy(const Offset(40, 0));
+        await g1.up();
+        await g2.up();
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), [fib]);
+
+        await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).drawings, [fib]);
+        await restart(tester);
+        expect(painter(tester).drawings, [fib]);
+        await tapBack(tester);
+        await tester.tap(find.text('ETHUSDT'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).drawings, isEmpty);
+      });
+
+      testWidgets('the tool tooltip in both languages', (tester) async {
+        await openChart(tester);
+        expect(
+          tester.widget<IconButton>(find.byKey(const Key('tool-fib'))).tooltip,
+          AppStringsZhHant().toolFibonacci,
+        );
+        await state.setLanguage(AppLanguage.en);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<IconButton>(find.byKey(const Key('tool-fib'))).tooltip,
+          'Fibonacci retracement',
+        );
+      });
+    });
+
+    group('text notes', () {
+      final zh = AppStringsZhHant();
+      final dialog = find.byKey(const Key('note-dialog'));
+      final field = find.byKey(const Key('note-field'));
+
+      Finder inDialog(String text) =>
+          find.descendant(of: dialog, matching: find.text(text));
+
+      bool saveEnabled(WidgetTester tester) =>
+          tester
+              .widget<TextButton>(find.byKey(const Key('note-save')))
+              .onPressed !=
+          null;
+
+      String fieldText(WidgetTester tester) =>
+          tester.widget<TextField>(field).controller!.text;
+
+      /// Where the text tool is tapped.
+      Offset spot(ChartFrame f) => Offset(
+            f.chartWidth * 0.4,
+            f.layout.priceTop + f.layout.priceHeight * 0.4,
+          );
+
+      /// Chooses the text tool and taps [spot]: the dialog opens.
+      Future<void> tapWithTool(WidgetTester tester) async {
+        await tester.tap(find.byKey(const Key('tool-text')));
+        await tester.pumpAndSettle();
+        await tester.tapAt(onScreen(tester, spot(frame(tester))));
+        await tester.pumpAndSettle();
+      }
+
+      /// Stores a note at [spot] and selects it by tapping its anchor.
+      Future<TextNote> addAndSelect(WidgetTester tester) async {
+        final f = frame(tester);
+        final p = spot(f);
+        final note = (await state.addDrawing(
+          'BTCUSDT',
+          TextNote(at: ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)), text: 'x'),
+        ))! as TextNote;
+        await tester.pumpAndSettle();
+        await tester.tapAt(onScreen(tester, p));
+        await tester.pumpAndSettle();
+        return note;
+      }
+
+      testWidgets(
+          'the tool and one tap open the dialog; save stores the trimmed '
+          'text at the tapped place', (tester) async {
+        await openChart(tester);
+        await tapWithTool(tester);
+        expect(dialog, findsOneWidget);
+        expect(inDialog(zh.noteAddTitle), findsOneWidget);
+        expect(inDialog(zh.save), findsOneWidget);
+        expect(inDialog(zh.cancel), findsOneWidget);
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+        expect(saveEnabled(tester), isFalse);
+
+        await tester.enterText(field, '   ');
+        await tester.pump();
+        expect(saveEnabled(tester), isFalse, reason: 'spaces only');
+
+        await tester.enterText(field, '  breakout\n');
+        await tester.pump();
+        expect(saveEnabled(tester), isTrue);
+        await tester.tap(find.byKey(const Key('note-save')));
+        await tester.pumpAndSettle();
+
+        expect(dialog, findsNothing);
+        final f = frame(tester);
+        final note = state.drawingsFor('BTCUSDT').single as TextNote;
+        expect(note.id, 'd1');
+        expect(note.text, 'breakout');
+        expect(note.at.time, f.timeAt(spot(f).dx));
+        expect(note.at.price, closeTo(f.priceAt(spot(f).dy), 1e-9));
+        expect(painter(tester).drawings, [note]);
+        expect(toolSelected(tester, 'tool-text'), isFalse, reason: 'put away');
+      });
+
+      testWidgets('cancel creates nothing and puts the tool away',
+          (tester) async {
+        await openChart(tester);
+        await tapWithTool(tester);
+        await tester.enterText(field, 'breakout');
+        await tester.tap(find.byKey(const Key('note-cancel')));
+        await tester.pumpAndSettle();
+        expect(dialog, findsNothing);
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+        expect(toolSelected(tester, 'tool-text'), isFalse);
+      });
+
+      testWidgets('the field stops at 100 characters and shows the limit',
+          (tester) async {
+        await openChart(tester);
+        await tapWithTool(tester);
+        await tester.enterText(field, 'x' * 120);
+        await tester.pump();
+        expect(fieldText(tester), 'x' * TextNote.maxLength);
+        expect(inDialog('100/100'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('note-save')));
+        await tester.pumpAndSettle();
+        expect(
+          (state.drawingsFor('BTCUSDT').single as TextNote).text,
+          'x' * TextNote.maxLength,
+        );
+      });
+
+      testWidgets(
+          'a selected note offers edit and delete but no alert; edit saves, '
+          'cancel keeps; a restart keeps the text', (tester) async {
+        await openChart(tester);
+        expect(find.byKey(const Key('drawing-edit')), findsNothing);
+        await addAndSelect(tester);
+        expect(painter(tester).selectedDrawingId, 'd1');
+        expect(find.byKey(const Key('drawing-edit')), findsOneWidget);
+        expect(find.byKey(const Key('drawing-delete')), findsOneWidget);
+        expect(find.byKey(const Key('drawing-alert')), findsNothing);
+
+        await tester.tap(find.byKey(const Key('drawing-edit')));
+        await tester.pumpAndSettle();
+        expect(inDialog(zh.noteEditTitle), findsOneWidget);
+        expect(fieldText(tester), 'x');
+        await tester.enterText(field, 'false breakout');
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('note-save')));
+        await tester.pumpAndSettle();
+        expect((state.drawingsFor('BTCUSDT').single as TextNote).text,
+            'false breakout');
+
+        await tester.tap(find.byKey(const Key('drawing-edit')));
+        await tester.pumpAndSettle();
+        expect(fieldText(tester), 'false breakout');
+        await tester.enterText(field, 'something else');
+        await tester.tap(find.byKey(const Key('note-cancel')));
+        await tester.pumpAndSettle();
+        expect((state.drawingsFor('BTCUSDT').single as TextNote).text,
+            'false breakout');
+
+        await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+        await tester.pumpAndSettle();
+        expect((painter(tester).drawings.single as TextNote).text,
+            'false breakout');
+        await restart(tester);
+        expect((state.drawingsFor('BTCUSDT').single as TextNote).text,
+            'false breakout');
+        await tapBack(tester);
+        await tester.tap(find.text('ETHUSDT'));
+        await tester.pumpAndSettle();
+        expect(painter(tester).drawings, isEmpty);
+      });
+
+      testWidgets('dragging a selected note moves it; delete removes it',
+          (tester) async {
+        await openChart(tester);
+        final note = await addAndSelect(tester);
+        final f = frame(tester);
+        // Inside the box, right of the anchor.
+        final from = spot(f) + const Offset(6, 0);
+        const by = Offset(40, 30);
+        await tester.dragFrom(onScreen(tester, from), by);
+        await tester.pumpAndSettle();
+        final dt = f.timeAt(from.dx + by.dx).difference(f.timeAt(from.dx));
+        final dp = f.priceAt(from.dy + by.dy) - f.priceAt(from.dy);
+        final expected = note.moveBy(dt, dp);
+        final moved = state.drawingsFor('BTCUSDT').single as TextNote;
+        expect(moved.at.time, expected.at.time);
+        expect(moved.at.price, closeTo(expected.at.price, 1e-9));
+        expect(moved.text, note.text);
+
+        await tester.tap(find.byKey(const Key('drawing-delete')));
+        await tester.pumpAndSettle();
+        expect(state.drawingsFor('BTCUSDT'), isEmpty);
+      });
+
+      testWidgets(
+          'English texts; a note text is not translated when the language '
+          'changes', (tester) async {
+        await openChart(tester);
+        expect(
+          tester.widget<IconButton>(find.byKey(const Key('tool-text'))).tooltip,
+          zh.toolText,
+        );
+        await addAndSelect(tester);
+        await state.setLanguage(AppLanguage.en);
+        await tester.pumpAndSettle();
+        expect(
+          tester.widget<IconButton>(find.byKey(const Key('tool-text'))).tooltip,
+          'Text',
+        );
+        expect(
+          tester
+              .widget<IconButton>(find.byKey(const Key('drawing-edit')))
+              .tooltip,
+          'Edit text',
+        );
+        expect((painter(tester).drawings.single as TextNote).text, 'x');
+
+        await tester.tap(find.byKey(const Key('drawing-edit')));
+        await tester.pumpAndSettle();
+        expect(inDialog('Edit text'), findsOneWidget);
+        await tester.tap(find.byKey(const Key('note-cancel')));
+        await tester.pumpAndSettle();
+
+        await tapWithTool(tester);
+        expect(inDialog('Add text'), findsOneWidget);
+        expect(inDialog('Enter text'), findsOneWidget);
+        expect(inDialog('Save'), findsOneWidget);
+        expect(inDialog('Cancel'), findsOneWidget);
+      });
+    });
+
     group('alerts', () {
       late FakeAlertNotifier notifier;
 
