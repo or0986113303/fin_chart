@@ -49,17 +49,20 @@ class AppState extends ChangeNotifier {
 
   /// Every drawing with an alert, of all symbols, sorted by symbol and then
   /// in drawing order.
-  List<({String symbol, Drawing drawing})> get alertDrawings => [
+  /// Only lines carry alerts (011 research D1).
+  List<({String symbol, LineDrawing drawing})> get alertDrawings => [
         for (final symbol in _drawings.keys.toList()..sort())
           for (final drawing in _drawings[symbol]!)
-            if (drawing.alert != null) (symbol: symbol, drawing: drawing),
+            if (drawing case final LineDrawing line when line.alert != null)
+              (symbol: symbol, drawing: line),
       ];
 
-  /// The drawing [id] of [symbol], or null.
-  Drawing? _drawing(String symbol, String id) {
+  /// The line [id] of [symbol], or null when there is none or the drawing
+  /// with that id cannot carry an alert.
+  LineDrawing? _line(String symbol, String id) {
     for (final d in _drawings[symbol] ?? const <Drawing>[]) {
       if (d.id == id) {
-        return d;
+        return d is LineDrawing ? d : null;
       }
     }
     return null;
@@ -83,10 +86,11 @@ class AppState extends ChangeNotifier {
   }
 
   /// Turns the alert of drawing [id] on with [repeat] ([Alert.on]) or off
-  /// (null: kept as [AlertState.off]); false for an unknown drawing.
-  /// Turning on a waiting alert with the same repeat changes nothing.
+  /// (null: kept as [AlertState.off]); false for an unknown drawing or one
+  /// that is not a line. Turning on a waiting alert with the same repeat
+  /// changes nothing.
   Future<bool> setAlert(String symbol, String id, AlertRepeat? repeat) async {
-    final drawing = _drawing(symbol, id);
+    final drawing = _line(symbol, id);
     if (drawing == null) {
       return false;
     }
@@ -108,9 +112,9 @@ class AppState extends ChangeNotifier {
   }
 
   /// Removes the alert of drawing [id]; the line stays. False for an unknown
-  /// drawing.
+  /// drawing or one that is not a line.
   Future<bool> deleteAlert(String symbol, String id) async {
-    final drawing = _drawing(symbol, id);
+    final drawing = _line(symbol, id);
     if (drawing == null) {
       return false;
     }
@@ -120,10 +124,11 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// Stores [next] as the alert of drawing [id] after an evaluation; writes
-  /// only a change and notifies only when its state changed.
+  /// Stores [next] as the alert of line [id] after an evaluation; writes
+  /// only a change and notifies only when its state changed. Ignored for a
+  /// drawing that is not a line.
   Future<void> updateAlert(String symbol, String id, Alert next) async {
-    final drawing = _drawing(symbol, id);
+    final drawing = _line(symbol, id);
     final current = drawing?.alert;
     if (drawing == null || current == null || current == next) {
       return;

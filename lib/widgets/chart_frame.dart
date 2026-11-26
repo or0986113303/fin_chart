@@ -21,7 +21,24 @@ class ChartFrame {
     required this.size,
     required this.layout,
     this.interval = const Duration(days: 1),
+    this.noteSize,
   });
+
+  /// The size of a note's box as the painter lays it out (011 research D4);
+  /// null: notes have no box and are hit at their anchor only.
+  final Size Function(TextNote note)? noteSize;
+
+  /// The box of [note]: its left edge at the anchor's x and its vertical
+  /// centre at the anchor's y, shifted left to end at [chartWidth] when it
+  /// would run under the price axis. Zero-sized at the anchor without
+  /// [noteSize].
+  Rect noteRect(TextNote note) {
+    final x = xOfTime(note.at.time);
+    final y = yOf(note.at.price);
+    final s = noteSize?.call(note) ?? Size.zero;
+    final left = x + s.width > chartWidth ? chartWidth - s.width : x;
+    return Rect.fromLTWH(left, y - s.height / 2, s.width, s.height);
+  }
 
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
@@ -174,8 +191,9 @@ class ChartFrame {
 }
 
 /// The drawing under [p], the one drawn last first: within [tolerance] of a
-/// horizontal line, of a trend line's end (`end` 0 or 1) or of its body
-/// (`end` null). Null when none is, or [p] is outside the price pane.
+/// horizontal line, of a trend line's or Fibonacci retracement's point (`end`
+/// 0 or 1) or of its body (`end` null), or on a note's box or anchor (`end`
+/// null). Null when none is, or [p] is outside the price pane.
 ({String id, int? end})? hitDrawing(
   List<Drawing> drawings,
   Offset p,
@@ -202,6 +220,36 @@ class ChartFrame {
           return (id: drawing.id, end: 1);
         }
         if (_segmentDistance(p, pa, pb) <= tolerance) {
+          return (id: drawing.id, end: null);
+        }
+      case FibRetracement(:final first, :final second, :final levels):
+        // Points first (011 research D3), then the levels within the time
+        // span, then the line joining the points.
+        final pf = Offset(f.xOfTime(first.time), f.yOf(first.price));
+        final ps = Offset(f.xOfTime(second.time), f.yOf(second.price));
+        if ((p - pf).distance <= tolerance) {
+          return (id: drawing.id, end: 0);
+        }
+        if ((p - ps).distance <= tolerance) {
+          return (id: drawing.id, end: 1);
+        }
+        final left = math.min(pf.dx, ps.dx);
+        final right = math.max(pf.dx, ps.dx);
+        if (p.dx >= left && p.dx <= right) {
+          for (final level in levels) {
+            if ((p.dy - f.yOf(level.price)).abs() <= tolerance) {
+              return (id: drawing.id, end: null);
+            }
+          }
+        }
+        if (_segmentDistance(p, pf, ps) <= tolerance) {
+          return (id: drawing.id, end: null);
+        }
+      case TextNote(:final at):
+        // Inside the box (011 research D4) or near the anchor.
+        final anchor = Offset(f.xOfTime(at.time), f.yOf(at.price));
+        if (f.noteRect(drawing).inflate(4).contains(p) ||
+            (p - anchor).distance <= tolerance) {
           return (id: drawing.id, end: null);
         }
     }

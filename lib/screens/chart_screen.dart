@@ -147,6 +147,45 @@ class _ChartScreenState extends State<ChartScreen> {
     widget.state.addDrawing(widget.symbol, drawing).ignore();
   }
 
+  /// Asks for the text of a note at [at] and stores it; the tool is put
+  /// away after save or cancel (011 research D6).
+  Future<void> _placeNote(ChartPoint at) async {
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => const _NoteDialog(),
+    );
+    if (!mounted) {
+      return;
+    }
+    setState(() => _tool = null);
+    if (text != null) {
+      await widget.state
+          .addDrawing(widget.symbol, TextNote(at: at, text: text));
+    }
+  }
+
+  /// Opens the note dialog with the selected note's text and stores the new
+  /// text on save.
+  Future<void> _editSelectedNote() async {
+    final id = _selectedDrawingId;
+    final note = widget.state
+        .drawingsFor(widget.symbol)
+        .whereType<TextNote>()
+        .where((d) => d.id == id)
+        .firstOrNull;
+    if (note == null) {
+      return;
+    }
+    final text = await showDialog<String>(
+      context: context,
+      builder: (_) => _NoteDialog(initial: note.text),
+    );
+    if (!mounted || text == null) {
+      return;
+    }
+    await widget.state.updateDrawing(widget.symbol, note.withText(text));
+  }
+
   /// The length of one candle of [interval].
   static Duration _intervalLength(String interval) => switch (interval) {
         '15m' => const Duration(minutes: 15),
@@ -163,8 +202,10 @@ class _ChartScreenState extends State<ChartScreen> {
     if (id == null) {
       return;
     }
+    // Only lines carry alerts (011 research D1).
     final drawing = widget.state
         .drawingsFor(widget.symbol)
+        .whereType<LineDrawing>()
         .where((d) => d.id == id)
         .firstOrNull;
     if (drawing == null) {
@@ -215,6 +256,13 @@ class _ChartScreenState extends State<ChartScreen> {
 
   /// The drawing tools, and the actions on the selected drawing.
   Widget _buildToolRow(AppStrings strings) {
+    final selectedId = _selectedDrawingId;
+    final selected = selectedId == null
+        ? null
+        : widget.state
+            .drawingsFor(widget.symbol)
+            .where((d) => d.id == selectedId)
+            .firstOrNull;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
@@ -233,8 +281,30 @@ class _ChartScreenState extends State<ChartScreen> {
             icon: const Icon(Icons.trending_up),
             onPressed: () => _toggleTool(DrawingTool.trend),
           ),
+          IconButton(
+            key: const Key('tool-fib'),
+            tooltip: strings.toolFibonacci,
+            isSelected: _tool == DrawingTool.fib,
+            icon: const Icon(Icons.format_line_spacing),
+            onPressed: () => _toggleTool(DrawingTool.fib),
+          ),
+          IconButton(
+            key: const Key('tool-text'),
+            tooltip: strings.toolText,
+            isSelected: _tool == DrawingTool.text,
+            icon: const Icon(Icons.text_fields),
+            onPressed: () => _toggleTool(DrawingTool.text),
+          ),
           const Spacer(),
-          if (_selectedDrawingId != null)
+          if (selected is TextNote)
+            IconButton(
+              key: const Key('drawing-edit'),
+              tooltip: strings.noteEditTitle,
+              icon: const Icon(Icons.edit_outlined),
+              onPressed: _editSelectedNote,
+            ),
+          // Only lines carry alerts (011 research D1).
+          if (selected is LineDrawing)
             IconButton(
               key: const Key('drawing-alert'),
               tooltip: strings.alert,
@@ -471,6 +541,7 @@ class _ChartScreenState extends State<ChartScreen> {
           selectedDrawingId: _selectedDrawingId,
           interval: _intervalLength(interval),
           onPlace: _place,
+          onPlaceNote: (at) => _placeNote(at).ignore(),
           onSelect: (id) => setState(() => _selectedDrawingId = id),
           onMove: (drawing) =>
               widget.state.updateDrawing(widget.symbol, drawing).ignore(),
@@ -500,6 +571,70 @@ class _ChartScreenState extends State<ChartScreen> {
           ],
         );
       },
+    );
+  }
+}
+
+/// Asks for the text of a note (011 research D7); pops the trimmed text, or
+/// null when cancelled. Owns its controller, so closing never disposes it
+/// during the closing animation.
+class _NoteDialog extends StatefulWidget {
+  const _NoteDialog({this.initial});
+
+  /// The text of the note being edited; null when placing a new one.
+  final String? initial;
+
+  @override
+  State<_NoteDialog> createState() => _NoteDialogState();
+}
+
+class _NoteDialogState extends State<_NoteDialog> {
+  late final TextEditingController _controller =
+      TextEditingController(text: widget.initial ?? '');
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    return AlertDialog(
+      key: const Key('note-dialog'),
+      title: Text(
+        widget.initial == null ? strings.noteAddTitle : strings.noteEditTitle,
+      ),
+      content: TextField(
+        key: const Key('note-field'),
+        controller: _controller,
+        autofocus: true,
+        maxLength: TextNote.maxLength,
+        minLines: 1,
+        maxLines: 4,
+        keyboardType: TextInputType.multiline,
+        decoration: InputDecoration(hintText: strings.noteHint),
+      ),
+      actions: [
+        TextButton(
+          key: const Key('note-cancel'),
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(strings.cancel),
+        ),
+        ListenableBuilder(
+          listenable: _controller,
+          builder: (context, _) {
+            final text = _controller.text.trim();
+            return TextButton(
+              key: const Key('note-save'),
+              onPressed:
+                  text.isEmpty ? null : () => Navigator.of(context).pop(text),
+              child: Text(strings.save),
+            );
+          },
+        ),
+      ],
     );
   }
 }

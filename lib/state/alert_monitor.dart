@@ -161,6 +161,10 @@ class AlertMonitor extends ChangeNotifier {
   void _onPrice(PriceUpdate update) {
     final time = _now();
     for (final drawing in state.drawingsFor(update.symbol)) {
+      // Only lines carry alerts (011 research D1).
+      if (drawing is! LineDrawing) {
+        continue;
+      }
       final alert = drawing.alert;
       if (alert == null || alert.state != AlertState.waiting) {
         continue;

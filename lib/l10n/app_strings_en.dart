@@ -223,8 +223,19 @@ final class AppStringsEn extends AppStrings {
   String get toolHorizontalLine => 'Horizontal line';
   @override
   String get toolTrendLine => 'Trend line';
+
+  @override
+  String get toolFibonacci => 'Fibonacci retracement';
+  @override
+  String get toolText => 'Text';
   @override
   String get deleteDrawing => 'Delete drawing';
+  @override
+  String get noteAddTitle => 'Add text';
+  @override
+  String get noteEditTitle => 'Edit text';
+  @override
+  String get noteHint => 'Enter text';
   @override
   String get alert => 'Alert';
   @override

@@ -165,7 +165,18 @@ abstract class AppStrings {
 
   String get toolHorizontalLine;
   String get toolTrendLine;
+  String get toolFibonacci;
+  String get toolText;
   String get deleteDrawing;
+
+  /// Title of the note dialog when placing a note.
+  String get noteAddTitle;
+
+  /// Title of the note dialog when editing, and the edit button's tooltip.
+  String get noteEditTitle;
+
+  /// Hint of the note text field.
+  String get noteHint;
 
   // Price alerts (009).
 

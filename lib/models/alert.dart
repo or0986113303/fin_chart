@@ -170,7 +170,7 @@ final class Alert {
 /// The price level of [drawing]'s alert at [at] (data-model.md "Alert"): a
 /// horizontal line's price; along a trend line, continuing after its later
 /// point; null before a trend line's earlier point.
-double? alertLevel(Drawing drawing, DateTime at) {
+double? alertLevel(LineDrawing drawing, DateTime at) {
   switch (drawing) {
     case HorizontalLine(:final price):
       return price;

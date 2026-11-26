@@ -2,6 +2,27 @@ import 'package:fin_chart/util/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('formatRatio', () {
+    test('the shortest form of every Fibonacci ratio', () {
+      final ratios = [0.0, 0.236, 0.382, 0.5, 0.618, 0.786, 1.0, 1.618, 2.618];
+      expect([
+        for (final r in ratios) formatRatio(r)
+      ], [
+        '0',
+        '0.236',
+        '0.382',
+        '0.5',
+        '0.618',
+        '0.786',
+        '1',
+        '1.618',
+        '2.618',
+      ]);
+      expect(formatRatio(3.618), '3.618');
+      expect(formatRatio(4.618), '4.618');
+    });
+  });
+
   group('formatPercent', () {
     test('two decimals with the sign', () {
       expect(formatPercent(2.346), '+2.35%');

@@ -28,3 +28,5 @@ android/key.properties
 
 # Install marker
 .kit-installed
+# Widget Preview related
+.widget_preview/

@@ -30,6 +30,7 @@ ChartFrame frameOf(
   double offset = 0,
   List<ChartOverlay> overlays = const [],
   List<ChartBand> bands = const [],
+  Size Function(TextNote note)? noteSize,
 }) =>
     ChartFrame(
       candles: candles,
@@ -39,6 +40,7 @@ ChartFrame frameOf(
       size: const Size(664, 422),
       layout: PaneLayout(plotHeight: 400, subPaneCount: 0, pricePaneIndex: 0),
       interval: hour,
+      noteSize: noteSize,
     );
 
 void main() {
@@ -228,6 +230,174 @@ void main() {
           hitDrawing(
               lines, Offset(bx + 40, by - 40 * (ay - by) / (bx - ax)), f),
           isNull);
+    });
+
+    group('Fibonacci retracement', () {
+      // First point at hour 16 and 112, second at hour 12 and 124 (set right
+      // to left): the levels span x 120..360 and lie at 124 - 12 r, about
+      // 26 px or more apart (18.8 px per price unit).
+      final first = ChartPoint(t0.add(hour * 16), 112);
+      final second = ChartPoint(t0.add(hour * 12), 124);
+      final fib = FibRetracement(id: 'd4', first: first, second: second);
+      final fx = f.xOfTime(first.time);
+      final sx = f.xOfTime(second.time);
+      final fy = f.yOf(first.price);
+      final sy = f.yOf(second.price);
+
+      test('its points are ends 0 and 1', () {
+        expect(
+            hitDrawing([fib], Offset(fx + 6, fy - 6), f), (id: 'd4', end: 0));
+        expect(
+            hitDrawing([fib], Offset(sx - 6, sy + 6), f), (id: 'd4', end: 1));
+      });
+
+      test('a level segment inside the time span is the whole drawing', () {
+        // Level 0.5 at 118, 20 px right of the left end, where the joining
+        // line is at 123.
+        final y = f.yOf(118);
+        expect(hitDrawing([fib], Offset(sx + 20, y + 8), f),
+            (id: 'd4', end: null));
+        // Level 0.236 near the right end, where the joining line is at 113.
+        final y236 = f.yOf(fib.levels[1].price);
+        expect(
+            hitDrawing([fib], Offset(fx - 20, y236), f), (id: 'd4', end: null));
+      });
+
+      test('the joining line is the whole drawing', () {
+        final mid = Offset((fx + sx) / 2, (fy + sy) / 2);
+        // 15 % along the line it is at 122.2, about 19 px from level 0.236
+        // (121.168) and 34 px from level 0 (124).
+        final quarter = Offset(sx + (fx - sx) * 0.15, sy + (fy - sy) * 0.15);
+        expect(hitDrawing([fib], quarter, f), (id: 'd4', end: null));
+        expect(hitDrawing([fib], mid, f), (id: 'd4', end: null));
+      });
+
+      test('beside a level but outside the time span nothing is hit', () {
+        final y = f.yOf(118);
+        expect(hitDrawing([fib], Offset(sx - 40, y), f), isNull);
+        expect(hitDrawing([fib], Offset(fx + 40, y), f), isNull);
+        // Between two levels and off the joining line.
+        final between =
+            (f.yOf(fib.levels[3].price) + f.yOf(fib.levels[4].price)) / 2;
+        expect(hitDrawing([fib], Offset(sx + 5, between), f), isNull);
+      });
+
+      test('a later drawing over it wins; an earlier one does not', () {
+        const line = HorizontalLine(id: 'd1', price: 118);
+        final y = f.yOf(118);
+        expect(hitDrawing([fib, line], Offset(sx + 20, y), f)?.id, 'd1');
+        expect(hitDrawing([line, fib], Offset(sx + 20, y), f)?.id, 'd4');
+      });
+
+      test('a flat retracement is hit on its one level', () {
+        final flat = FibRetracement(
+          id: 'd5',
+          first: ChartPoint(t0.add(hour * 16), 118),
+          second: ChartPoint(t0.add(hour * 12), 118),
+        );
+        expect(hitDrawing([flat], Offset((fx + sx) / 2, f.yOf(118) + 5), f),
+            (id: 'd5', end: null));
+      });
+
+      test('far extension levels never widen the price range', () {
+        CandleChartPainter painter(List<Drawing> drawings) =>
+            CandleChartPainter(
+              candles: hourly(20),
+              overlays: const [],
+              visible: 10,
+              offset: 0,
+              selected: null,
+              showTime: true,
+              textColor: const Color(0xFF000000),
+              gridColor: const Color(0xFF000000),
+              drawings: drawings,
+              interval: hour,
+            );
+        // A rise from 110 to 130 puts level 4.618 at 130 - 4.618 * 20.
+        final far = FibRetracement(
+          id: 'd6',
+          first: ChartPoint(t0.add(hour * 12), 1000),
+          second: ChartPoint(t0.add(hour * 16), 2000),
+        );
+        final without = painter(const []).frame(const Size(664, 422));
+        final withFar = painter([far]).frame(const Size(664, 422));
+        expect(withFar.lo, without.lo);
+        expect(withFar.hi, without.hi);
+      });
+    });
+
+    group('text note', () {
+      // Every note box is 80 x 20 here; the plot area is 600 wide with 60 px
+      // per candle, so hour 14 is at x 240.
+      Size fixed(TextNote note) => const Size(80, 20);
+      final boxed = frameOf(hourly(20), noteSize: fixed);
+      final note = TextNote(
+        id: 'd7',
+        at: ChartPoint(t0.add(hour * 14), 115),
+        text: 'breakout',
+      );
+
+      test('the box starts at the anchor and is centred on it', () {
+        expect(boxed.xOfTime(note.at.time), closeTo(240, 1e-9));
+        expect(
+          boxed.noteRect(note),
+          Rect.fromLTWH(240, y115 - 10, 80, 20),
+        );
+      });
+
+      test('a box at the right edge is shifted left to end at the plot edge',
+          () {
+        final right = TextNote(
+          id: 'd8',
+          at: ChartPoint(t0.add(hour * 19), 115),
+          text: 'late',
+        );
+        // The anchor is at x 540; 540 + 80 would pass 600.
+        final rect = boxed.noteRect(right);
+        expect(rect.right, closeTo(600, 1e-9));
+        expect(rect.left, closeTo(520, 1e-9));
+      });
+
+      test('inside the box (4 px more) or at the anchor hits the note', () {
+        expect(hitDrawing([note], Offset(240 + 70, y115 + 5), boxed),
+            (id: 'd7', end: null));
+        expect(hitDrawing([note], Offset(240 + 83, y115 + 13), boxed),
+            (id: 'd7', end: null));
+        expect(hitDrawing([note], Offset(240 - 10, y115), boxed),
+            (id: 'd7', end: null));
+        expect(hitDrawing([note], Offset(240 + 90, y115), boxed), isNull);
+        expect(hitDrawing([note], Offset(240 + 40, y115 + 16), boxed), isNull);
+      });
+
+      test('without noteSize only the anchor hits', () {
+        expect(f.noteRect(note), Rect.fromLTWH(240, y115, 0, 0));
+        expect(hitDrawing([note], Offset(240 + 8, y115), f),
+            (id: 'd7', end: null));
+        expect(hitDrawing([note], Offset(240 + 40, y115), f), isNull);
+      });
+
+      test('a note in the empty area keeps its x when a candle is appended',
+          () {
+        // Anchored two hours after the newest candle, with three empty slots
+        // in view; the next candle moves the view by one slot (follow).
+        final ahead = TextNote(
+          id: 'd9',
+          at: ChartPoint(t0.add(hour * 21), 115),
+          text: 'next',
+        );
+        final before =
+            frameOf(hourly(20), offset: -3, noteSize: fixed).noteRect(ahead);
+        final after =
+            frameOf(hourly(21), offset: -2, noteSize: fixed).noteRect(ahead);
+        expect(before.left, closeTo(after.left, 1e-9));
+        expect(before.left, closeTo(600 - 2 * 60, 1e-9));
+      });
+
+      test('a later note over a line wins', () {
+        const line = HorizontalLine(id: 'd1', price: 115);
+        expect(hitDrawing([line, note], Offset(260, y115), boxed)?.id, 'd7');
+        expect(hitDrawing([note, line], Offset(260, y115), boxed)?.id, 'd1');
+      });
     });
   });
 }
