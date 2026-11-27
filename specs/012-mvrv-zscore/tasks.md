@@ -150,41 +150,41 @@ shows that day's value; restart keeps it on for BTCUSDT only (spec.md US1)
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T021 [P] [US1] Alignment tests for daily candles in test/indicators/mvrv_test.dart: `mvrvForCandles()` with the
+- [X] T021 [P] [US1] Alignment tests for daily candles in test/indicators/mvrv_test.dart: `mvrvForCandles()` with the
   1-day interval: a candle's own UTC day, days before the series and a gap → null, and the newest day without a
   published value → null (FR-009, no estimate) (data-model.md `mvrvForCandles`); `mvrvAxisRange()`: always includes 0,
   widens to extreme values (10, −1), is not raised to 7 when the values stay low (data-model.md `mvrvAxisRange`)
-- [ ] T022 [US1] SC-002 test (same file as T021, written after it) in test/indicators/mvrv_test.dart: a recorded BTC fixture (a few hundred days in
+- [X] T022 [US1] SC-002 test (same file as T021, written after it) in test/indicators/mvrv_test.dart: a recorded BTC fixture (a few hundred days in
   test/indicators/fixtures/, taken from the real response shape) and five sampled days computed with an independent
   two-pass formula match `mvrvZScore()` to two decimals
-- [ ] T023 [US1] Widget flows in test/widget/app_flow_test.dart with `FakeOnChainRepository`: `mvrv-switch` on BTCUSDT 1d
+- [X] T023 [US1] Widget flows in test/widget/app_flow_test.dart with `FakeOnChainRepository`: `mvrv-switch` on BTCUSDT 1d
   adds the sub-pane and the legend `MVRV Z <value>` in three taps from the chart (indicators button, switch, close;
   SC-001); the candles show while the fake's values are gated (SC-003); long-press shows that day's value; the newest
   day without a value shows `MVRV Z —` (FR-009); pane order up / down and off; restart keeps it for BTCUSDT and not
   ETHUSDT; a failure shows `mvrv-retry`, a live candle pushed meanwhile still updates the chart (SC-005), and tapping
   the retry loads the values; Traditional Chinese and English texts (contracts/mvrv-pane.md "Chart sub-pane",
   "IndicatorSheet")
-- [ ] T024 [P] [US1] SC-004: a case with the MVRV pane on 1 000 candles in test/widget/candle_chart_paint_test.dart,
+- [X] T024 [P] [US1] SC-004: a case with the MVRV pane on 1 000 candles in test/widget/candle_chart_paint_test.dart,
   same 2 ms limit
 
 ### Implementation for User Story 1
 
-- [ ] T025 [US1] `mvrvForCandles()` for intervals of one day or less and `mvrvAxisRange()` in lib/indicators/mvrv.dart
+- [X] T025 [US1] `mvrvForCandles()` for intervals of one day or less and `mvrvAxisRange()` in lib/indicators/mvrv.dart
   (data-model.md `mvrvForCandles`, `mvrvAxisRange`; research.md D6, D7)
-- [ ] T026 [US1] Add `mvrvLoading` and `mvrvUnavailable` to lib/l10n/app_strings.dart, then
+- [X] T026 [US1] Add `mvrvLoading` and `mvrvUnavailable` to lib/l10n/app_strings.dart, then
   lib/l10n/app_strings_zh_hant.dart and lib/l10n/app_strings_en.dart (contracts/mvrv-pane.md "AppStrings")
-- [ ] T027 [US1] `MvrvPane` and `MvrvPaneStatus` in lib/widgets/candle_chart.dart (data-model.md "MvrvPane"), then the
+- [X] T027 [US1] `MvrvPane` and `MvrvPaneStatus` in lib/widgets/candle_chart.dart (data-model.md "MvrvPane"), then the
   painter branches `_range()` (through `mvrvAxisRange()`), `_drawAxisLabels()`, the paint `switch`
   (zones, zero line, line with breaks) and `_SubPaneLegend` (two decimals, `—`, status texts, `mvrv-retry` not under
   `IgnorePointer`) (research.md D7)
-- [ ] T028 [US1] `FinChartApp.onChain` and the app-owned `MvrvFeed` in lib/app.dart, passed to `ChartScreen` and the
+- [X] T028 [US1] `FinChartApp.onChain` and the app-owned `MvrvFeed` in lib/app.dart, passed to `ChartScreen` and the
   indicator sheet; `CoinMetricsRepository()` in lib/main.dart (research.md D5)
-- [ ] T029 [US1] In lib/screens/chart_screen.dart: `_subPane(ChartPane.mvrv, …)` builds `MvrvPane` from the feed
+- [X] T029 [US1] In lib/screens/chart_screen.dart: `_subPane(ChartPane.mvrv, …)` builds `MvrvPane` from the feed
   (`stateOf()`, `mvrvForCandles()`, upper zone for `mvrvUpperZoneAsset`), listens to the feed, calls `ensure()` on open
   without waiting (data-model.md "ChartScreen / IndicatorSheet")
-- [ ] T030 [US1] `mvrv-switch` (title `MVRV Z`, `setMvrv()`) in lib/widgets/indicator_sheet.dart
+- [X] T030 [US1] `mvrv-switch` (title `MVRV Z`, `setMvrv()`) in lib/widgets/indicator_sheet.dart
   (contracts/mvrv-pane.md "IndicatorSheet")
-- [ ] T031 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T031 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
@@ -206,12 +206,19 @@ week show the same values (spec.md US2)
 - [ ] T033 [US2] Widget flows in test/widget/app_flow_test.dart: switching 1d → 1h → 1w keeps the sub-pane and shows the
   expected legend values; a live 1h candle of a new UTC day shows `—`; `ensure()` is called again on an interval switch
   and on resume (fake request log, no request when fresh)
+- [X] T033a [US2] FR-011 tests (owner report 2026-11-27: on 15m the pane stayed empty): `mvrvLatest()` in
+  test/indicators/mvrv_test.dart, `formatUtcDate()` in test/util/, and a widget flow in test/widget/app_flow_test.dart:
+  15m candles all after the latest published day show `Key('mvrv-legend-latest')` with its value and date, in both
+  languages; a candle inside a gap still shows `—`
 
 ### Implementation for User Story 2
 
 - [ ] T034 [US2] Weekly alignment in `mvrvForCandles()` in lib/indicators/mvrv.dart (research.md D6)
 - [ ] T035 [US2] In lib/screens/chart_screen.dart: pass the interval length to `mvrvForCandles()`, call `ensure()` on
   interval switch and in the lifecycle `onShow`
+- [X] T035a [US2] FR-011: `mvrvLatest()` in lib/indicators/mvrv.dart, `formatUtcDate()` in lib/util/format.dart,
+  `mvrvLatest(value, date)` in `AppStrings` (both languages), `MvrvPane.latest` and the legend branch in
+  lib/widgets/candle_chart.dart, set from the ready series in lib/screens/chart_screen.dart
 - [ ] T036 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
@@ -241,7 +248,8 @@ disabled switch with the reason (spec.md US3)
 - [ ] T038 [US3] Add `mvrvUnsupported` to lib/l10n/app_strings.dart, then lib/l10n/app_strings_zh_hant.dart and
   lib/l10n/app_strings_en.dart (contracts/mvrv-pane.md "AppStrings")
 - [ ] T039 [US3] In lib/widgets/indicator_sheet.dart: `ensureCatalog()` when the sheet opens; `mvrv-switch` disabled
-  with subtitle `mvrvUnsupported` for `MvrvSupport.unsupported` (data-model.md `MvrvFeed.support`)
+  with subtitle `mvrvUnsupported` for `MvrvSupport.unsupported` (data-model.md `MvrvFeed.support`); the sheet gets the
+  `MvrvFeed` here (T028 passed it to `ChartScreen` only, the sheet had no use for it before this task)
 - [ ] T040 [US3] In lib/screens/chart_screen.dart: `MvrvPaneStatus.unsupported` for an unsupported asset (no `ensure()`
   call), `upperZone` only for `mvrvUpperZoneAsset`
 - [ ] T041 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until

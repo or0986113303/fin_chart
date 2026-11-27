@@ -68,6 +68,12 @@ final class AppStringsEn extends AppStrings {
   @override
   String get paneMvrv => 'MVRV Z';
   @override
+  String get mvrvLoading => 'Loading…';
+  @override
+  String get mvrvUnavailable => 'Values unavailable – tap to retry';
+  @override
+  String mvrvLatest(String value, String date) => 'Latest $value ($date)';
+  @override
   String get cvdLabelNone => 'CVD';
   @override
   String get cvdLabelDaily => 'CVD (daily)';

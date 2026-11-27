@@ -13,8 +13,11 @@ import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/indicators/mvrv.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
+import '../support/fake_onchain_repository.dart';
 import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -2921,6 +2924,237 @@ void main() {
         await tapBack(tester);
         expect(find.text(zh.watchlistTitle), findsOneWidget);
       });
+    });
+  });
+
+  group('MVRV Z-Score', () {
+    // Values for the first 299 of the 300 fake days; the newest day has none
+    // published yet.
+    final days = mvrvDays(
+      DateTime.utc(2024),
+      299,
+      marketValue: (i) => 1000.0 + i * i,
+      mvrv: (i) => 1.5 + (i % 10) / 10,
+    );
+    final z = mvrvZScore(days);
+    late FakeOnChainRepository onChain;
+
+    setUp(() {
+      onChain = FakeOnChainRepository(days: {'btc': days});
+    });
+
+    /// Starts the app with the fake on-chain source and opens BTCUSDT (1d).
+    Future<void> openBtc(
+      WidgetTester tester, {
+      AppState? appState,
+      FakeRepository? market,
+    }) async {
+      await tester.pumpWidget(
+        FinChartApp(
+          state: appState ?? state,
+          repository: market ?? FakeRepository(),
+          onChain: onChain,
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+    }
+
+    /// Turns MVRV Z on or off in three taps from the chart: the indicators
+    /// button, the switch, and the barrier above the sheet.
+    Future<void> toggleMvrv(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, const Key('mvrv-switch'));
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+    }
+
+    String mvrvLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('mvrv-legend-value'))).data!;
+
+    MvrvPane mvrvPane(WidgetTester tester) => tester
+        .widget<CandleChart>(find.byType(CandleChart))
+        .subPanes
+        .whereType<MvrvPane>()
+        .single;
+
+    testWidgets(
+        'three taps add the sub-pane; the newest day shows a dash and a long '
+        'press shows the value of that day', (tester) async {
+      await openBtc(tester);
+      expect(find.byKey(const Key('mvrv-legend-value')), findsNothing);
+      expect(onChain.dayRequests('btc'), 0, reason: 'nothing while off');
+
+      await toggleMvrv(tester);
+      expect(find.byKey(const Key('mvrv-switch')), findsNothing,
+          reason: 'the sheet is closed');
+      expect(state.setupFor('BTCUSDT').mvrv.enabled, isTrue);
+      expect(onChain.dayRequests('btc'), 1);
+      expect(find.text('MVRV Z'), findsOneWidget);
+      expect(mvrvLegend(tester), '—');
+      expect(mvrvPane(tester).upperZone, isTrue);
+      expect(mvrvPane(tester).values, hasLength(300));
+
+      final gesture =
+          await tester.startGesture(tester.getCenter(find.byType(CandleChart)));
+      await tester.pump(const Duration(seconds: 1));
+      final shown = [
+        for (var i = 0; i < 300; i++)
+          if (find
+              .text(
+                  formatTime(FakeRepository.candleAt(i).time, withTime: false))
+              .evaluate()
+              .isNotEmpty)
+            i,
+      ].single;
+      expect(
+        mvrvLegend(tester),
+        z[FakeRepository.candleAt(shown).time]!.toStringAsFixed(2),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    // FR-011 (owner report 2026-11-27: on 15m every visible candle was after
+    // the latest published day and the pane looked broken).
+    String latestText(AppStrings strings) {
+      final day = FakeRepository.candleAt(298).time;
+      return strings.mvrvLatest(z[day]!.toStringAsFixed(2), formatUtcDate(day));
+    }
+
+    Finder latestLegend() => find.byKey(const Key('mvrv-legend-latest'));
+
+    testWidgets(
+        'a candle after the latest published day also shows that day; a '
+        'candle with a value does not', (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      await openBtc(tester);
+      expect(mvrvLegend(tester), '—');
+      expect(tester.widget<Text>(latestLegend()).data, latestText(zh));
+
+      final gesture =
+          await tester.startGesture(tester.getCenter(find.byType(CandleChart)));
+      await tester.pump(const Duration(seconds: 1));
+      expect(mvrvLegend(tester), isNot('—'));
+      expect(latestLegend(), findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(latestLegend(), findsOneWidget);
+    });
+
+    testWidgets('the latest published day in English', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      await openBtc(tester);
+      final day = FakeRepository.candleAt(298).time;
+      expect(
+        tester.widget<Text>(latestLegend()).data,
+        'Latest ${z[day]!.toStringAsFixed(2)} (${formatUtcDate(day)})',
+      );
+    });
+
+    testWidgets('the candles do not wait for the values', (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      onChain.daysGate = Completer<void>();
+      await openBtc(tester);
+      expect(find.byKey(const Key('price-legend')), findsOneWidget);
+      expect(find.byKey(const Key('mvrv-legend-status')), findsOneWidget);
+      expect(find.text(zh.mvrvLoading), findsOneWidget);
+      expect(find.byKey(const Key('mvrv-legend-value')), findsNothing);
+
+      onChain.daysGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(zh.mvrvLoading), findsNothing);
+      expect(mvrvLegend(tester), '—');
+      expect(onChain.dayRequests('btc'), 1);
+    });
+
+    testWidgets(
+        'a failure offers a retry; live candles go on meanwhile and the retry '
+        'loads the values', (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      onChain.daysError = StateError('offline');
+      final market = FakeRepository()..enableLive();
+      await openBtc(tester, market: market);
+      expect(find.byKey(const Key('mvrv-retry')), findsOneWidget);
+      expect(find.text(zh.mvrvUnavailable), findsOneWidget);
+      expect(mvrvPane(tester).status, MvrvPaneStatus.unavailable);
+
+      market.pushCandle(FakeRepository.candleAt(299, close: 1234.5));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data,
+        contains('1234.50'),
+      );
+      expect(find.byKey(const Key('mvrv-retry')), findsOneWidget);
+      expect(onChain.dayRequests('btc'), 1);
+
+      onChain.daysError = null;
+      await tester.tap(find.byKey(const Key('mvrv-retry')));
+      await tester.pumpAndSettle();
+      expect(onChain.dayRequests('btc'), 2);
+      expect(find.byKey(const Key('mvrv-retry')), findsNothing);
+      expect(mvrvLegend(tester), '—');
+    });
+
+    testWidgets('the pane takes part in the pane order and can be turned off',
+        (tester) async {
+      await openBtc(tester);
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tapVisible(tester, const Key('rsi-switch'));
+      await tapVisible(tester, const Key('mvrv-switch'));
+      double top(String key) => tester.getTopLeft(find.byKey(Key(key))).dy;
+      expect(top('rsi-legend-value'), lessThan(top('mvrv-legend-value')));
+
+      // Above MACD, then above RSI.
+      await tapVisible(tester, const Key('pane-up-mvrv'));
+      await tapVisible(tester, const Key('pane-up-mvrv'));
+      final order = state.setupFor('BTCUSDT').paneOrder;
+      expect(order.indexOf(ChartPane.mvrv),
+          lessThan(order.indexOf(ChartPane.rsi)));
+      expect(top('mvrv-legend-value'), lessThan(top('rsi-legend-value')));
+
+      await tapVisible(tester, const Key('pane-down-mvrv'));
+      expect(top('rsi-legend-value'), lessThan(top('mvrv-legend-value')));
+
+      await tapVisible(tester, const Key('mvrv-switch'));
+      expect(find.byKey(const Key('mvrv-legend-value')), findsNothing);
+      expect(find.text(zh.paneOff(zh.paneMvrv)), findsOneWidget);
+    });
+
+    testWidgets('a restart keeps it on for BTCUSDT and not for ETHUSDT',
+        (tester) async {
+      await openBtc(tester);
+      await toggleMvrv(tester);
+
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await tester.pumpWidget(const SizedBox());
+      await openBtc(tester, appState: restarted);
+      expect(mvrvLegend(tester), '—');
+
+      await tapBack(tester);
+      await tester.tap(find.text('ETHUSDT'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('mvrv-legend-value')), findsNothing);
+      expect(restarted.setupFor('ETHUSDT').mvrv.enabled, isFalse);
+    });
+
+    testWidgets('English texts', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      onChain.daysGate = Completer<void>();
+      await openBtc(tester);
+      expect(find.text('MVRV Z'), findsOneWidget);
+      expect(find.text('Loading…'), findsOneWidget);
+
+      onChain.daysError = StateError('offline');
+      onChain.daysGate!.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Values unavailable – tap to retry'), findsOneWidget);
     });
   });
 }

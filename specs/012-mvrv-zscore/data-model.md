@@ -19,7 +19,8 @@ A row of the source with a missing, unparsable or non-positive value is skipped 
 | --- | --- |
 | `mvrvZScore(List<MvrvDay> days)` → `Map<DateTime, double>` | `days` in ascending order; for each day `i`, `z_i = (mc_i − realized_i) / σ_i` with `σ_i` the population standard deviation of `mc_0 … mc_i` (Welford); days with `σ_i == 0` (the first day, a constant series) are left out. Keys are UTC midnights |
 | `mvrvForCandles(List<Candle> candles, Duration interval, Map<DateTime, double> z)` → `List<double?>` | one entry per candle: `interval ≤ 1 day` → `z[utcDay(candle.time)]`; `interval == 7 days` → the value of the latest key in `[utcDay(start), utcDay(start) + 7 days)`; missing → `null` |
-| `mvrvAxisRange(Iterable<double?> visible)` → `(double lo, double hi)` | the range of the non-null values extended to include 0, with 6 % padding as the other sub-panes; never raised to include 7 (the upper zone is drawn only where it falls inside); no values → `(-1, 1)` |
+| `mvrvLatest(Map<DateTime, double> z)` → `MvrvLatest?` (record `({DateTime day, double value})`) | the latest key and its value; empty → `null` (FR-011) |
+| `mvrvAxisRange(Iterable<double?> visible)` → `(double lo, double hi)` | the range of the non-null values extended to include 0, with 8 % padding as the other sub-panes; never raised to include 7 (the upper zone is drawn only where it falls inside); no values → `(-1, 1)` |
 
 ## baseAssetOf (new, `lib/models/mvrv_day.dart`, pure)
 
@@ -98,7 +99,9 @@ Errors: `MarketDataException.network(detail)` / `.status(code, detail)` (unchang
 
 `final class MvrvPane extends SubPane`: `values` (`List<double?>`, per candle), `upperZone` (`bool`), `status`
 (`MvrvPaneStatus`: `ready`, `loading`, `unavailable`, `unsupported`), `onRetry` (`VoidCallback?`, used when
-`unavailable`). Painting, range, axis labels and legend: research D7.
+`unavailable`), `latest` (`MvrvLatest?`, from `mvrvLatest()` when ready). Painting, range, axis labels and legend:
+research D7; a legend candle without a value whose UTC day is after `latest.day` shows `mvrvLatest(value, date)` with
+`Key('mvrv-legend-latest')` (FR-011), the date from `formatUtcDate()` in `lib/util/format.dart`.
 
 ## ChartScreen / IndicatorSheet (changed)
 

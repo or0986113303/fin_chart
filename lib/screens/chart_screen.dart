@@ -5,7 +5,10 @@ import '../data/market_repository.dart';
 import '../indicators/bollinger.dart';
 import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
+import '../indicators/mvrv.dart';
 import '../indicators/rsi.dart';
+import '../models/mvrv_day.dart';
+import '../state/mvrv_feed.dart';
 import '../indicators/volume_delta.dart';
 import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
@@ -34,9 +37,14 @@ class ChartScreen extends StatefulWidget {
     required this.state,
     required this.repository,
     this.monitor,
+    this.mvrv,
   });
 
   static const List<String> intervals = ChartRoute.intervals;
+
+  /// MVRV Z-Scores shared by the whole app; none in tests that build the
+  /// screen alone (the sub-pane then says the asset is unsupported).
+  final MvrvFeed? mvrv;
 
   /// Asks for notification permission when an alert is turned on; none in
   /// tests that build the screen alone.
@@ -79,13 +87,46 @@ class _ChartScreenState extends State<ChartScreen> {
       onHide: _feed.pause,
       onShow: _feed.resume,
     );
+    _mvrvOn = widget.state.setupFor(widget.symbol).mvrv.enabled;
+    widget.state.addListener(_onStateChanged);
+    // After this build: the feed notifies as soon as a load starts.
+    Future.microtask(_ensureMvrv).ignore();
   }
 
   @override
   void dispose() {
+    widget.state.removeListener(_onStateChanged);
     _lifecycle?.dispose();
     _feed.dispose();
     super.dispose();
+  }
+
+  /// Whether the MVRV sub-pane of this symbol was on at the last state
+  /// change, so turning it on loads its values once.
+  bool _mvrvOn = false;
+
+  void _onStateChanged() {
+    final on = widget.state.setupFor(widget.symbol).mvrv.enabled;
+    if (on && !_mvrvOn) {
+      _ensureMvrv();
+    }
+    _mvrvOn = on;
+  }
+
+  /// Asks the feed for this symbol's MVRV values when the sub-pane is on;
+  /// the feed decides whether a request is due. Never awaited: the candles
+  /// do not wait for on-chain values (SC-003).
+  void _ensureMvrv() {
+    final feed = widget.mvrv;
+    final asset = baseAssetOf(widget.symbol);
+    if (!mounted ||
+        feed == null ||
+        asset == null ||
+        !widget.state.setupFor(widget.symbol).mvrv.enabled ||
+        feed.support(widget.symbol) == MvrvSupport.unsupported) {
+      return;
+    }
+    feed.ensure(asset).ignore();
   }
 
   void _setInterval(String interval) {
@@ -417,8 +458,40 @@ class _ChartScreenState extends State<ChartScreen> {
       case ChartPane.price:
         return null;
       case ChartPane.mvrv:
-        // Built from the on-chain feed in US1 (012 tasks T029).
-        return null;
+        if (!setup.mvrv.enabled) {
+          return null;
+        }
+        final feed = widget.mvrv;
+        final asset = baseAssetOf(widget.symbol);
+        if (feed == null ||
+            asset == null ||
+            feed.support(widget.symbol) == MvrvSupport.unsupported) {
+          return const MvrvPane(
+            values: [],
+            upperZone: false,
+            status: MvrvPaneStatus.unsupported,
+          );
+        }
+        final upperZone = asset == mvrvUpperZoneAsset;
+        return switch (feed.stateOf(asset)) {
+          MvrvReady(:final z) => MvrvPane(
+              values:
+                  mvrvForCandles(candles, _intervalLength(_feed.interval), z),
+              upperZone: upperZone,
+              latest: mvrvLatest(z),
+            ),
+          MvrvLoading() => MvrvPane(
+              values: const [],
+              upperZone: upperZone,
+              status: MvrvPaneStatus.loading,
+            ),
+          MvrvFailed() => MvrvPane(
+              values: const [],
+              upperZone: upperZone,
+              status: MvrvPaneStatus.unavailable,
+              onRetry: () => feed.retry(asset).ignore(),
+            ),
+        };
       case ChartPane.volume:
         final config = setup.volume;
         if (!config.enabled) {
@@ -514,7 +587,7 @@ class _ChartScreenState extends State<ChartScreen> {
     final withTime = interval != '1d' && interval != '1w';
     final viewResetCount = _feed.viewResetCount + _manualResets;
     return ListenableBuilder(
-      listenable: widget.state,
+      listenable: Listenable.merge([widget.state, widget.mvrv]),
       builder: (context, _) {
         // Enabled sub-panes in the user's order; the price pane goes after
         // the sub-panes listed before it.

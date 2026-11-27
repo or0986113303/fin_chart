@@ -1,6 +1,9 @@
+import 'dart:io';
 import 'dart:math' as math;
 
+import 'package:fin_chart/data/coin_metrics_repository.dart';
 import 'package:fin_chart/indicators/mvrv.dart';
+import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/mvrv_day.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -23,6 +26,23 @@ double? twoPass(List<MvrvDay> days) {
   final last = days.last;
   return (last.marketValue - last.realizedValue) / sd;
 }
+
+/// A candle starting at [time]; only the time matters here.
+Candle candleAt(DateTime time) => Candle(
+      time: time,
+      open: 1,
+      high: 1,
+      low: 1,
+      close: 1,
+      volume: 1,
+    );
+
+/// [count] daily candles from [start].
+List<Candle> dailyCandles(DateTime start, int count) => [
+      for (var i = 0; i < count; i++) candleAt(start.add(Duration(days: i))),
+    ];
+
+DateTime day(int i) => d0.add(Duration(days: i));
 
 void main() {
   group('mvrvZScore', () {
@@ -65,6 +85,91 @@ void main() {
           reason: 'day $i',
         );
       }
+    });
+  });
+
+  group('mvrvForCandles on daily candles', () {
+    const oneDay = Duration(days: 1);
+
+    test(
+        'a candle takes its own UTC day; before the series, a gap and the '
+        'newest unpublished day are null', () {
+      final z = {day(1): 0.5, day(2): 1.25, day(4): -0.3};
+      final values = mvrvForCandles(dailyCandles(d0, 6), oneDay, z);
+      expect(values, [null, 0.5, 1.25, null, -0.3, null]);
+    });
+
+    test('a start time in another zone still uses its UTC day', () {
+      final z = {day(1): 0.5, day(2): 1.25};
+      // 23:00 UTC on day 1, as a local time.
+      final late = DateTime.utc(2024, 1, 2, 23).toLocal();
+      expect(mvrvForCandles([candleAt(late)], oneDay, z), [0.5]);
+    });
+
+    test('no values give one null per candle', () {
+      expect(mvrvForCandles(dailyCandles(d0, 3), oneDay, const {}),
+          [null, null, null]);
+      expect(mvrvForCandles(const [], oneDay, {day(0): 1}), isEmpty);
+    });
+  });
+
+  group('mvrvLatest', () {
+    test('the latest day and its value, whatever the map order', () {
+      final latest = mvrvLatest({day(4): -0.3, day(1): 0.5, day(2): 1.25});
+      expect(latest?.day, day(4));
+      expect(latest?.value, -0.3);
+    });
+
+    test('no values give null', () {
+      expect(mvrvLatest(const {}), isNull);
+    });
+  });
+
+  group('SC-002: recorded BTC days', () {
+    // The first 348 days of Bitcoin's series as the Coin Metrics Community
+    // API answered them (recorded on 2026-11-26).
+    final days = parseMvrvDays(
+      File('test/indicators/fixtures/btc_mvrv_2010_2011.json')
+          .readAsStringSync(),
+    );
+
+    test('five sampled days match a two-pass computation to two decimals', () {
+      expect(days, hasLength(348));
+      final candles = [for (final d in days) candleAt(d.day)];
+      final values =
+          mvrvForCandles(candles, const Duration(days: 1), mvrvZScore(days));
+      for (final i in [1, 30, 120, 250, 347]) {
+        final expected = twoPass(days.sublist(0, i + 1))!;
+        expect(values[i], closeTo(expected, 0.005), reason: '${days[i].day}');
+      }
+    });
+  });
+
+  group('mvrvAxisRange', () {
+    test('always includes zero', () {
+      final (lo, hi) = mvrvAxisRange([2, 3, null]);
+      expect(lo, lessThan(0));
+      expect(hi, greaterThan(3));
+      final (lo2, hi2) = mvrvAxisRange([-3, -2]);
+      expect(lo2, lessThan(-3));
+      expect(hi2, greaterThan(0));
+    });
+
+    test('widens to extreme values with the sub-pane padding', () {
+      final (lo, hi) = mvrvAxisRange([10, -1, null, 4]);
+      // 11 wide, 8 % on each side.
+      expect(lo, closeTo(-1 - 0.88, 1e-9));
+      expect(hi, closeTo(10 + 0.88, 1e-9));
+    });
+
+    test('is not raised to the upper zone when the values stay low', () {
+      final (_, hi) = mvrvAxisRange([0.5, 1.5, 2]);
+      expect(hi, lessThan(7));
+    });
+
+    test('no values give (-1, 1)', () {
+      expect(mvrvAxisRange(const []), (-1.0, 1.0));
+      expect(mvrvAxisRange(const [null, null]), (-1.0, 1.0));
     });
   });
 }

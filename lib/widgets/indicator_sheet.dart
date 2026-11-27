@@ -728,6 +728,16 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   ),
                 ),
                 const Divider(height: 32),
+                _subChartHeader(
+                  widget.setup.mvrv.label,
+                  const Key('mvrv-switch'),
+                  widget.setup.mvrv.enabled,
+                  (value) => widget.state.setMvrv(
+                    widget.symbol,
+                    widget.setup.mvrv.copyWith(enabled: value),
+                  ),
+                ),
+                const Divider(height: 32),
                 Text(
                   strings.paneOrderTitle,
                   style: Theme.of(context).textTheme.titleMedium,

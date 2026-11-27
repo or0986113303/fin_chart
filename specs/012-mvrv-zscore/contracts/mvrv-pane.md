@@ -8,7 +8,7 @@
 | --- | --- |
 | `mvrvZScore(days)` | `(mc − mc / mvrv) / σ`, σ = population standard deviation of market values up to the day; no entry where σ = 0 |
 | `mvrvForCandles(candles, interval, z)` | `≤ 1 day`: the candle's UTC day; `7 days`: latest day with a value in the candle's week; else `null` |
-| `mvrvAxisRange(visible)` | covers the non-null values and 0 with 6 % padding; never raised to 7 |
+| `mvrvAxisRange(visible)` | covers the non-null values and 0 with 8 % padding; never raised to 7 |
 | `baseAssetOf(symbol)` | longest quote suffix removed, lower case; `null` without a known suffix |
 | `parseMvrvAssets(body)` | assets with daily `CapMVRVCur` |
 | `parseMvrvDays(body)` | ascending `MvrvDay`s; unreadable rows skipped; malformed body → `FormatException` |
@@ -33,7 +33,7 @@ Requests carry no user data. At most one request per asset in flight; refetch ru
 
 | Situation | Sub-pane | Legend |
 | --- | --- | --- |
-| values loaded | Z line (breaks at `null`), zero line, lower zone `< 0`; upper zone `> 7` for BTC only; axis covers visible values and 0 | `MVRV Z <value, 2 decimals>` or `MVRV Z —` |
+| values loaded | Z line (breaks at `null`), zero line, lower zone `< 0`; upper zone `> 7` for BTC only; axis covers visible values and 0 | `MVRV Z <value, 2 decimals>` or `MVRV Z —`; a candle after the latest published day: `MVRV Z —` + `mvrvLatest(value, date)` (`Key('mvrv-legend-latest')`, FR-011) |
 | loading (no series yet) | empty | `MVRV Z` + `mvrvLoading` |
 | failed (no series) | empty | `mvrvUnavailable` as a button `Key('mvrv-retry')` → `MvrvFeed.retry()` |
 | failed with an older series | the older series | as loaded (the newest days show `—`) |
@@ -48,5 +48,6 @@ The pane takes part in the pane order (`ChartPane.mvrv`, name `MVRV Z`) like the
 | `mvrvUnsupported` | Not available for this asset |
 | `mvrvLoading` | Loading… |
 | `mvrvUnavailable` | Values unavailable – tap to retry |
+| `mvrvLatest(String value, String date)` | Latest {value} ({date}) |
 
 `paneName(ChartPane.mvrv)` returns `MVRV Z` in both languages (abbreviation, not translated).

@@ -63,6 +63,13 @@ String formatRatio(double ratio) => ratio == ratio.truncateToDouble()
 
 String _two(int v) => v.toString().padLeft(2, '0');
 
+/// The UTC date of [time] as `yyyy-MM-dd` (daily on-chain values are UTC
+/// days, whatever the device zone).
+String formatUtcDate(DateTime time) {
+  final t = time.toUtc();
+  return '${t.year}-${_two(t.month)}-${_two(t.day)}';
+}
+
 /// Time axis label. Shows only the date when [withTime] is false.
 String formatTime(DateTime time, {required bool withTime}) {
   final t = time.toLocal();

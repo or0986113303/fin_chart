@@ -106,6 +106,10 @@ disabled and says the indicator is not available for that asset.
 
 - History shorter than the chart: candles before the first published day show "—"; the line starts at the first day.
 - A gap in the published values (a missing day): candles of that day show "—"; the line is broken over the gap.
+- Candles after the latest published day (today, and usually yesterday until the source publishes it): the line ends at
+  the latest published day and nothing is estimated, but the legend of such a candle shows the latest published value
+  with its UTC date (FR-011). On short intervals (for example 15m, where 120 candles cover 30 hours) the whole visible
+  range can lie after it, so without this the sub-pane would look broken (owner report, 2026-11-27).
 - The market value never varied (one published day, or a constant series): the standard deviation is zero; the Z-Score
   of those days is not defined and shows "—".
 - Values far outside the zones (for example 10 or −1): the axis widens to include them; the zones keep their fixed
@@ -144,6 +148,8 @@ disabled and says the indicator is not available for that asset.
 - **FR-008**: When the values cannot be loaded, the sub-pane MUST say so and offer a retry; the rest of the chart MUST
   keep working.
 - **FR-009**: The values MUST be the asset's published daily values (no estimate for the current, unfinished day).
+- **FR-011**: When the legend's candle has no value and starts after the latest published day, the legend MUST show
+  the latest published value (2 decimals) and its UTC date after the "—"; nothing is drawn for that candle (FR-009).
 - **FR-010**: Every new user-visible text (switch label, reason, unavailable message, retry) MUST exist in Traditional
   Chinese and English; "MVRV Z" and numbers are not translated.
 
