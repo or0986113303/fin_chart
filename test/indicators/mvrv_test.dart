@@ -113,6 +113,73 @@ void main() {
     });
   });
 
+  group('mvrvForCandles on intraday candles', () {
+    final z = {day(1): 0.5, day(2): 1.25};
+
+    /// Candles of [step] from 22:00 UTC on day 1 to 02:00 UTC on day 3.
+    List<Candle> intraday(Duration step) => [
+          for (var t = day(1).add(const Duration(hours: 22));
+              t.isBefore(day(3).add(const Duration(hours: 2)));
+              t = t.add(step))
+            candleAt(t),
+        ];
+
+    for (final (name, step) in [
+      ('1h', const Duration(hours: 1)),
+      ('15m', const Duration(minutes: 15)),
+      ('4h', const Duration(hours: 4)),
+    ]) {
+      test('$name candles share their UTC day and step at 00:00 UTC', () {
+        final candles = intraday(step);
+        final values = mvrvForCandles(candles, step, z);
+        for (var i = 0; i < candles.length; i++) {
+          final t = candles[i].time;
+          final expected = t.isBefore(day(2))
+              ? 0.5
+              : t.isBefore(day(3))
+                  ? 1.25
+                  : null;
+          expect(values[i], expected, reason: '$t');
+        }
+      });
+    }
+  });
+
+  group('mvrvForCandles on weekly candles', () {
+    const oneWeek = Duration(days: 7);
+    // d0 is a Monday, as Binance weekly candles start.
+    List<Candle> weeks(int count) => [
+          for (var i = 0; i < count; i++) candleAt(day(i * 7)),
+        ];
+
+    test('a week takes the latest published day inside it', () {
+      final z = {day(0): 0.1, day(3): 0.4, day(6): 0.7, day(7): 1.0};
+      expect(mvrvForCandles(weeks(2), oneWeek, z), [0.7, 1.0]);
+    });
+
+    test('a day of the next week never counts', () {
+      final z = {day(2): 0.3, day(7): 1.0};
+      expect(mvrvForCandles(weeks(1), oneWeek, z), [0.3]);
+    });
+
+    test('a week without published days is null', () {
+      final z = {day(1): 0.2, day(15): 1.6};
+      expect(mvrvForCandles(weeks(3), oneWeek, z), [0.2, null, 1.6]);
+    });
+
+    test('the current week shows its latest day before its last is published',
+        () {
+      // Week 1 runs to day 13; only days 7 to 9 are published so far.
+      final z = {day(6): 0.6, day(7): 0.7, day(8): 0.8, day(9): 0.9};
+      expect(mvrvForCandles(weeks(2), oneWeek, z), [0.6, 0.9]);
+    });
+
+    test('a start time in another zone still uses its UTC days', () {
+      final z = {day(6): 0.6, day(7): 0.7};
+      expect(mvrvForCandles([candleAt(day(0).toLocal())], oneWeek, z), [0.6]);
+    });
+  });
+
   group('mvrvLatest', () {
     test('the latest day and its value, whatever the map order', () {
       final latest = mvrvLatest({day(4): -0.3, day(1): 0.5, day(2): 1.25});

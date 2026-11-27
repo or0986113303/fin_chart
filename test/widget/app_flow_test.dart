@@ -3055,6 +3055,78 @@ void main() {
       );
     });
 
+    testWidgets(
+        'switching 1d → 1h → 1w keeps the sub-pane and aligns the values; a '
+        'live 1h candle of a new UTC day shows a dash', (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      final market = FakeRepository()..enableLive();
+      await openBtc(tester, market: market);
+      double? zOf(int i) => z[FakeRepository.candleAt(i).time];
+      expect(mvrvPane(tester).values[100], zOf(100));
+
+      // The fake candles are one day apart on every interval, so each 1h
+      // candle takes its own day and each 1w candle the latest published day
+      // of the 7 days from its start.
+      await tester.tap(find.widgetWithText(ChoiceChip, '1h'));
+      await tester.pumpAndSettle();
+      expect(mvrvPane(tester).values[100], zOf(100));
+      expect(mvrvLegend(tester), '—');
+
+      market.pushCandle(FakeRepository.candleAt(300), interval: '1h');
+      await tester.pumpAndSettle();
+      expect(mvrvPane(tester).values, hasLength(301));
+      expect(mvrvLegend(tester), '—');
+      expect(latestLegend(), findsOneWidget);
+
+      await tester.tap(find.widgetWithText(ChoiceChip, '1w'));
+      await tester.pumpAndSettle();
+      final values = mvrvPane(tester).values;
+      expect(values[0], zOf(6));
+      expect(values[100], zOf(106));
+      expect(values[295], zOf(298), reason: 'the latest published day');
+      expect(values[299], isNull);
+      expect(onChain.dayRequests('btc'), 1, reason: 'fresh: no new request');
+    });
+
+    testWidgets('an interval switch asks again after a failure',
+        (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      onChain.daysError = StateError('offline');
+      await openBtc(tester);
+      expect(find.byKey(const Key('mvrv-retry')), findsOneWidget);
+      expect(onChain.dayRequests('btc'), 1);
+
+      onChain.daysError = null;
+      await tester.tap(find.widgetWithText(ChoiceChip, '4h'));
+      await tester.pumpAndSettle();
+      expect(onChain.dayRequests('btc'), 2);
+      expect(find.byKey(const Key('mvrv-retry')), findsNothing);
+      expect(mvrvLegend(tester), '—');
+    });
+
+    testWidgets('coming back to the app asks again after a failure',
+        (tester) async {
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      onChain.daysError = StateError('offline');
+      await openBtc(tester);
+      expect(onChain.dayRequests('btc'), 1);
+
+      onChain.daysError = null;
+      // The listener only accepts the platform's order of states.
+      Future<void> lifecycle(List<AppLifecycleState> states) async {
+        for (final s in states) {
+          tester.binding.handleAppLifecycleStateChanged(s);
+        }
+        await tester.pumpAndSettle();
+      }
+
+      await lifecycle([AppLifecycleState.inactive, AppLifecycleState.hidden]);
+      expect(onChain.dayRequests('btc'), 1, reason: 'nothing while hidden');
+      await lifecycle([AppLifecycleState.inactive, AppLifecycleState.resumed]);
+      expect(onChain.dayRequests('btc'), 2);
+      expect(find.byKey(const Key('mvrv-retry')), findsNothing);
+    });
+
     testWidgets('the candles do not wait for the values', (tester) async {
       await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
       onChain.daysGate = Completer<void>();

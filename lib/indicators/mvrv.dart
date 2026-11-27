@@ -37,10 +37,25 @@ List<double?> mvrvForCandles(
   Duration interval,
   Map<DateTime, double> z,
 ) {
+  if (interval == const Duration(days: 7)) {
+    return [for (final c in candles) _latestInWeek(_utcDay(c.time), z)];
+  }
   if (interval > const Duration(days: 1)) {
     return List<double?>.filled(candles.length, null);
   }
   return [for (final c in candles) z[_utcDay(c.time)]];
+}
+
+/// The value of the latest day of [z] in `[start, start + 7 days)`, or null.
+double? _latestInWeek(DateTime start, Map<DateTime, double> z) {
+  for (var k = 6; k >= 0; k--) {
+    // Calendar days, not 24-hour steps: UTC has no daylight saving time.
+    final value = z[DateTime.utc(start.year, start.month, start.day + k)];
+    if (value != null) {
+      return value;
+    }
+  }
+  return null;
 }
 
 /// The latest published day of a Z-Score series and its value.

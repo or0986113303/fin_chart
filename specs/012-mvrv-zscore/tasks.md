@@ -200,10 +200,10 @@ week show the same values (spec.md US2)
 
 ### Tests for User Story 2
 
-- [ ] T032 [P] [US2] Alignment tests in test/indicators/mvrv_test.dart: 1h and 15m candles of one UTC day share the
+- [X] T032 [P] [US2] Alignment tests in test/indicators/mvrv_test.dart: 1h and 15m candles of one UTC day share the
   value and change at 00:00 UTC; weekly candles take the latest day of `[start, start + 7 days)`, a week without values
   → null, the current week before its last day is published (data-model.md `mvrvForCandles`)
-- [ ] T033 [US2] Widget flows in test/widget/app_flow_test.dart: switching 1d → 1h → 1w keeps the sub-pane and shows the
+- [X] T033 [US2] Widget flows in test/widget/app_flow_test.dart: switching 1d → 1h → 1w keeps the sub-pane and shows the
   expected legend values; a live 1h candle of a new UTC day shows `—`; `ensure()` is called again on an interval switch
   and on resume (fake request log, no request when fresh)
 - [X] T033a [US2] FR-011 tests (owner report 2026-11-27: on 15m the pane stayed empty): `mvrvLatest()` in
@@ -213,13 +213,13 @@ week show the same values (spec.md US2)
 
 ### Implementation for User Story 2
 
-- [ ] T034 [US2] Weekly alignment in `mvrvForCandles()` in lib/indicators/mvrv.dart (research.md D6)
-- [ ] T035 [US2] In lib/screens/chart_screen.dart: pass the interval length to `mvrvForCandles()`, call `ensure()` on
+- [X] T034 [US2] Weekly alignment in `mvrvForCandles()` in lib/indicators/mvrv.dart (research.md D6)
+- [X] T035 [US2] In lib/screens/chart_screen.dart: pass the interval length to `mvrvForCandles()`, call `ensure()` on
   interval switch and in the lifecycle `onShow`
 - [X] T035a [US2] FR-011: `mvrvLatest()` in lib/indicators/mvrv.dart, `formatUtcDate()` in lib/util/format.dart,
   `mvrvLatest(value, date)` in `AppStrings` (both languages), `MvrvPane.latest` and the legend branch in
   lib/widgets/candle_chart.dart, set from the ready series in lib/screens/chart_screen.dart
-- [ ] T036 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T036 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work independently

@@ -85,7 +85,10 @@ class _ChartScreenState extends State<ChartScreen> {
     _feed.start();
     _lifecycle = AppLifecycleListener(
       onHide: _feed.pause,
-      onShow: _feed.resume,
+      onShow: () {
+        _feed.resume();
+        _ensureMvrv();
+      },
     );
     _mvrvOn = widget.state.setupFor(widget.symbol).mvrv.enabled;
     widget.state.addListener(_onStateChanged);
@@ -140,6 +143,9 @@ class _ChartScreenState extends State<ChartScreen> {
       _selectedDrawingId = null;
     });
     _feed.select(interval);
+    // The feed decides whether a request is due (hourly while yesterday is
+    // missing, or after a failure).
+    _ensureMvrv();
     // Keep the browser URL in step so a reload reopens this interval.
     // Replace the history entry: switching intervals is not navigation.
     SystemNavigator.routeInformationUpdated(
