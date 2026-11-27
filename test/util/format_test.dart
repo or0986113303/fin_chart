@@ -96,4 +96,12 @@ void main() {
       }
     });
   });
+
+  group('formatUtcDate', () {
+    test('the UTC date, whatever the zone of the value', () {
+      expect(formatUtcDate(DateTime.utc(2026, 11, 25)), '2026-11-25');
+      expect(formatUtcDate(DateTime.utc(2026, 1, 2, 23, 30).toLocal()),
+          '2026-01-02');
+    });
+  });
 }

@@ -25,6 +25,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | [009-chart-drawings-alerts](009-chart-drawings-alerts/spec.md) | Horizontal lines and trend lines per symbol (moments and prices, every interval), price alerts on lines (once / every time) told in the app and by system notifications (`flutter_local_notifications` on Android and the web), alert list `/alerts` | Implemented |
 | [010-dart-edit-order-guard](010-dart-edit-order-guard/spec.md) | Development guard: one Edit / Write per Dart file per assistant message (PreToolUse), "not used yet" analyzer warnings as information between edits, VS Code forwarded ports cleared on reload | Implemented |
 | [011-fibonacci-text-drawings](011-fibonacci-text-drawings/spec.md) | Fibonacci retracements (two points in the order set, eleven levels with ratio and price labels) and text notes (anchor and up to 100 characters, placed and edited in a dialog) per symbol; alerts on lines only (`LineDrawing`) | Implemented |
+| [012-mvrv-zscore](012-mvrv-zscore/spec.md) | MVRV Z-Score sub-pane per symbol for every base asset with on-chain data (Coin Metrics Community API, app-wide `MvrvFeed`), on every interval (UTC day, weekly by the latest published day), zones below 0 and above 7 (BTC only), latest published day in the legend | Implemented |
 
 ## Legacy (before Spec Kit)
 

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/alert_notifier.dart';
 import 'data/market_repository.dart';
+import 'data/onchain_repository.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_language.dart';
 import 'routing/app_routes.dart';
@@ -12,6 +13,7 @@ import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
 import 'state/alert_monitor.dart';
 import 'state/app_state.dart';
+import 'state/mvrv_feed.dart';
 import 'util/format.dart';
 
 class FinChartApp extends StatefulWidget {
@@ -20,10 +22,15 @@ class FinChartApp extends StatefulWidget {
     required this.state,
     required this.repository,
     this.notifier,
+    this.onChain,
   });
 
   final AppState state;
   final MarketRepository repository;
+
+  /// On-chain values for the MVRV Z-Score sub-pane; none means no asset is
+  /// supported (tests that do not pass a fake never reach the network).
+  final OnChainRepository? onChain;
 
   /// System notifications of alerts; the platform's when null (none under
   /// `flutter test`).
@@ -40,6 +47,9 @@ class _FinChartAppState extends State<FinChartApp> {
     repository: widget.repository,
     notifier: widget.notifier ?? platformAlertNotifier(),
   );
+
+  /// MVRV Z-Scores per asset, shared by every chart page of this run.
+  late final MvrvFeed _mvrv = MvrvFeed(repository: widget.onChain);
 
   /// Shows fired alerts on whatever page is open.
   final _messenger = GlobalKey<ScaffoldMessengerState>();
@@ -67,6 +77,7 @@ class _FinChartAppState extends State<FinChartApp> {
     _lifecycle?.dispose();
     _firings?.cancel().ignore();
     _monitor.dispose();
+    _mvrv.dispose();
     super.dispose();
   }
 
@@ -107,6 +118,7 @@ class _FinChartAppState extends State<FinChartApp> {
             state: _state,
             repository: widget.repository,
             monitor: _monitor,
+            mvrv: _mvrv,
           ),
         AlertsRoute() => AlertsScreen(state: _state, monitor: _monitor),
       },

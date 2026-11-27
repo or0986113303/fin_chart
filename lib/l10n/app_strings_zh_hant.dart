@@ -65,6 +65,16 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get paneMacd => 'MACD';
   @override
+  String get paneMvrv => 'MVRV Z';
+  @override
+  String get mvrvLoading => '載入中…';
+  @override
+  String get mvrvUnavailable => '無法取得數值，點此重試';
+  @override
+  String get mvrvUnsupported => '此資產沒有鏈上數據';
+  @override
+  String mvrvLatest(String value, String date) => '最新 $value（$date）';
+  @override
   String get cvdLabelNone => 'CVD';
   @override
   String get cvdLabelDaily => 'CVD（每日）';

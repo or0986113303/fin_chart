@@ -11,6 +11,7 @@ import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
+import '../state/mvrv_feed.dart';
 
 /// Indicator panel of one symbol: moving averages and Bollinger Bands on the
 /// price chart, plus the volume, delta, CVD, RSI and MACD sub-charts.
@@ -20,9 +21,14 @@ class IndicatorSheet extends StatefulWidget {
     required this.state,
     required this.symbol,
     this.onReset,
+    this.mvrv,
   });
 
   final AppState state;
+
+  /// Decides whether the MVRV Z switch is offered for [symbol]; null means
+  /// no on-chain source (the switch stays as it is).
+  final MvrvFeed? mvrv;
 
   /// The symbol whose setup is shown and changed.
   final String symbol;
@@ -70,6 +76,14 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     text: BollingerConfig.formatMultiplier(widget.setup.bollinger.multiplier),
   );
   bool _bbInvalid = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Decides whether the MVRV Z switch is offered; never awaited (research
+    // D3: once per run, a failure again after an hour).
+    widget.mvrv?.ensureCatalog().ignore();
+  }
 
   @override
   void dispose() {
@@ -150,13 +164,21 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
     String title,
     Key switchKey,
     bool enabled,
-    ValueChanged<bool> onChanged,
-  ) {
+    ValueChanged<bool>? onChanged, {
+    String? reason,
+  }) {
+    final heading = Text(title, style: Theme.of(context).textTheme.titleMedium);
     return Row(
       children: [
         Expanded(
-          child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          child: reason == null
+              ? heading
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [heading, _hint(reason)],
+                ),
         ),
+        // A null onChanged shows the switch disabled.
         Switch(key: switchKey, value: enabled, onChanged: onChanged),
       ],
     );
@@ -182,6 +204,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       ChartPane.delta => setup.delta.enabled || setup.cvd.enabled,
       ChartPane.rsi => setup.rsi.enabled,
       ChartPane.macd => setup.macd.enabled,
+      ChartPane.mvrv => setup.mvrv.enabled,
     };
   }
 
@@ -416,9 +439,12 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       child: SingleChildScrollView(
         padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
         child: ListenableBuilder(
-          listenable: widget.state,
+          // The feed too: the catalog may arrive while the sheet is open.
+          listenable: Listenable.merge([widget.state, widget.mvrv]),
           builder: (context, _) {
             final indicators = widget.setup.indicators;
+            final mvrvUnsupported =
+                widget.mvrv?.support(widget.symbol) == MvrvSupport.unsupported;
             return Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -725,6 +751,19 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     onPressed: _applyMacd,
                     child: Text(strings.applyMacd),
                   ),
+                ),
+                const Divider(height: 32),
+                _subChartHeader(
+                  widget.setup.mvrv.label,
+                  const Key('mvrv-switch'),
+                  widget.setup.mvrv.enabled,
+                  mvrvUnsupported
+                      ? null
+                      : (value) => widget.state.setMvrv(
+                            widget.symbol,
+                            widget.setup.mvrv.copyWith(enabled: value),
+                          ),
+                  reason: mvrvUnsupported ? strings.mvrvUnsupported : null,
                 ),
                 const Divider(height: 32),
                 Text(

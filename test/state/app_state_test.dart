@@ -10,6 +10,7 @@ import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
@@ -976,6 +977,75 @@ void main() {
     });
   });
 
+  group('MVRV Z-Score settings', () {
+    const mvrvOn = MvrvConfig(enabled: true);
+
+    test('is hidden by default', () async {
+      final state = await loadState();
+      expect(state.setupFor('BTCUSDT').mvrv, MvrvConfig.defaults);
+      expect(state.setupFor('BTCUSDT').mvrv.enabled, isFalse);
+      expect(state.defaultSetup.mvrv, MvrvConfig.defaults);
+    });
+
+    test('enabling writes only the own setup of that symbol', () async {
+      final state = await loadState();
+      expect(await state.setMvrv('BTCUSDT', mvrvOn), isTrue);
+      expect(state.setupFor('BTCUSDT').mvrv, mvrvOn);
+
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNotNull);
+      expect(prefs.getString('setup.ETHUSDT'), isNull);
+      expect(prefs.getString('defaultSetup'), isNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').mvrv, mvrvOn);
+        expect(s.setupFor('ETHUSDT').mvrv, MvrvConfig.defaults);
+        expect(s.defaultSetup.mvrv, MvrvConfig.defaults);
+      }
+    });
+
+    test('an unchanged value neither notifies nor writes', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setMvrv('BTCUSDT', MvrvConfig.defaults), isTrue);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNull);
+
+      expect(await state.setMvrv('BTCUSDT', mvrvOn), isTrue);
+      expect(await state.setMvrv('BTCUSDT', mvrvOn), isTrue);
+      expect(notified, 1);
+    });
+
+    test('resetting the chart turns it back to the default', () async {
+      final state = await loadState();
+      await state.setMvrv('BTCUSDT', mvrvOn);
+
+      await state.resetSymbol('BTCUSDT');
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').mvrv, MvrvConfig.defaults);
+      }
+    });
+
+    test('making a default carries it to newly opened symbols', () async {
+      final state = await loadState();
+      await state.openSymbol('ETHUSDT');
+      await state.setMvrv('BTCUSDT', mvrvOn);
+
+      await state.makeDefault('BTCUSDT');
+      await state.openSymbol('SOLUSDT');
+      for (final s in [state, await loadState()]) {
+        expect(s.defaultSetup.mvrv, mvrvOn);
+        expect(s.setupFor('SOLUSDT').mvrv, mvrvOn);
+        expect(s.setupFor('ETHUSDT').mvrv, MvrvConfig.defaults);
+      }
+
+      await state.resetSymbol('ETHUSDT');
+      expect(state.setupFor('ETHUSDT').mvrv, mvrvOn);
+    });
+  });
+
   group('Pane order', () {
     test('defaults to price on top, then volume, delta, RSI, MACD', () async {
       final state = await loadState();
@@ -992,6 +1062,7 @@ void main() {
         ChartPane.price,
         ChartPane.delta,
         ChartPane.rsi,
+        ChartPane.mvrv,
       ];
       expect(state.setupFor('BTCUSDT').paneOrder, expected);
       expect((await loadState()).setupFor('BTCUSDT').paneOrder, expected);
@@ -1001,8 +1072,9 @@ void main() {
       final state = await loadState();
       var notified = 0;
       state.addListener(() => notified++);
-      expect(await state.movePaneBy('BTCUSDT', ChartPane.price, -1), isFalse);
-      expect(await state.movePaneBy('BTCUSDT', ChartPane.macd, 1), isFalse);
+      const order = ChartPane.defaultOrder;
+      expect(await state.movePaneBy('BTCUSDT', order.first, -1), isFalse);
+      expect(await state.movePaneBy('BTCUSDT', order.last, 1), isFalse);
       expect(
         await state
             .setPaneOrder('BTCUSDT', const [ChartPane.price, ChartPane.rsi]),

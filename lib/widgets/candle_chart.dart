@@ -4,10 +4,12 @@ import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../indicators/macd.dart';
+import '../indicators/mvrv.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/candle.dart';
 import '../models/drawing.dart';
+import '../models/mvrv_config.dart';
 import '../models/remembered_view.dart';
 import '../util/format.dart';
 import 'chart_frame.dart';
@@ -137,6 +139,56 @@ class MacdPane extends SubPane {
   final MacdResult result;
   final Color macdColor;
   final Color signalColor;
+}
+
+/// What the MVRV Z-Score sub-pane can show (012 contracts/mvrv-pane.md).
+enum MvrvPaneStatus {
+  /// Values loaded (possibly an older series while a reload runs or failed).
+  ready,
+
+  /// No series yet; a load runs.
+  loading,
+
+  /// The load failed and there is no series; the legend offers a retry.
+  unavailable,
+
+  /// The symbol's asset has no on-chain values.
+  unsupported,
+}
+
+/// MVRV Z-Score line with a zero line and its zones (012 research D7): the
+/// lower zone below 0 always, the upper zone above 7 only when [upperZone]
+/// (Bitcoin). The axis covers the visible values and 0, never forced to 7.
+final class MvrvPane extends SubPane {
+  const MvrvPane({
+    this.label = 'MVRV Z',
+    required this.values,
+    required this.upperZone,
+    this.status = MvrvPaneStatus.ready,
+    this.onRetry,
+    this.latest,
+  });
+
+  final String label;
+
+  /// The latest published day of the series, shown in the legend of a
+  /// candle after it (FR-011); null when not ready or empty.
+  final MvrvLatest? latest;
+
+  /// Same length as the candles when [status] is ready; may be empty
+  /// otherwise.
+  final List<double?> values;
+
+  /// Whether the zone above [MvrvConfig.upperZone] is drawn.
+  final bool upperZone;
+  final MvrvPaneStatus status;
+
+  /// Called from the legend when [status] is unavailable.
+  final VoidCallback? onRetry;
+
+  /// Whether the legend takes taps (the retry).
+  bool get legendTakesTaps =>
+      status == MvrvPaneStatus.unavailable && onRetry != null;
 }
 
 /// Candlestick chart that can be dragged and zoomed.
@@ -559,7 +611,13 @@ class _CandleChartState extends State<CandleChart> {
                     left: 8,
                     top: layout.subPaneTop(k) + 2,
                     right: CandleChartPainter.priceAxisWidth + 8,
+                    // Only the MVRV retry takes taps; every other legend
+                    // lets gestures through to the chart.
                     child: IgnorePointer(
+                      ignoring: switch (panes[k]) {
+                        MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
+                        _ => true,
+                      },
                       child: _SubPaneLegend(
                         pane: panes[k],
                         index: legendIndex,
@@ -731,12 +789,77 @@ class _SubPaneLegend extends StatelessWidget {
             style: base?.copyWith(color: signalColor),
           ),
         ],
+      MvrvPane(
+        :final label,
+        :final values,
+        :final status,
+        :final onRetry,
+        :final latest
+      ) =>
+        switch (status) {
+          MvrvPaneStatus.ready => [
+              Text(label, style: base),
+              Text(
+                _text(_at(values), (v) => v.toStringAsFixed(2)),
+                key: const Key('mvrv-legend-value'),
+                style: base?.copyWith(color: const Color(MvrvConfig.color)),
+              ),
+              if (_at(values) == null &&
+                  latest != null &&
+                  _afterDay(candle.time, latest.day))
+                Text(
+                  AppStrings.of(context).mvrvLatest(
+                    latest.value.toStringAsFixed(2),
+                    formatUtcDate(latest.day),
+                  ),
+                  key: const Key('mvrv-legend-latest'),
+                  style: base,
+                ),
+            ],
+          MvrvPaneStatus.loading => [
+              Text(label, style: base),
+              Text(
+                AppStrings.of(context).mvrvLoading,
+                key: const Key('mvrv-legend-status'),
+                style: base,
+              ),
+            ],
+          MvrvPaneStatus.unavailable => [
+              Text(label, style: base),
+              GestureDetector(
+                key: const Key('mvrv-retry'),
+                behavior: HitTestBehavior.opaque,
+                onTap: onRetry,
+                child: Text(
+                  AppStrings.of(context).mvrvUnavailable,
+                  style: base?.copyWith(
+                    color: Theme.of(context).colorScheme.primary,
+                    decoration: TextDecoration.underline,
+                  ),
+                ),
+              ),
+            ],
+          MvrvPaneStatus.unsupported => [
+              Text(label, style: base),
+              Text(
+                AppStrings.of(context).mvrvUnsupported,
+                key: const Key('mvrv-legend-status'),
+                style: base,
+              ),
+            ],
+        },
     };
     return Wrap(spacing: 10, runSpacing: 2, children: children);
   }
 
   double? _at(List<double?> values) =>
       index < values.length ? values[index] : null;
+
+  /// Whether [time] falls on a UTC day after the UTC midnight [day].
+  static bool _afterDay(DateTime time, DateTime day) {
+    final t = time.toUtc();
+    return DateTime.utc(t.year, t.month, t.day).isAfter(day);
+  }
 
   String _text(double? value, String Function(double) format) =>
       value == null ? '—' : format(value);
@@ -998,6 +1121,8 @@ class CandleChartPainter extends CustomPainter {
           _paintRsi(canvas, frame, pane);
         case MacdPane():
           _paintMacd(canvas, frame, pane);
+        case MvrvPane():
+          _paintMvrv(canvas, frame, pane);
       }
       // Continue the crosshair's vertical line through the sub-pane.
       final sel = selected;
@@ -1427,6 +1552,11 @@ class CandleChartPainter extends CustomPainter {
           [r.macd, r.signal, r.histogram],
           includeZero: true,
         );
+      case MvrvPane(:final values):
+        return mvrvAxisRange([
+          for (var i = f.first; i <= f.last && i < values.length; i++)
+            values[i],
+        ]);
     }
   }
 
@@ -1518,6 +1648,15 @@ class CandleChartPainter extends CustomPainter {
       MacdPane() => [
           for (final v in [_unpadded(lo, hi).$2, 0.0, _unpadded(lo, hi).$1])
             (v, formatPrice(v)),
+        ],
+      // The extremes and zero; an extreme at zero is labelled once.
+      MvrvPane() => [
+          for (final v in {
+            _unpadded(lo, hi).$2,
+            0.0,
+            _unpadded(lo, hi).$1,
+          })
+            if (v == 0 || v.abs() >= 0.005) (v, v.toStringAsFixed(2)),
         ],
     };
     final color = switch (pane) {
@@ -1647,6 +1786,37 @@ class CandleChartPainter extends CustomPainter {
 
     _strokeSeries(canvas, f, r.macd, pane.macdColor, yOf);
     _strokeSeries(canvas, f, r.signal, pane.signalColor, yOf);
+  }
+
+  /// Zones where they fall inside the pane (below 0; above 7 for Bitcoin),
+  /// the zero line, then the Z-Score line with breaks at missing days.
+  void _paintMvrv(Canvas canvas, _PaneFrame f, MvrvPane pane) {
+    final yOf = _yMapper(f, pane);
+    final lowerY = yOf(MvrvConfig.lowerZone).clamp(f.innerTop, f.bottom);
+    if (lowerY < f.bottom) {
+      canvas.drawRect(
+        Rect.fromLTRB(0, lowerY, f.chartW, f.bottom),
+        Paint()..color = bull.withValues(alpha: 0.10),
+      );
+    }
+    if (pane.upperZone) {
+      final upperY = yOf(MvrvConfig.upperZone).clamp(f.innerTop, f.bottom);
+      if (upperY > f.innerTop) {
+        canvas.drawRect(
+          Rect.fromLTRB(0, f.innerTop, f.chartW, upperY),
+          Paint()..color = bear.withValues(alpha: 0.10),
+        );
+      }
+    }
+    _drawZeroLine(canvas, f, yOf(0));
+    _strokeSeries(
+      canvas,
+      f,
+      pane.values,
+      const Color(MvrvConfig.color),
+      yOf,
+      strokeWidth: 1.5,
+    );
   }
 
   /// Draws [values] as a polyline, breaking the line at null gaps.

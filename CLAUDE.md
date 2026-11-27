@@ -228,9 +228,10 @@ content. It is for review only and never changes the result; whether an item wea
 
 ```
 lib/
-  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository
+  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository and CoinMetricsRepository
   app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute;
-                                 rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates
+                                 rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates;
+                                 owns AlertMonitor and the app-wide MvrvFeed (from the optional onChain repository), passed to ChartScreen
   l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / errorText(), of(context), forLanguage(),
                                  delegate, appLocale() (zh + script Hant, en)
   l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
@@ -246,9 +247,12 @@ lib/
   models/bollinger_config.dart   Bollinger Bands settings (enabled, period 2–999 default 20, multiplier 0.1–10 default 2)
   models/delta_config.dart       volume Delta settings (enabled)
   models/cvd_config.dart         cumulative volume Delta (CVD) settings (enabled, reset: CvdReset none/daily/weekly, UTC)
-  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
+  models/mvrv_config.dart        MVRV Z-Score settings (enabled; upperZone 7 and mvrvUpperZoneAsset `btc`, colour, label `MVRV Z`)
+  models/mvrv_day.dart           MvrvDay (UTC day, market value, realized value = market value / MVRV) and baseAssetOf(symbol) (longest known
+                                 quote suffix removed, lower case; null without one), pure
+  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
-                                 pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
+                                 MVRV Z, pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
   models/remembered_view.dart    ChartKey (symbol + interval, storageKey `view.<SYMBOL>.<interval>`) and RememberedView (visible, lastTime = start time
                                  of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
   models/day_open.dart           DayOpen (open, start = 00:00 UTC; isFor(now)) and dayChangePercent(price, open), pure
@@ -271,6 +275,9 @@ lib/
   indicators/bollinger.dart      bollinger() → BollingerResult (middle / upper / lower), population standard deviation, pure function
   indicators/volume_delta.dart   volumeDelta() (2·taker buy volume − volume), cumulativeDelta() (running sum, drawn as a line),
                                  reset per UTC day / week by CvdReset; estimated from candle-level taker buy volume, not a per-trade footprint
+  indicators/mvrv.dart           mvrvZScore(days) (Welford: σ of the market value over every day up to each day; σ = 0 left out) → Map UTC day → Z,
+                                 mvrvForCandles() (UTC day per candle up to 1 day, latest published day of the 7 days for 1w), mvrvLatest(),
+                                 mvrvAxisRange() (visible values and 0, 8 % padding), pure
   data/market_repository.dart    market data interface (fetchCandles / fetchPrices / fetchDayOpens, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
                                  (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
@@ -281,6 +288,9 @@ lib/
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
+  data/onchain_repository.dart   OnChainRepository: fetchMvrvAssets() (catalog of asset ids) / fetchMvrvDays(asset) (whole daily history)
+  data/coin_metrics_repository.dart  CoinMetricsRepository (Coin Metrics Community API, no key): parseMvrvAssets() / parseMvrvDays() top-level,
+                                 follows next_page_url only on its own service, at most 10 pages; errors as MarketDataException
   data/alert_notifier.dart       NotificationPermission, AlertNotifier (permission / requestPermission / show(title, body, channelName)),
                                  UnsupportedAlertNotifier, platformAlertNotifier() via the _io / _web selectors (conditional import)
   data/alert_notifier_plugin.dart  PluginAlertNotifier: flutter_local_notifications on Android (channel `price_alerts`) and the web (its service
@@ -299,13 +309,17 @@ lib/
   state/alert_monitor.dart       AlertMonitor (owned by FinChartApp): one watchPrices() for the symbols with a waiting alert, also while the app is
                                  hidden; evaluates each price, firings in front (sync stream → SnackBar), a notification while hidden, queued
                                  without permission; ensurePermission(); injectable now; no timers
+  state/mvrv_feed.dart           MvrvFeed (app-wide, owned by FinChartApp): support(symbol) (supported / unsupported / unknown from the catalog),
+                                 ensureCatalog() (once per run, a failure again after 1 h), ensure(asset) (no series, or yesterday (UTC) missing and
+                                 the last try ≥ 1 h ago), retry(), stateOf() → sealed MvrvState (loading / ready(z) / failed); injectable now
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
   state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
                                  day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
                                  formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
-                                 snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`)
+                                 snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`),
+                                 formatUtcDate() (`yyyy-MM-dd` of the UTC day)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
@@ -314,32 +328,38 @@ lib/
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
                                  not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
-                                 drawing-edit for notes, drawing-delete), _NoteDialog (note-field ≤ 100, note-save / note-cancel), alerts-button
+                                 drawing-edit for notes, drawing-delete), _NoteDialog (note-field ≤ 100, note-save / note-cancel), alerts-button;
+                                 MVRV Z: _ensureMvrv() (catalog, then values unless unsupported; never awaited) on open, interval switch, onShow
+                                 and when the switch turns on; MvrvPane from the feed state
   screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
                                  notifications-off banner
   widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text,
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove) +
                                  CandleChartPainter (price pane + bands + sub-panes + drawings: Fibonacci levels with labels, note boxes; frame(size)
-                                 with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test)
+                                 with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test);
+                                 MvrvPane (values, upperZone, MvrvPaneStatus ready / loading / unavailable / unsupported, latest, onRetry: the
+                                 only sub-pane legend that takes taps, mvrv-retry; mvrv-legend-value / -latest / -status)
   widgets/chart_frame.dart       ChartFrame: price range (drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
                                  starts, extrapolated by the interval), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
                                  shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
-                                 and parameters; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
+                                 and parameters; mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
-  indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests
+  indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests; mvrv (Z-Score vs a two-pass computation incl.
+                                 6 000 days, alignment 15m / 1h / 4h / 1d / 1w, mvrvLatest, axis range; SC-002 on recorded BTC days in fixtures/)
   util/                          formatting functions
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
                                  (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
                                  FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
-                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry)
+                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry); Coin Metrics parsing, paging and errors
   state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
                                  PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock); drawings and alerts; AlertMonitor
-                                 (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart)
+                                 (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart); MvrvFeed (catalog, shared
+                                 loads, hourly refetch while yesterday is missing, retry); setMvrv()
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
@@ -350,11 +370,14 @@ test/
                                  and the note dialog, alerts, alert list)
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
   widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
-  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds)
+  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds);
+                                 SC-004 (012): the MVRV sub-pane on 1 000 candles
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
                                  day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
                                  pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor)
   support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
+  support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
+                                 (dayRequests(), assetRequests); mvrvDays() builds a series
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
@@ -372,7 +395,8 @@ specs/                           architecture.md, NNN-slug/ feature specs, legac
 Principles (architecture conventions; the general principles are in the constitution):
 - Indicator calculations are pure functions without Flutter dependencies in `lib/indicators/`, each with unit tests.
   They return a `List<double?>` as long as the input, with `null` where there is not enough data (the chart skips those).
-- Screens never call HTTP directly; always through `MarketRepository`, replaced by a fake in tests.
+- Screens never call HTTP directly; always through a repository interface (`MarketRepository` for market data, `OnChainRepository`
+  for daily on-chain values), replaced by a fake in tests.
 - A new market (Taiwan stocks, US stocks, ...) is a new `MarketRepository` implementation, without changing screens.
 - Keep dependencies minimal (Constitution IV).
 
@@ -396,9 +420,9 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices with the settings of
   `state.setupFor(symbol)`;
   price pane overlay lines are wrapped in `ChartOverlay`, price pane bands (upper / middle / lower + fill, e.g. Bollinger Bands) in `ChartBand`,
-  and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`);
+  and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`, `MvrvPane`);
   `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `setupFor(symbol).paneOrder`, by default
-  price → volume → Delta/CVD → RSI → MACD; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
+  price → volume → Delta/CVD → RSI → MACD → MVRV Z; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
   is passed as `CandleChart.pricePaneIndex` (the number of sub-panes above the price pane), and `PaneLayout` computes each pane's top.
   A new sub-pane type also needs a `ChartPane` value (previously saved orders get it appended automatically).
   `DeltaPane` holds both the Delta histogram and the CVD line (shown when either `DeltaConfig` or `CvdConfig` is enabled; the other is
@@ -406,6 +430,9 @@ Principles (architecture conventions; the general principles are in the constitu
   Delta/CVD are computed from volume and `takerBuyVolume`; data sources without taker buy volume show "—".
   For a new sub-pane indicator: add a `SubPane` subclass and the matching branches in `CandleChartPainter`'s `_range()`, `_drawAxisLabels()`,
   the painting `switch` and `_SubPaneLegend` (the sealed class makes the analyzer point out missing places).
+  `MvrvPane` (012) is the one sub-pane fed from outside the candles: its values come from the app-wide `MvrvFeed` (daily, UTC), aligned
+  with `mvrvForCandles()`; the chart never waits for it (`_buildChart()` also listens to the feed), and its legend is the only one that
+  takes taps (`mvrv-retry`; `CandleChart` lets it through `IgnorePointer` via `legendTakesTaps`).
 - **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
   and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
   `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
@@ -490,6 +517,12 @@ Principles (architecture conventions; the general principles are in the constitu
     rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol)
 - Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
   symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
+- On-chain values (012, `lib/data/coin_metrics_repository.dart`): `https://community-api.coinmetrics.io/v4` (Community API, no key,
+  CORS open, limit 6 000 requests per 20 s)
+  - Catalog: `GET /catalog-v2/asset-metrics?metrics=CapMVRVCur&page_size=1000` (assets with an MVRV ratio)
+  - History: `GET /timeseries/asset-metrics?assets=<asset>&metrics=CapMrktCurUSD,CapMVRVCur&frequency=1d&page_size=10000` (the whole BTC
+    history in one response of about 0.8 MB; `next_page_url` followed only on the same service, at most 10 pages). The previous UTC day
+    is published about a day late, so the newest candles usually have no value (the legend shows the latest published day, FR-011)
 
 ## Roadmap (following TradingView, by priority)
 
@@ -513,7 +546,9 @@ and by system notifications, alert list).
 
 Done: `011-fibonacci-text-drawings` (Fibonacci retracements and text notes per symbol; alerts restricted to lines by type).
 
-1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI and MACD are done).
+Done: `012-mvrv-zscore` (MVRV Z-Score sub-pane from Coin Metrics on-chain data for every supported base asset and interval).
+
+1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci and text are done) and alert conditions beyond lines.
 3. Other market data sources.
 

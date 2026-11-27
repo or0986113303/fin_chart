@@ -1,0 +1,164 @@
+import 'dart:convert';
+
+import 'package:http/http.dart' as http;
+
+import '../models/mvrv_day.dart';
+import 'market_repository.dart';
+import 'onchain_repository.dart';
+
+/// On-chain values from the Coin Metrics Community API (no key; 012 research
+/// D1): daily market value and MVRV ratio, from which the realized value
+/// follows.
+class CoinMetricsRepository implements OnChainRepository {
+  CoinMetricsRepository({
+    http.Client? client,
+    this.baseUrl = 'https://community-api.coinmetrics.io/v4',
+  }) : _client = client ?? http.Client();
+
+  final http.Client _client;
+  final String baseUrl;
+
+  /// The most pages one history request follows (daily data fits in one).
+  static const int maxPages = 10;
+
+  @override
+  Future<Set<String>> fetchMvrvAssets() async {
+    final uri = Uri.parse('$baseUrl/catalog-v2/asset-metrics').replace(
+      queryParameters: {'metrics': 'CapMVRVCur', 'page_size': '1000'},
+    );
+    return _read(await _get(uri), parseMvrvAssets);
+  }
+
+  @override
+  Future<List<MvrvDay>> fetchMvrvDays(String asset) async {
+    Uri? uri = Uri.parse('$baseUrl/timeseries/asset-metrics').replace(
+      queryParameters: {
+        'assets': asset,
+        'metrics': 'CapMrktCurUSD,CapMVRVCur',
+        'frequency': '1d',
+        'page_size': '10000',
+        'start_time': '2009-01-01',
+      },
+    );
+    final days = <MvrvDay>[];
+    for (var page = 0; uri != null && page < maxPages; page++) {
+      final body = await _get(uri);
+      days.addAll(_read(body, parseMvrvDays));
+      uri = _nextPage(body);
+    }
+    days.sort((a, b) => a.day.compareTo(b.day));
+    return days;
+  }
+
+  /// The `next_page_url` of [body], followed only on this service.
+  Uri? _nextPage(String body) {
+    final next = _read(body, (b) {
+      final json = jsonDecode(b);
+      return json is Map<String, dynamic> ? json['next_page_url'] : null;
+    });
+    if (next is! String || !next.startsWith('$baseUrl/')) {
+      return null;
+    }
+    return Uri.tryParse(next);
+  }
+
+  /// [parse] of [body]; an unreadable body is reported as a network error.
+  static T _read<T>(String body, T Function(String body) parse) {
+    try {
+      return parse(body);
+    } on FormatException catch (e) {
+      throw MarketDataException.network('unreadable response: ${e.message}');
+    }
+  }
+
+  Future<String> _get(Uri uri) async {
+    final http.Response res;
+    try {
+      res = await _client.get(uri);
+    } on http.ClientException catch (e) {
+      throw MarketDataException.network(e.message);
+    }
+    if (res.statusCode != 200) {
+      throw MarketDataException.status(res.statusCode, res.body);
+    }
+    return res.body;
+  }
+}
+
+/// The `data` list of a Coin Metrics answer; a [FormatException] when [body]
+/// is not such an answer.
+List<dynamic> _dataOf(String body) {
+  final json = jsonDecode(body);
+  if (json is! Map<String, dynamic> || json['data'] is! List<dynamic>) {
+    throw const FormatException('no data list');
+  }
+  return json['data'] as List<dynamic>;
+}
+
+/// Parses a `catalog-v2/asset-metrics` answer: the assets whose
+/// `CapMVRVCur` has a daily (`1d`) frequency.
+Set<String> parseMvrvAssets(String body) {
+  final out = <String>{};
+  for (final entry in _dataOf(body)) {
+    if (entry is! Map<String, dynamic>) {
+      continue;
+    }
+    final asset = entry['asset'];
+    final metrics = entry['metrics'];
+    if (asset is! String || metrics is! List<dynamic>) {
+      continue;
+    }
+    final daily = metrics.any((m) =>
+        m is Map<String, dynamic> &&
+        m['metric'] == 'CapMVRVCur' &&
+        m['frequencies'] is List<dynamic> &&
+        (m['frequencies'] as List<dynamic>)
+            .any((f) => f is Map<String, dynamic> && f['frequency'] == '1d'));
+    if (daily) {
+      out.add(asset.toLowerCase());
+    }
+  }
+  return out;
+}
+
+final RegExp _dayPattern = RegExp(r'^(\d{4})-(\d{2})-(\d{2})T');
+
+/// Parses a `timeseries/asset-metrics` answer into days in ascending order;
+/// rows without a readable day, market value or MVRV (finite, above zero)
+/// are skipped.
+List<MvrvDay> parseMvrvDays(String body) {
+  final out = <MvrvDay>[];
+  for (final row in _dataOf(body)) {
+    if (row is! Map<String, dynamic>) {
+      continue;
+    }
+    final time = row['time'];
+    final match = time is String ? _dayPattern.firstMatch(time) : null;
+    final marketValue = _number(row['CapMrktCurUSD']);
+    final mvrv = _number(row['CapMVRVCur']);
+    if (match == null || marketValue == null || mvrv == null) {
+      continue;
+    }
+    out.add(MvrvDay(
+      day: DateTime.utc(
+        int.parse(match.group(1)!),
+        int.parse(match.group(2)!),
+        int.parse(match.group(3)!),
+      ),
+      marketValue: marketValue,
+      mvrv: mvrv,
+    ));
+  }
+  out.sort((a, b) => a.day.compareTo(b.day));
+  return out;
+}
+
+/// A decimal string (or number) that is a valid value, or null.
+double? _number(Object? value) {
+  final v = switch (value) {
+    final String s => double.tryParse(s),
+    final num n => n.toDouble(),
+    _ => null,
+  };
+  return v != null && MvrvDay.isValidValue(v) ? v : null;
+}
