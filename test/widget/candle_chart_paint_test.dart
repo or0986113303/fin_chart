@@ -165,4 +165,38 @@ void main() {
       reason: 'without: ${without.round()} us, with 50: ${with50.round()} us',
     );
   });
+
+  test('SC-004 (012): the MVRV sub-pane adds at most 2 ms per paint', () {
+    final data = candles();
+    // Values from -1 to 8.9 (both zones inside the pane), a gap every 50.
+    final values = [
+      for (var i = 0; i < data.length; i++)
+        i % 50 == 0 ? null : (i % 100) / 10 - 1,
+    ];
+    final plain = painterWith(data, const []);
+    final withMvrv = CandleChartPainter(
+      candles: data,
+      overlays: const [],
+      subPanes: [
+        ...plain.subPanes,
+        MvrvPane(values: values, upperZone: true),
+      ],
+      visible: 120,
+      offset: 0,
+      selected: null,
+      showTime: false,
+      textColor: const Color(0xFF999999),
+      gridColor: const Color(0xFF333333),
+    );
+    final without = averageMicros(plain);
+    final with1 = averageMicros(withMvrv);
+    // Recorded in format-comparison.md.
+    debugPrint('SC-004 (012): without ${without.round()} us, '
+        'with MVRV ${with1.round()} us');
+    expect(
+      with1 - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, with: ${with1.round()} us',
+    );
+  });
 }

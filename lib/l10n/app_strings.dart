@@ -84,6 +84,22 @@ abstract class AppStrings {
   String get paneDelta;
   String get paneRsi;
   String get paneMacd;
+  String get paneMvrv;
+
+  /// Why MVRV Z is off for a symbol whose base asset has no on-chain values
+  /// (the settings switch and the sub-pane).
+  String get mvrvUnsupported;
+
+  /// The MVRV Z-Score sub-pane while its values load.
+  String get mvrvLoading;
+
+  /// The MVRV Z-Score sub-pane when its values failed to load; tapping
+  /// retries.
+  String get mvrvUnavailable;
+
+  /// The MVRV Z-Score legend of a candle after the latest published day:
+  /// that day's [value] and its UTC [date], both formatted.
+  String mvrvLatest(String value, String date);
   String get cvdLabelNone;
   String get cvdLabelDaily;
   String get cvdLabelWeekly;
@@ -216,6 +232,7 @@ abstract class AppStrings {
         ChartPane.delta => paneDelta,
         ChartPane.rsi => paneRsi,
         ChartPane.macd => paneMacd,
+        ChartPane.mvrv => paneMvrv,
       };
 
   String cvdLabel(CvdReset reset) => switch (reset) {

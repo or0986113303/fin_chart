@@ -6,7 +6,10 @@ enum ChartPane {
   volume,
   delta,
   rsi,
-  macd;
+  macd,
+
+  /// The MVRV Z-Score (012); appended to older saved orders.
+  mvrv;
 
   /// Top-to-bottom order used until the user changes it.
   static const List<ChartPane> defaultOrder = [
@@ -15,6 +18,7 @@ enum ChartPane {
     delta,
     rsi,
     macd,
+    mvrv,
   ];
 }
 

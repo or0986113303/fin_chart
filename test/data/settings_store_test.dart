@@ -223,6 +223,7 @@ void main() {
             ChartPane.volume,
             ChartPane.delta,
             ChartPane.rsi,
+            ChartPane.mvrv,
           ],
         ),
       );

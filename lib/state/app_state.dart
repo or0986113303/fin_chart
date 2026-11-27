@@ -12,6 +12,7 @@ import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
 import '../models/macd_config.dart';
+import '../models/mvrv_config.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
@@ -568,6 +569,16 @@ class AppState extends ChangeNotifier {
       return false;
     }
     final next = setupFor(symbol).copyWith(delta: config);
+    await _update(symbol, next);
+    return true;
+  }
+
+  /// Replaces the MVRV Z-Score settings of [symbol] (012).
+  Future<bool> setMvrv(String symbol, MvrvConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    final next = setupFor(symbol).copyWith(mvrv: config);
     await _update(symbol, next);
     return true;
   }

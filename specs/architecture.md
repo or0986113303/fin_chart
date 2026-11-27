@@ -8,7 +8,8 @@
 
 A Flutter market chart app (Android, Web) whose interaction model follows the TradingView mobile
 app: watchlist → chart → indicators. Market data comes from the public Binance REST API (loads) and
-the public Binance WebSocket market streams (live updates of the newest candle and the prices).
+the public Binance WebSocket market streams (live updates of the newest candle and the prices); daily on-chain
+values for the MVRV Z-Score come from the key-free Coin Metrics Community API (012).
 This document describes the current overall structure and is the reference for every plan's
 Design Delta. When a feature changes a component, flow or class drawn here, update this document
 on the same branch.
@@ -18,7 +19,7 @@ on the same branch.
 | Principle | Approach | Reason |
 | --- | --- | --- |
 | Indicators separate from UI | Indicators are pure functions in `lib/indicators/` that return a `List<double?>` as long as the input | Independent of Flutter and directly unit-testable; the chart only draws |
-| Replaceable market data source | Screens only know the `MarketRepository` interface | Tests use `FakeRepository`; a new market only adds an implementation |
+| Replaceable data sources | Screens only know repository interfaces: `MarketRepository` for candles and prices, `OnChainRepository` for daily on-chain values (012) | Tests use `FakeRepository` / `FakeOnChainRepository`; a new market or on-chain source only adds an implementation |
 | No state management package | `AppState` (`ChangeNotifier`) is passed down through constructors; screens listen with `ListenableBuilder` | Few dependencies, obvious data flow |
 | Settings saved on change | `AppState` validates → updates → `notifyListeners()` → `SettingsStore` | Restored when the app reopens; corrupt data falls back to defaults |
 | Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
@@ -38,7 +39,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor, SnackBar of firings, lifecycle"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor and MvrvFeed, SnackBar of firings, lifecycle"]
   end
 
   subgraph routingLayer["routing"]
@@ -72,6 +73,7 @@ flowchart TB
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
     monitor["AlertMonitor<br/>live prices of symbols with waiting alerts,<br/>never paused; firings in front / notification / queue"]
+    mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
   end
 
   subgraph dataLayer["data"]
@@ -82,6 +84,8 @@ flowchart TB
     merge["candle_merge (pure)"]
     store["SettingsStore"]
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
+    onChainRepo["OnChainRepository<br/>(interface)"]
+    coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>next_page_url on its own service only"]
   end
 
   subgraph indicatorLayer["indicators (pure functions)"]
@@ -90,11 +94,13 @@ flowchart TB
     rsiF["rsi"]
     macdF["macd"]
     vd["volumeDelta / cumulativeDelta"]
+    mvrvF["mvrvZScore / mvrvForCandles /<br/>mvrvAxisRange / mvrvLatest"]
   end
 
   subgraph modelLayer["models"]
     candle["Candle"]
-    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig"]
+    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig"]
+    mvrvDayM["MvrvDay / baseAssetOf() (pure)<br/>market and realized value of one UTC day"]
     order["ChartPane (pane order)"]
     lang["AppLanguage<br/>zh-Hant / en"]
     setupM["IndicatorSetup<br/>all indicator settings of one symbol, versioned JSON"]
@@ -126,6 +132,7 @@ flowchart TB
   util["util/format"]
   binance[("Binance REST<br/>data-api.binance.vision")]
   binanceWs[("Binance WebSocket<br/>data-stream.binance.vision")]
+  coinMetricsApi[("Coin Metrics Community API<br/>community-api.coinmetrics.io")]
   prefs[("SharedPreferences")]
 
   main -.-> appState
@@ -211,6 +218,17 @@ flowchart TB
   chart --> macdF
   chart --> vd
   chart --> order
+  main -.-> coinMetrics
+  app -.-> mvrvFeed
+  chart -- "ensure(asset), stateOf(), support(); never awaited" --> mvrvFeed
+  sheet -- "ensureCatalog(), support()" --> mvrvFeed
+  mvrvFeed --> onChainRepo
+  mvrvFeed --> mvrvF
+  coinMetrics -. implements .-> onChainRepo
+  coinMetrics --> coinMetricsApi
+  coinMetrics --> mvrvDayM
+  mvrvF --> mvrvDayM
+  chart --> mvrvF
   ma --> configs
   configs --> vd
   painter --> util
@@ -427,7 +445,15 @@ flowchart TD
   M2 --> M3["CandleFeed.select(interval): cancel old stream, ++requestId, clear buffer"]
   M3 --> S
   RB["Refresh button / retry"] --> C
+  B0 --> O1{"setupFor(symbol).mvrv on? (012)"}
+  M3 --> O1
+  O1 -- yes --> O2["MvrvFeed.ensureCatalog(), then ensure(asset) unless unsupported<br/>never awaited: the candles do not wait"]
+  O2 --> O3["MvrvFeed notifies → _buildChart() (listens to the feed too)<br/>MvrvPane: ready (mvrvForCandles), loading, unavailable + retry, unsupported"]
 ```
+
+- With MVRV Z on, opening a chart, switching the interval and `onShow` call the app-wide `MvrvFeed` (012); it fetches
+  only without a series, after a failure, or hourly while yesterday's (UTC) value is missing. A sub-pane turned on in
+  the sheet calls it at once (`ChartScreen._onStateChanged`).
 
 ### Live update
 
@@ -565,7 +591,7 @@ flowchart TD
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd"]
+  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
   F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis with the alert mark"]
@@ -667,6 +693,21 @@ classDiagram
     +watchCandles(symbol, interval) Stream
     +watchPrices(symbols) Stream
   }
+  class OnChainRepository {
+    <<abstract>>
+    +fetchMvrvAssets() Future
+    +fetchMvrvDays(asset) Future
+  }
+  class MvrvState {
+    <<sealed>>
+  }
+  class MvrvLoading
+  class MvrvReady {
+    +Map z
+  }
+  class MvrvFailed {
+    +Object error
+  }
   class LiveEvent {
     <<sealed>>
   }
@@ -746,6 +787,13 @@ classDiagram
     delta
     rsi
     macd
+    mvrv
+  }
+  class MvrvSupport {
+    <<enumeration>>
+    supported
+    unsupported
+    unknown
   }
   class AppLanguage {
     <<enumeration>>
@@ -819,6 +867,12 @@ classDiagram
   SubPane <|-- DeltaPane
   SubPane <|-- RsiPane
   SubPane <|-- MacdPane
+  SubPane <|-- MvrvPane
+  OnChainRepository <|.. CoinMetricsRepository
+  ChangeNotifier <|-- MvrvFeed
+  MvrvState <|-- MvrvLoading
+  MvrvState <|-- MvrvReady
+  MvrvState <|-- MvrvFailed
 ```
 
 ### Dependencies (state, data, settings)
@@ -864,6 +918,7 @@ classDiagram
     +setCvd(symbol, config) Future~bool~
     +setRsi(symbol, config) Future~bool~
     +setMacd(symbol, config) Future~bool~
+    +setMvrv(symbol, config) Future~bool~
     +movePaneBy(symbol, pane, step) Future~bool~
     +setPaneOrder(symbol, order) Future~bool~
     -Map _drawings
@@ -953,6 +1008,7 @@ classDiagram
     +CvdConfig cvd
     +RsiConfig rsi
     +MacdConfig macd
+    +MvrvConfig mvrv
     +List~ChartPane~ paneOrder
     +defaults$ IndicatorSetup
     +copyWith(...) IndicatorSetup
@@ -1069,6 +1125,30 @@ classDiagram
     +int slow
     +int signal
   }
+  class MvrvConfig {
+    +bool enabled
+    +upperZone$ double
+    +color$ int
+  }
+  class MvrvDay {
+    +DateTime day
+    +double marketValue
+    +double realizedValue
+  }
+  class MvrvFeed {
+    -OnChainRepository _repository
+    -Set _catalog
+    -Map _entries
+    +support(symbol) MvrvSupport
+    +ensureCatalog() Future
+    +ensure(asset) Future
+    +retry(asset) Future
+    +stateOf(asset) MvrvState
+  }
+  class CoinMetricsRepository {
+    +fetchMvrvAssets() Future
+    +fetchMvrvDays(asset) Future
+  }
 
   AppState --> SettingsStore : save and load
   AppState *-- IndicatorSetup : default + one per symbol
@@ -1092,7 +1172,13 @@ classDiagram
   IndicatorSetup *-- CvdConfig
   IndicatorSetup *-- RsiConfig
   IndicatorSetup *-- MacdConfig
+  IndicatorSetup *-- MvrvConfig
   IndicatorSetup --> ChartPane : paneOrder
+  MvrvFeed --> OnChainRepository : catalog, days per asset
+  MvrvFeed ..> MvrvDay : mvrvZScore()
+  MvrvFeed --> MvrvSupport
+  MvrvFeed --> MvrvState : stateOf()
+  CoinMetricsRepository ..> MvrvDay : parseMvrvDays()
   SettingsStore ..> AppLanguage : tag / fromTag()
   IndicatorConfig --> MaType
   CvdConfig --> CvdReset
@@ -1126,6 +1212,8 @@ classDiagram
     +AppState state
     +MarketRepository repository
     +AlertMonitor monitor
+    +MvrvFeed mvrv
+    -_ensureMvrv()
     -DrawingTool _tool
     -String _selectedDrawingId
     -_placeNote(point)
@@ -1185,6 +1273,7 @@ classDiagram
   class IndicatorSheet {
     +AppState state
     +String symbol
+    +MvrvFeed mvrv
     +onReset()
   }
   class CandleChartPainter {
@@ -1234,6 +1323,13 @@ classDiagram
   }
   class MacdPane {
     +MacdResult result
+  }
+  class MvrvPane {
+    +List~double~ values
+    +bool upperZone
+    +MvrvPaneStatus status
+    +MvrvLatest latest
+    +onRetry()
   }
   class MacdResult {
     +List~double~ macd
@@ -1286,6 +1382,9 @@ classDiagram
   CandleChart ..> PaneLayout : legend positions
   CandleChartPainter ..> PaneLayout : paint positions
   MacdPane --> MacdResult
+  ChartScreen --> MvrvFeed : ensure(), stateOf(), support()
+  IndicatorSheet --> MvrvFeed : ensureCatalog(), support()
+  ChartScreen ..> MvrvPane : mvrvForCandles(), mvrvLatest()
 ```
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
@@ -1296,7 +1395,9 @@ the newest candle); `ChartViewport.offset` < 0 is that empty area (at most `visi
 data; `Candle.takerBuyVolume` is `double?`;
 `MarketDataException.statusCode` is `int?` (`null` for network errors); `AppState.viewFor()`,
 `CandleChart.initialView` and `RememberedView.lastTime` are nullable (`null` = the default view, resp. at the newest candle);
-`CandleChart.onViewChanged` and `IndicatorSheet.onReset` are optional callbacks;
+`CandleChart.onViewChanged` and `IndicatorSheet.onReset` are optional callbacks; `MvrvPane.latest` (a record
+`({DateTime day, double value})?`) and `onRetry`, `ChartScreen.mvrv` / `IndicatorSheet.mvrv` (no on-chain source) are
+nullable;
 `ListId.groupId` is `String?` (`null` for "All"), `ListSort.key` is `SortKey?` (`null` = manual order),
 `AppState.renameGroup()` returns `GroupNameError?` and `createGroup()` a record `({GroupNameError? error, String? id})`;
 `PriceFeed.now` is the injectable clock (tests); `SettingsStore.loadX()` are the loaders of
@@ -1315,7 +1416,7 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
 | `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
-| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup) |
+| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
 | `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
@@ -1427,3 +1528,15 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   share it. Level labels and notes are laid out through a bounded label cache in the painter: without it 50 Fibonacci
   retracements cost +4.5 ms per paint (over SC-002's 2 ms), with it +0.6 ms. New entry types `fib` and `text` in
   `drawings.<SYMBOL>`; older builds skip them. See [011-fibonacci-text-drawings](011-fibonacci-text-drawings/plan.md).
+- 2026-11-27: MVRV Z-Score sub-pane (`012-mvrv-zscore`): a second data source behind its own interface,
+  `OnChainRepository` (`CoinMetricsRepository`, Coin Metrics Community API without a key: catalog of assets with
+  `CapMVRVCur`, whole daily history per asset in one request, `next_page_url` followed only on its own service and at
+  most 10 pages), rather than a `MarketRepository` method: the principle "screens never call HTTP directly" now reads
+  "through a repository interface". The Z-Score is computed in the app (`mvrvZScore()`, Welford: standard deviation of
+  the market value over every day up to each day). An app-wide `MvrvFeed` owned by `FinChartApp` loads the catalog once
+  per run and one series per asset shared by every chart, refetches hourly only while yesterday's (UTC) value is
+  missing, and is never awaited by the chart. Candles take their UTC day's value; weekly candles the latest published
+  day of their seven days; a candle after the latest published day shows that day's value and date in the legend
+  (FR-011). Zones: below 0 for every asset, above 7 for BTC only. Unsupported assets (not in the catalog, decided by
+  `baseAssetOf()`) get a disabled switch with a reason and are never requested. `MvrvConfig` lives in `IndicatorSetup`
+  and `ChartPane.mvrv` is appended to older pane orders. See [012-mvrv-zscore](012-mvrv-zscore/plan.md).

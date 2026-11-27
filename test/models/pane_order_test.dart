@@ -10,6 +10,7 @@ void main() {
         ChartPane.macd,
         ChartPane.volume,
         ChartPane.delta,
+        ChartPane.mvrv,
       ];
       expect(parsePaneOrder([for (final p in order) p.name]), order);
     });
@@ -21,6 +22,7 @@ void main() {
         ChartPane.volume,
         ChartPane.delta,
         ChartPane.rsi,
+        ChartPane.mvrv,
       ]);
     });
 
@@ -39,6 +41,7 @@ void main() {
         ChartPane.rsi,
         ChartPane.delta,
         ChartPane.macd,
+        ChartPane.mvrv,
       ]);
       expect(movePane(order, ChartPane.price, 1), [
         ChartPane.volume,
@@ -46,6 +49,7 @@ void main() {
         ChartPane.delta,
         ChartPane.rsi,
         ChartPane.macd,
+        ChartPane.mvrv,
       ]);
       // The input is not modified.
       expect(order, ChartPane.defaultOrder);
@@ -53,8 +57,8 @@ void main() {
 
     test('moving past either end gives null', () {
       const order = ChartPane.defaultOrder;
-      expect(movePane(order, ChartPane.price, -1), isNull);
-      expect(movePane(order, ChartPane.macd, 1), isNull);
+      expect(movePane(order, order.first, -1), isNull);
+      expect(movePane(order, order.last, 1), isNull);
       expect(movePane(order, ChartPane.rsi, 0), isNull);
     });
   });
@@ -72,5 +76,10 @@ void main() {
       ]),
       isFalse,
     );
+  });
+
+  test('the MVRV Z-Score pane comes last by default', () {
+    expect(ChartPane.defaultOrder.last, ChartPane.mvrv);
+    expect(ChartPane.defaultOrder, hasLength(ChartPane.values.length));
   });
 }
