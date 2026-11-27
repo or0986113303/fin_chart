@@ -122,14 +122,24 @@ class _ChartScreenState extends State<ChartScreen> {
   void _ensureMvrv() {
     final feed = widget.mvrv;
     final asset = baseAssetOf(widget.symbol);
-    if (!mounted ||
+    bool skip() =>
+        !mounted ||
         feed == null ||
         asset == null ||
         !widget.state.setupFor(widget.symbol).mvrv.enabled ||
-        feed.support(widget.symbol) == MvrvSupport.unsupported) {
+        feed.support(widget.symbol) == MvrvSupport.unsupported;
+    if (skip()) {
       return;
     }
-    feed.ensure(asset).ignore();
+    // The catalog first, so an unsupported asset is never requested; while
+    // it is unknown (loading failed) the values are asked for (research D3).
+    () async {
+      await feed!.ensureCatalog();
+      if (!skip()) {
+        await feed.ensure(asset!);
+      }
+    }()
+        .ignore();
   }
 
   void _setInterval(String interval) {
@@ -379,6 +389,7 @@ class _ChartScreenState extends State<ChartScreen> {
         state: widget.state,
         symbol: widget.symbol,
         onReset: () => setState(() => _manualResets++),
+        mvrv: widget.mvrv,
       ),
     );
   }

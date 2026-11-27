@@ -3215,6 +3215,108 @@ void main() {
       expect(restarted.setupFor('ETHUSDT').mvrv.enabled, isFalse);
     });
 
+    /// Starts the app and opens the chart of [symbol] (1d).
+    Future<void> openChart(WidgetTester tester, String symbol) async {
+      await tester.pumpWidget(
+        FinChartApp(
+            state: state, repository: FakeRepository(), onChain: onChain),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(symbol));
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens the indicator sheet and scrolls the MVRV switch into view.
+    Future<Switch> openSheetAtMvrv(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('mvrv-switch')));
+      await tester.pumpAndSettle();
+      return tester.widget<Switch>(find.byKey(const Key('mvrv-switch')));
+    }
+
+    Future<void> closeSheet(WidgetTester tester) async {
+      await tester.tapAt(const Offset(20, 20));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('ETHUSDT shows the values of ETH without the upper zone',
+        (tester) async {
+      final ethDays = mvrvDays(
+        DateTime.utc(2024),
+        299,
+        marketValue: (i) => 500.0 + 2 * i * i,
+        mvrv: (i) => 0.8 + (i % 5) / 10,
+      );
+      onChain.days['eth'] = ethDays;
+      final ethZ = mvrvZScore(ethDays);
+      await state.setMvrv('ETHUSDT', const MvrvConfig(enabled: true));
+      await openChart(tester, 'ETHUSDT');
+
+      final pane = mvrvPane(tester);
+      expect(pane.status, MvrvPaneStatus.ready);
+      expect(pane.upperZone, isFalse);
+      expect(pane.values[100], ethZ[FakeRepository.candleAt(100).time]);
+      expect(pane.values[100], isNot(z[FakeRepository.candleAt(100).time]));
+      expect(onChain.dayRequests('eth'), 1);
+      expect(onChain.dayRequests('btc'), 0);
+    });
+
+    testWidgets(
+        'an asset outside the catalog has the switch disabled with the '
+        'reason, and nothing is requested for it', (tester) async {
+      onChain.assets = {'btc'};
+      await openChart(tester, 'ETHUSDT');
+      final sw = await openSheetAtMvrv(tester);
+      expect(sw.onChanged, isNull);
+      expect(find.text(zh.mvrvUnsupported), findsOneWidget);
+      expect(onChain.assetRequests, 1);
+
+      await closeSheet(tester);
+      await openSheetAtMvrv(tester);
+      expect(onChain.assetRequests, 1, reason: 'the catalog once per run');
+      expect(onChain.dayRequests('eth'), 0);
+    });
+
+    testWidgets(
+        'a default with MVRV Z on shows the reason in the sub-pane of an '
+        'unsupported symbol', (tester) async {
+      onChain.assets = {'btc'};
+      await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));
+      await state.makeDefault('BTCUSDT');
+      await openChart(tester, 'ETHUSDT');
+
+      expect(state.setupFor('ETHUSDT').mvrv.enabled, isTrue);
+      expect(mvrvPane(tester).status, MvrvPaneStatus.unsupported);
+      expect(find.text('MVRV Z'), findsOneWidget);
+      expect(find.text(zh.mvrvUnsupported), findsOneWidget);
+      expect(onChain.assetRequests, 1);
+      expect(onChain.dayRequests('eth'), 0);
+    });
+
+    testWidgets(
+        'while the catalog fails the switch stays enabled and turning it on '
+        'requests the values', (tester) async {
+      onChain.assetsError = StateError('offline');
+      await openChart(tester, 'ETHUSDT');
+      final sw = await openSheetAtMvrv(tester);
+      expect(sw.onChanged, isNotNull);
+      expect(find.text(zh.mvrvUnsupported), findsNothing);
+
+      await tester.tap(find.byKey(const Key('mvrv-switch')));
+      await tester.pumpAndSettle();
+      expect(state.setupFor('ETHUSDT').mvrv.enabled, isTrue);
+      expect(onChain.dayRequests('eth'), 1);
+    });
+
+    testWidgets('the reason in English', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      onChain.assets = {'btc'};
+      await openChart(tester, 'ETHUSDT');
+      await openSheetAtMvrv(tester);
+      expect(find.text('Not available for this asset'), findsOneWidget);
+    });
+
     testWidgets('English texts', (tester) async {
       await state.setLanguage(AppLanguage.en);
       await state.setMvrv('BTCUSDT', const MvrvConfig(enabled: true));

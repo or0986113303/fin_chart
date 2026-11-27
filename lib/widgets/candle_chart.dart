@@ -839,8 +839,14 @@ class _SubPaneLegend extends StatelessWidget {
                 ),
               ),
             ],
-          // The reason is added with the other assets (012 tasks T040).
-          MvrvPaneStatus.unsupported => [Text(label, style: base)],
+          MvrvPaneStatus.unsupported => [
+              Text(label, style: base),
+              Text(
+                AppStrings.of(context).mvrvUnsupported,
+                key: const Key('mvrv-legend-status'),
+                style: base,
+              ),
+            ],
         },
     };
     return Wrap(spacing: 10, runSpacing: 2, children: children);

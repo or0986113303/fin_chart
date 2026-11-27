@@ -72,6 +72,8 @@ final class AppStringsEn extends AppStrings {
   @override
   String get mvrvUnavailable => 'Values unavailable – tap to retry';
   @override
+  String get mvrvUnsupported => 'Not available for this asset';
+  @override
   String mvrvLatest(String value, String date) => 'Latest $value ($date)';
   @override
   String get cvdLabelNone => 'CVD';

@@ -71,6 +71,8 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get mvrvUnavailable => '無法取得數值，點此重試';
   @override
+  String get mvrvUnsupported => '此資產沒有鏈上數據';
+  @override
   String mvrvLatest(String value, String date) => '最新 $value（$date）';
   @override
   String get cvdLabelNone => 'CVD';

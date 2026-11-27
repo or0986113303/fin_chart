@@ -86,6 +86,10 @@ abstract class AppStrings {
   String get paneMacd;
   String get paneMvrv;
 
+  /// Why MVRV Z is off for a symbol whose base asset has no on-chain values
+  /// (the settings switch and the sub-pane).
+  String get mvrvUnsupported;
+
   /// The MVRV Z-Score sub-pane while its values load.
   String get mvrvLoading;
 

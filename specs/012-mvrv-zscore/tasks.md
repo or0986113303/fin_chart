@@ -236,7 +236,7 @@ disabled switch with the reason (spec.md US3)
 
 ### Tests for User Story 3
 
-- [ ] T037 [US3] Widget flows in test/widget/app_flow_test.dart: ETHUSDT with MVRV Z on shows ETH's values and the
+- [X] T037 [US3] Widget flows in test/widget/app_flow_test.dart: ETHUSDT with MVRV Z on shows ETH's values and the
   painter's `MvrvPane.upperZone` is false; a symbol outside the fake catalog has `mvrv-switch` disabled with
   `mvrvUnsupported` and the request log has no values request for it; "Make default" with MVRV Z on, then a first
   opening of an unsupported symbol shows `MVRV Z` + `mvrvUnsupported` in the sub-pane; the catalog request happens once
@@ -245,14 +245,15 @@ disabled switch with the reason (spec.md US3)
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Add `mvrvUnsupported` to lib/l10n/app_strings.dart, then lib/l10n/app_strings_zh_hant.dart and
+- [X] T038 [US3] Add `mvrvUnsupported` to lib/l10n/app_strings.dart, then lib/l10n/app_strings_zh_hant.dart and
   lib/l10n/app_strings_en.dart (contracts/mvrv-pane.md "AppStrings")
-- [ ] T039 [US3] In lib/widgets/indicator_sheet.dart: `ensureCatalog()` when the sheet opens; `mvrv-switch` disabled
+- [X] T039 [US3] In lib/widgets/indicator_sheet.dart: `ensureCatalog()` when the sheet opens; `mvrv-switch` disabled
   with subtitle `mvrvUnsupported` for `MvrvSupport.unsupported` (data-model.md `MvrvFeed.support`); the sheet gets the
   `MvrvFeed` here (T028 passed it to `ChartScreen` only, the sheet had no use for it before this task)
-- [ ] T040 [US3] In lib/screens/chart_screen.dart: `MvrvPaneStatus.unsupported` for an unsupported asset (no `ensure()`
-  call), `upperZone` only for `mvrvUpperZoneAsset`
-- [ ] T041 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T040 [US3] In lib/screens/chart_screen.dart: `MvrvPaneStatus.unsupported` for an unsupported asset (no `ensure()`
+  call), `upperZone` only for `mvrvUpperZoneAsset`; `ensureCatalog()` before `ensure()` when a chart opens with MVRV Z
+  on (research.md D3), and the reason in the sub-pane legend
+- [X] T041 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All user stories work independently
