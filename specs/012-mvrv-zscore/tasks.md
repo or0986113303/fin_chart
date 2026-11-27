@@ -264,17 +264,17 @@ disabled switch with the reason (spec.md US3)
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T042 Update `specs/architecture.md` as listed in plan.md Design Delta: component diagram (on-chain repository,
+- [X] T042 Update `specs/architecture.md` as listed in plan.md Design Delta: component diagram (on-chain repository,
   `MvrvFeed`), "Opening a chart" (non-blocking `ensure()`), "Painting the chart" (`MvrvPane`), class diagrams, Stored
   Data (`mvrv` in setups), Decision Log (repository interfaces beyond `MarketRepository`)
-- [ ] T043 [P] Add the 012 row to the index in specs/README.md
-- [ ] T044 Dual design documents: update `format-comparison.md` (Implementation Scope actual column, measurements,
+- [X] T043 [P] Add the 012 row to the index in specs/README.md
+- [X] T044 Dual design documents: update `format-comparison.md` (Implementation Scope actual column, measurements,
   Effort, `/speckit-analyze` findings, Verdict) and the Decision Log of `legacy-design.md`
-- [ ] T045 Update `CLAUDE.md`: tree entries of the new and changed files and tests, "Market Data" (the Coin Metrics
+- [X] T045 Update `CLAUDE.md`: tree entries of the new and changed files and tests, "Market Data" (the Coin Metrics
   Community API requests), the screens-through-a-repository principle, wiring of the new sub-pane, Roadmap
 - [ ] T046 Manual validation: the owner runs quickstart.md steps 1–8 on the web and on Android; record the result in
   format-comparison.md
-- [ ] T047 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T047 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
 - [ ] T048 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 

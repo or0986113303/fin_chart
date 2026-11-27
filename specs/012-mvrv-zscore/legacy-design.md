@@ -190,4 +190,21 @@ classDiagram
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- Names: `OnChainSource` / `CoinMetricsSource` / `MvrvCache` became `OnChainRepository` / `CoinMetricsRepository` /
+  `MvrvFeed` (the project's existing repository and feed naming); the roles are as drawn.
+- Base asset (open item 1): settled as `baseAssetOf()` in a new `lib/models/mvrv_day.dart` (longest known quote suffix,
+  lower-cased, matched against the catalog), a file this design did not list.
+- Staleness (open item 2): no timer; a copy without yesterday (UTC) is fetched again on chart open, interval switch,
+  coming back to the app and a retry, at most once an hour.
+- Weekly alignment: a weekly candle takes the latest published day of its seven UTC days, so the current week shows a
+  value before its last day is published.
+- Added after an owner report (2026-11-27, FR-011): on short intervals the whole visible range can lie after the latest
+  published day (Coin Metrics publishes about a day late; 120 candles of 15m cover 30 hours), which left the pane
+  empty. The legend of such a candle shows the latest published value and its UTC date after the dash
+  (`mvrvLatest()`, `formatUtcDate()` in `lib/util/format.dart`, `AppStrings.mvrvLatest()`); nothing is drawn or
+  estimated. Neither format foresaw it.
+- The flow diagram above checks the catalog when a chart opens; the implementation first loaded the values without the
+  catalog (support stayed "unknown") until Phase 5, which added `ensureCatalog()` before `ensure()` so a copied default
+  on an unsupported asset makes no request. The diagram was right.

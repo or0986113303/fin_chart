@@ -508,3 +508,38 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Phase 3 (US1, MVP): `mvrvForCandles()` / `mvrvAxisRange()`, `MvrvPane` and painter branches, `FinChartApp.onChain` +
    `MvrvFeed` wiring, `ChartScreen` and the sheet switch; then stop for the owner's validation with real data.
 2. Phases 4–6 (US2 intervals, US3 other assets, documents), then commit and merge.
+
+## 2026-11-27 MVRV Z-Score sub-pane: Phases 3–6 (feature 012)
+
+**Done**
+- Phase 3 (US1, MVP), committed `ff3ad23`: `mvrvForCandles()` / `mvrvAxisRange()`, `MvrvPane` (zones, zero line,
+  legend, `mvrv-retry`), `FinChartApp.onChain` with the app-owned `MvrvFeed`, `CoinMetricsRepository()` in `main.dart`,
+  `mvrv-switch` in the indicator sheet.
+- Owner report (15m and 1w showed nothing after switching from 1d / 4h): 1w was Phase 4 work; on 15m the whole visible
+  range (120 candles = 30 hours) lay after the latest published day (Coin Metrics was at 2026-11-25 on 2026-11-27).
+  Owner chose to show the latest value in the legend: new FR-011 and an edge case in `spec.md`, contract and data model
+  updated, tasks T033a / T035a; `mvrvLatest()`, `formatUtcDate()`, `AppStrings.mvrvLatest()`, `MvrvPane.latest`. The
+  latest value is shown after the dash rather than instead of it, so no existing assertion changed.
+- Phase 4 (US2), committed `aa6cb25`: weekly candles take the latest published day of their seven UTC days;
+  `ensure()` again on an interval switch and `onShow`.
+- Phase 5 (US3), committed `5184a93`: `mvrvUnsupported`; the sheet loads the catalog when it opens and disables the
+  switch for an asset outside it; `ChartScreen` now loads the catalog before the values (research D3; T029 had only
+  called `ensure()`, so a copied default on an unsupported asset made a request); the reason in the sub-pane legend.
+- Phase 6: `specs/architecture.md` (principles, component diagram, opening and painting flows, class diagrams, Stored
+  Data, Decision Log), `specs/README.md` row, `format-comparison.md` (actual scope, SC-004 240 → 241 µs, Verdict),
+  `legacy-design.md` Decision Log, `CLAUDE.md` (tree, principle, sub-pane wiring, Market Data, Roadmap).
+- SC-001 of 010: three analyzer errors came from a use sent before its definition in a later message (`_afterDay`,
+  the `MvrvFeed` import, the local `mvrvUnsupported`), each fixed by the next edit; none from two edits of one file in
+  one message. One new flow test failed first on an invalid lifecycle transition and was fixed in the test. Several
+  between-step messages were written in English and restated in Chinese after the hooks reported them.
+
+**Status**
+- Branch `012-mvrv-zscore`: Phases 1–5 committed; Phase 6 documents ready to commit with this note; not merged yet.
+- `scripts/check.sh` passes: zero analyzer issues, 829 tests pass (793 before Phase 3), language check and script tests
+  pass; assertion report: the 4 boundary changes approved in Phase 2; lock file: no change.
+- Open: T046 manual validation by the owner (quickstart.md steps 1–8, web and Android); T048 after it.
+
+**Next**
+1. Owner runs quickstart.md on the web and Android (BTC 1d / 15m / 1w, ETH, an unsupported symbol, offline retry);
+   record the result in `format-comparison.md`, then T048 and merge into `develop` (and `main` if wanted).
+2. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).
