@@ -272,10 +272,10 @@ disabled switch with the reason (spec.md US3)
   Effort, `/speckit-analyze` findings, Verdict) and the Decision Log of `legacy-design.md`
 - [X] T045 Update `CLAUDE.md`: tree entries of the new and changed files and tests, "Market Data" (the Coin Metrics
   Community API requests), the screens-through-a-repository principle, wiring of the new sub-pane, Roadmap
-- [ ] T046 Manual validation: the owner runs quickstart.md steps 1–8 on the web and on Android; record the result in
+- [X] T046 Manual validation: the owner runs quickstart.md steps 1–8 on the web and on Android; record the result in
   format-comparison.md
 - [X] T047 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T048 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T048 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---

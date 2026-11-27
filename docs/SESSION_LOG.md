@@ -534,12 +534,10 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   between-step messages were written in English and restated in Chinese after the hooks reported them.
 
 **Status**
-- Branch `012-mvrv-zscore`: Phases 1–5 committed; Phase 6 documents ready to commit with this note; not merged yet.
+- Branch `012-mvrv-zscore`: all 50 tasks done and committed; merged into `develop` and `main` (owner's request).
 - `scripts/check.sh` passes: zero analyzer issues, 829 tests pass (793 before Phase 3), language check and script tests
   pass; assertion report: the 4 boundary changes approved in Phase 2; lock file: no change.
-- Open: T046 manual validation by the owner (quickstart.md steps 1–8, web and Android); T048 after it.
+- Manual validation (T046, quickstart.md steps 1–8) done by the owner on 2026-11-27; T048 passed on the final state.
 
 **Next**
-1. Owner runs quickstart.md on the web and Android (BTC 1d / 15m / 1w, ETH, an unsupported symbol, offline retry);
-   record the result in `format-comparison.md`, then T048 and merge into `develop` (and `main` if wanted).
-2. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).
+1. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).

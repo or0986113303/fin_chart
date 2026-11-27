@@ -105,4 +105,4 @@ the legacy document does not.
   use with real data.
 - Recommendation: keep both; when a tasks list splits one flow over several phases, check each task against the flow
   diagram, and validate with real data right after the MVP phase (it found FR-011).
-- Manual validation (T046): pending, by the owner (quickstart.md steps 1–8, web and Android).
+- Manual validation (T046): done by the owner on 2026-11-27 (quickstart.md steps 1–8); passed.
