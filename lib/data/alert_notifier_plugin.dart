@@ -4,14 +4,21 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'alert_notifier.dart';
 
 /// System notifications through `flutter_local_notifications`, on the web
-/// and on Android (research.md D8, revised in T002). Not reachable by
-/// `flutter test`; verified by hand (quickstart steps 8–9).
+/// and on Android (009 research.md D8, revised in T002). Not reachable by
+/// `flutter test`; covered by the integration groups `notifier-device` and
+/// `notifier-web` (014).
 class PluginAlertNotifier implements AlertNotifier {
-  PluginAlertNotifier({FlutterLocalNotificationsPlugin? plugin})
-      : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
+  PluginAlertNotifier({
+    FlutterLocalNotificationsPlugin? plugin,
+    this.channelId = defaultChannelId,
+  }) : _plugin = plugin ?? FlutterLocalNotificationsPlugin();
 
   /// The Android channel of alerts.
-  static const String channelId = 'price_alerts';
+  static const String defaultChannelId = 'price_alerts';
+
+  /// The Android channel this notifier shows on; another one only in the
+  /// integration test that proves the channel check can fail (014 D5).
+  final String channelId;
 
   final FlutterLocalNotificationsPlugin _plugin;
   Future<bool>? _initialized;

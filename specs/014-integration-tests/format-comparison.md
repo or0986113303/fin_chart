@@ -70,6 +70,12 @@ emulator.
   (smoke group name outside the manifest), F2 (the owner's Chrome setup blocks every merge after T014; moved to
   T001a), F3, U1, U2: wording and structure. None of them was caught by the legacy design.
 
+- Spike T006 (2026-11-27): `flutter test` uninstalls the app after integration tests by default, which deleted the
+  owner's app data on the emulator; restored from the backup taken before the run. Neither format foresaw it: the
+  legacy design raised the owner's data on the shared emulator (D12 came from it) but assumed a reinstall, and the
+  Spec Kit research assumed `-r` reinstalls (D4). Fixed with `--no-uninstall` and an owner-data guard (exit 7).
+  Measured: emulator ready in 10 s (snapshot boot), cold device build + install + smoke test 76 s (Gradle 69 s).
+
 ## Verdict
 
 (Filled in after implementation.)

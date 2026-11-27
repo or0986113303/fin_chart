@@ -44,15 +44,15 @@ tasks; every requirement is verified by an automated test (no manual-only task).
 
 **Purpose**: SDK dev dependencies and the web driver
 
-- [ ] T001 Add `integration_test: {sdk: flutter}` and `flutter_driver: {sdk: flutter}` to `dev_dependencies` in
+- [X] T001 Add `integration_test: {sdk: flutter}` and `flutter_driver: {sdk: flutter}` to `dev_dependencies` in
   pubspec.yaml (research.md D1, Constitution IV: SDK packages) and run `flutter pub get` through `scripts/_env.sh`
-- [ ] T001a Owner step, prerequisite only (not a verification): install Google Chrome and the matching chromedriver
+- [X] T001a Owner step, prerequisite only (not a verification): install Google Chrome and the matching chromedriver
   and write the localhost notification policy; the exact commands are in research.md D6 and are printed by
   `scripts/integration_test.sh --check` from T009 on. Needed before any merge into `develop` or `main` once T014 is
   done
-- [ ] T002 [P] Create test_driver/integration_test.dart with `integrationDriver()` (contracts/integration-run.md "Test
+- [X] T002 [P] Create test_driver/integration_test.dart with `integrationDriver()` (contracts/integration-run.md "Test
   entries")
-- [ ] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass (the lock file report lists the two SDK
   packages)
 
@@ -64,25 +64,25 @@ tasks; every requirement is verified by an automated test (no manual-only task).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004a Unit test in test/tool/integration_manifest_test.dart (imports `integration_test/src/manifest.dart`):
+- [X] T004a Unit test in test/tool/integration_manifest_test.dart (imports `integration_test/src/manifest.dart`):
   `IntegrationGroup.name` unique and kebab-case, `IntegrationGroup.platforms` non-empty (data-model.md
   `IntegrationGroup.name`, `IntegrationGroup.platforms`); the set of `covers` values equals the wrapper list of
   data-model.md "Wrapper", read from that file (data-model.md `IntegrationGroup.covers`, SC-002). Written before T004
   and run to fail first; the "by hand" expectations of SC-002 come in T036a
-- [ ] T004 Create integration_test/src/manifest.dart: `TestPlatform`, `IntegrationGroup` (data-model.md
+- [X] T004 Create integration_test/src/manifest.dart: `TestPlatform`, `IntegrationGroup` (data-model.md
   `IntegrationGroup.name`, `IntegrationGroup.platforms`, `IntegrationGroup.covers`), the const `integrationGroups` with
   the five groups, and `printNotApplicable(TestPlatform)` printing the `[n/a]` lines (data-model.md "Group result")
-- [ ] T005 Create integration_test/device_test.dart: `IntegrationTestWidgetsFlutterBinding.ensureInitialized()`, the
+- [X] T005 Create integration_test/device_test.dart: `IntegrationTestWidgetsFlutterBinding.ensureInitialized()`, the
   `[n/a]` lines, and the group `app` (manifest name) containing only a smoke test for now (pumps `FinChartApp` with
   `FakeRepository` from test/support and finds the watchlist title), so the run has a test before US3; T020 replaces
   its contents (research.md D2)
-- [ ] T006 Spike (research.md D4, D11): start the emulator with `scripts/emulator.sh --wait`, run
+- [X] T006 Spike (research.md D4, D11): start the emulator with `scripts/emulator.sh --wait`, run
   `flutter test integration_test/device_test.dart -d <id>` twice (cold build, warm build) and time both; during the
   first run poll `adb shell pm list packages com.example.fin_chart` and `pm grant` `POST_NOTIFICATIONS`, then check
   `adb shell dumpsys package com.example.fin_chart` shows the permission granted and that a second run keeps it;
   record the numbers and the result in research.md D4 / D11 ("Spike result" paragraphs); stop for the owner if either
   contradicts the decision
-- [ ] T007 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T007 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -100,7 +100,7 @@ tasks; every requirement is verified by an automated test (no manual-only task).
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T008 [US1] scripts/test_integration_test.sh (style of scripts/test_emulator.sh: throwaway directories, fake
+- [X] T008 [US1] scripts/test_integration_test.sh (style of scripts/test_emulator.sh: throwaway directories, fake
   `flutter`, `adb`, emulator script recording their calls): usage errors (exit 2); `--list` prints the manifest lines;
   `--check` with each device part missing names it with its fix (exit 3, all at once); emulator script `--wait` called
   once, a running emulator reused; `pm grant` issued once the fake `pm list packages` reports the package; fake
@@ -110,21 +110,25 @@ tasks; every requirement is verified by an automated test (no manual-only task).
   `flutter test` slower than `FIN_CHART_RUN_BUDGET` (and `FIN_CHART_COLD_BUDGET` after a boot) → exit 6 with the
   `[FAIL] budget:` line even when every test passed, within budget → exit 0 (SC-001); every fake records its command
   line and across all cases no recorded command is `apt`, `apt-get`, `sudo`, `sdkmanager`, `avdmanager`, `curl`,
-  `wget` or `pip` (FR-003) (contracts/integration-run.md, research.md D3, D4, D11, D13)
+  `wget` or `pip` (FR-003); the fake `flutter test` is always called with `--no-uninstall`; the owner-data guard: fake
+  `run-as cat` output saved before the run, identical after → exit 0, changed `flutter.` entries or a fake
+  `pm list packages` without the app after the run → exit 7 with the restore command, app not installed before → the
+  guard reports "nothing to guard" (contracts/integration-run.md, research.md D3, D4, D11, D12, D13)
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Create scripts/integration_test.sh with options, prerequisites (device parts), `flock` on
+- [X] T009 [US1] Create scripts/integration_test.sh with options, prerequisites (device parts), `flock` on
   `.dev/integration.lock`, `scripts/emulator.sh --wait`, the `pm grant` poller in the background, `flutter test
-  integration_test/device_test.dart -d <emulator id> --reporter expanded`, summary parsing, the time budget
+  integration_test/device_test.dart -d <emulator id> --no-uninstall --reporter expanded`, the owner-data guard
+  (research.md D12), summary parsing, the time budget
   (research.md D11), logs and exit codes (contracts/integration-run.md; data-model.md "Group result" for the summary
   lines)
-- [ ] T010 [US1] Run `scripts/test_integration_test.sh` from scripts/check.sh with its log
+- [X] T010 [US1] Run `scripts/test_integration_test.sh` from scripts/check.sh with its log
   `.dev/logs/integration-script-tests-latest.log` and a result line, like the emulator script tests; `check.sh`
   measures the time of the new script test suites together and reports `FAILED -> budget` above 20 s (SC-005)
-- [ ] T011 [US1] Run `scripts/integration_test.sh --device-only` on the emulator: the smoke test passes, exit 0; record
+- [X] T011 [US1] Run `scripts/integration_test.sh --device-only` on the emulator: the smoke test passes, exit 0; record
   the time in research.md D11
-- [ ] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass (the 20 s budget of T010 is part of it)
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
@@ -139,7 +143,7 @@ tasks; every requirement is verified by an automated test (no manual-only task).
 
 ### Tests for User Story 2
 
-- [ ] T013 [US2] scripts/test_git_hooks.sh: throwaway repositories with `core.hooksPath` at the repository's
+- [X] T013 [US2] scripts/test_git_hooks.sh: throwaway repositories with `core.hooksPath` at the repository's
   `dev_config/git/hooks`, `FIN_CHART_CHECK_SCRIPT` and `FIN_CHART_INTEGRATION_SCRIPT` pointing at recording fakes;
   cases: merge into `develop` with a passing fake → merged, both scripts ran in order; failing integration fake →
   merge cancelled, summary shown; failing check fake → integration never ran; merge into `main` → integration ran;
@@ -149,12 +153,12 @@ tasks; every requirement is verified by an automated test (no manual-only task).
 
 ### Implementation for User Story 2
 
-- [ ] T014 [US2] In dev_config/git/hooks/pre-commit: `FIN_CHART_CHECK_SCRIPT` (default `scripts/check.sh`) and, for a
+- [X] T014 [US2] In dev_config/git/hooks/pre-commit: `FIN_CHART_CHECK_SCRIPT` (default `scripts/check.sh`) and, for a
   merge on `develop` or `main`, `FIN_CHART_INTEGRATION_SCRIPT` (default `scripts/integration_test.sh`) after it;
   cancellation message with `.dev/logs/integration-latest.log`; no skip variable (Constitution III)
-- [ ] T015 [US2] Run `scripts/test_git_hooks.sh` from scripts/check.sh with its log
+- [X] T015 [US2] Run `scripts/test_git_hooks.sh` from scripts/check.sh with its log
   `.dev/logs/git-hooks-tests-latest.log` and a result line; its time counts in the 20 s budget of T010 (SC-005)
-- [ ] T016 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T016 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work independently
@@ -170,39 +174,39 @@ on a broken input
 
 ### Tests for User Story 3
 
-- [ ] T017 [P] [US3] Unit test in test/data/alert_notifier_plugin_test.dart: `PluginAlertNotifier()` uses
+- [X] T017 [P] [US3] Unit test in test/data/alert_notifier_plugin_test.dart: `PluginAlertNotifier()` uses
   `PluginAlertNotifier.defaultChannelId` = `price_alerts` and `PluginAlertNotifier(channelId: 'x')` keeps `x`
   (data-model.md `PluginAlertNotifier.channelId`)
-- [ ] T018 [P] [US3] integration_test/src/market_groups.dart (research.md D7): candles, prices, day opens with an
+- [X] T018 [P] [US3] integration_test/src/market_groups.dart (research.md D7): candles, prices, day opens with an
   unknown symbol, live candle and live price within 60 s through `BinanceRepository`; negative control with a field
   removed from a real klines body; `network:` failure messages, with a negative control that points a
   `BinanceRepository` at an unreachable local address and asserts the classified failure starts with `network:`
   (FR-010, every run, no host offline step); live-stream negative control: `watchCandles()` on a pair that does not
   exist (`NOSUCHPAIR`, `1m`) delivers no `LiveUpdate` within 15 s and the live helper used by the real live tests
   reports it as "no update" (SC-003); 2-minute timeouts
-- [ ] T019 [P] [US3] integration_test/src/onchain_groups.dart (research.md D7): catalog with `btc` and `eth`, BTC history
+- [X] T019 [P] [US3] integration_test/src/onchain_groups.dart (research.md D7): catalog with `btc` and `eth`, BTC history
   ≥ 5 000 ascending days, `mvrvZScore()` of the last 30 days within −5…15; negative control on a real history body
-- [ ] T020 [P] [US3] integration_test/src/app_groups.dart (research.md D8, D12): `SharedPreferences.setPrefix('itest.')`
+- [X] T020 [P] [US3] integration_test/src/app_groups.dart (research.md D8, D12): `SharedPreferences.setPrefix('itest.')`
   first; a default-prefix key written by the platform channel before the group is still there afterwards; the app
   against the real services reaches a BTCUSDT price, a chart with candles and a ready MVRV pane, with bounded pump
   loops; `platformAlertNotifier()` returns a `PluginAlertNotifier` (never `UnsupportedAlertNotifier`), covering the
   conditional-import selectors of data-model.md "Wrapper" (SC-003)
-- [ ] T021 [US3] integration_test/src/notifier_groups.dart, device variant (research.md D4, D5): waits for `granted`,
+- [X] T021 [US3] integration_test/src/notifier_groups.dart, device variant (research.md D4, D5): waits for `granted`,
   `requestPermission()` → `granted`, `cancelAll()` first, a notification with a unique title listed by
   `getActiveNotifications()` on `defaultChannelId`, a title never shown absent, a notifier with another channel id
   listed on that channel, `cancelAll()` last
 
 ### Implementation for User Story 3
 
-- [ ] T022 [US3] `channelId` constructor parameter and `defaultChannelId` in lib/data/alert_notifier_plugin.dart
+- [X] T022 [US3] `channelId` constructor parameter and `defaultChannelId` in lib/data/alert_notifier_plugin.dart
   (data-model.md `PluginAlertNotifier.channelId`); the doc comment names the groups `notifier-device` /
   `notifier-web` instead of "verified by hand"
-- [ ] T023 [US3] integration_test/device_test.dart runs `notifier-device`, `market`, `onchain`, `app`; the summary of
+- [X] T023 [US3] integration_test/device_test.dart runs `notifier-device`, `market`, `onchain`, `app`; the summary of
   `scripts/integration_test.sh --device-only` lists every test
-- [ ] T024 [US3] Run `scripts/integration_test.sh --device-only`: all pass, including the negative controls (broken
+- [X] T024 [US3] Run `scripts/integration_test.sh --device-only`: all pass, including the negative controls (broken
   bodies fail the parsers, the unreachable address gives `network:`); record the summary and time in
   format-comparison.md
-- [ ] T025 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T025 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All device coverage in place
@@ -216,7 +220,7 @@ on a broken input
 **Independent Test**: spec.md US4: web tests run after the device tests; a missing browser part → exit 3 naming it;
 device-only groups reported `[n/a]`
 
-- [ ] T027 [US4] Spike (research.md D6): one throwaway web test showing a notification through `PluginAlertNotifier` in
+- [X] T027 [US4] Spike (research.md D6): one throwaway web test showing a notification through `PluginAlertNotifier` in
   headless Chrome with the policy, read back with `getNotifications()`; record the result in research.md D6; if the
   policy is ignored headless, try the headed fallback under WSLg and stop for the owner if neither works
 
@@ -226,18 +230,23 @@ device-only groups reported `[n/a]`
   policy file) each named when missing; chromedriver started on a free port and stopped also when `flutter drive`
   fails; `--web-only` / `--device-only` report only their platform; web `[pass]` / `[FAIL]` lines parsed from fake
   `flutter drive` output
-- [ ] T029 [P] [US4] integration_test/src/web_notifications.dart: `dart:js_interop` bindings for
-  `navigator.serviceWorker.ready` and `getNotifications()` (research.md D6, no `package:web`)
-- [ ] T030 [US4] integration_test/src/notifier_groups.dart, web variant: permission `granted` from the policy, a
+- [X] T029 [P] [US4] Not needed (T027 spike, research.md D6): the plugin's own `getActiveNotifications()` reads the
+  service worker's notifications, so no `dart:js_interop` bindings were written
+- [ ] T029a [US4] Extend scripts/test_integration_test.sh for scripts/integration_chrome.sh (drops
+  `--disable-notifications`, passes every other argument to the real Chrome) and for `--chrome-binary` pointing at it
+  in the web run; the summary lines of the web run come from the driver's report data (research.md D6 spike result)
+- [X] T030 [US4] integration_test/src/notifier_groups.dart, web variant: permission `granted` from the policy, a
   notification with a unique title listed by `getNotifications()`, a title never shown absent
 
 ### Implementation for User Story 4
 
-- [ ] T031 [US4] integration_test/web_test.dart runs `notifier-web`, `market`, `onchain`, `app` and prints the `[n/a]`
+- [X] T031 [US4] integration_test/web_test.dart runs `notifier-web`, `market`, `onchain`, `app` and prints the `[n/a]`
   line of `notifier-device`
 - [ ] T032 [US4] Web part of scripts/integration_test.sh: prerequisites, chromedriver with `trap`, `flutter drive
   --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server
-  --browser-name=chrome --headless`, summary (contracts/integration-run.md)
+  --browser-name=chrome --headless --chrome-binary=scripts/integration_chrome.sh`, summary (contracts/integration-run.md);
+  create scripts/integration_chrome.sh. Blocked until the web day-opens bug fix (research.md D6) is merged: the web
+  `market` test fails until then
 - [ ] T033 [US4] Run `scripts/integration_test.sh` (both platforms) with the emulator booted and from a cold emulator;
   the script enforces SC-001 itself (exit 6 over budget, T008); the measured seconds go into format-comparison.md as a
   record, not as the verification
@@ -272,7 +281,8 @@ device-only groups reported `[n/a]`
 - [ ] T041 Dual design documents: update format-comparison.md (actual scope, measurements, `/speckit-analyze`
   findings, Verdict) and the Decision Log of legacy-design.md
 - [ ] T042 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including that 013 is paused at its
-  spec
+  spec and that the reply-language hooks let Japanese through (any Han ideograph passes; a message drifted into
+  Japanese during Phase 3): a bug-fix spec right after 014, owner's decision of 2026-11-27
 - [ ] T043 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass; then `scripts/integration_test.sh` once
   more (the merge hook will run it again)

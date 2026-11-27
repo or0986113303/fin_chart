@@ -8,7 +8,7 @@ No app data changes: no new `SharedPreferences` key, no model, no stored format.
 | --- | --- | --- |
 | `name` | `String` | unique, kebab-case (`notifier-device`, `notifier-web`, `market`, `onchain`, `app`) |
 | `platforms` | `Set<TestPlatform>` | `{device}`, `{web}` or both |
-| `covers` | `String` | the wrapper or part of the transition clause it covers (for the plan's wrapper table and SC-002) |
+| `covers` | `List<String>` | the wrappers it covers, each named exactly as in the "Wrapper" table below without backticks (for example `connectWebSocket()`, `BinanceRepository HTTP`); the union over all groups equals that table's first column, and each row's "Covered by" group lists the row (SC-002). A list because one group can cover several wrappers (`market`) |
 
 `TestPlatform { device, web }`. `integrationGroups` is the const list; each entry file runs the groups whose
 `platforms` contain its platform and prints `[n/a] <name>: only on <platform>` for the others (research D2).

@@ -36,6 +36,7 @@ scripts/integration_test.sh [--device-only | --web-only] [--check] [--list] [-h 
 | 4 | the emulator did not boot within `FIN_CHART_BOOT_TIMEOUT` (emulator log path printed) |
 | 5 | another integration run held `.dev/integration.lock` for more than `FIN_CHART_LOCK_TIMEOUT` (default 1200 s) |
 | 6 | the run exceeded its time budget (`FIN_CHART_RUN_BUDGET` 600 s, `FIN_CHART_COLD_BUDGET` 900 s after a boot; SC-001), even if every test passed |
+| 7 | the owner-data guard found the app uninstalled, its `flutter.` entries changed, test keys (`itest.`) left in the file, or the device offline so nothing could be checked (research D12); the restore or compare command for `.dev/integration-owner-prefs.xml` is printed |
 
 Logs: `.dev/logs/integration-latest.log` (full output of both runs), `integration-latest.status` (exit code), also a
 timestamped copy as the other scripts keep. Summary lines on stdout as in data-model.md "Group result".
@@ -61,7 +62,7 @@ skips a step.
 
 | Entry | Platform | Run by |
 | --- | --- | --- |
-| `integration_test/device_test.dart` | Android emulator | `flutter test integration_test/device_test.dart -d <emulator id>` |
+| `integration_test/device_test.dart` | Android emulator | `flutter test integration_test/device_test.dart -d <emulator id> --no-uninstall` (never without `--no-uninstall`: the default uninstall deletes the owner's app data, research D12) |
 | `integration_test/web_test.dart` + `test_driver/integration_test.dart` | headless Chrome | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server --browser-name=chrome --headless` |
 
 `scripts/test.sh` (`flutter test` on `test/`) never runs `integration_test/`.

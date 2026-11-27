@@ -1,0 +1,66 @@
+// The integration test manifest against its rules and against the wrapper
+// table of the design (014 data-model.md "IntegrationGroup", "Wrapper";
+// SC-002).
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../integration_test/src/manifest.dart';
+
+/// The first and third column of data-model.md "Wrapper", without backticks:
+/// wrapper name → covering group.
+Map<String, String> wrapperTable() {
+  final text =
+      File('specs/014-integration-tests/data-model.md').readAsStringSync();
+  final section = text.split('## Wrapper').last.split('\n## ').first;
+  final rows = <String, String>{};
+  for (final line in section.split('\n')) {
+    final cells = line.split('|').map((c) => c.trim()).toList();
+    // | name | file | covered by |  → ['', name, file, covered, '']
+    if (cells.length < 5 || cells[1] == 'Wrapper' || cells[1].startsWith('-')) {
+      continue;
+    }
+    final group = RegExp(r'group `([a-z-]+)`').firstMatch(cells[3])?.group(1);
+    if (group == null) {
+      continue;
+    }
+    rows[cells[1].replaceAll('`', '')] = group;
+  }
+  return rows;
+}
+
+void main() {
+  group('integration manifest', () {
+    test('group names are unique and kebab-case', () {
+      final names = [for (final g in integrationGroups) g.name];
+      expect(names.toSet(), hasLength(names.length));
+      for (final name in names) {
+        expect(name, matches(RegExp(r'^[a-z]+(-[a-z]+)*$')), reason: name);
+      }
+    });
+
+    test('every group runs on at least one platform', () {
+      for (final g in integrationGroups) {
+        expect(g.platforms, isNotEmpty, reason: g.name);
+      }
+    });
+
+    test('the groups are the five of the design', () {
+      expect(
+        {for (final g in integrationGroups) g.name},
+        {'notifier-device', 'notifier-web', 'market', 'onchain', 'app'},
+      );
+    });
+
+    test('the groups cover exactly the wrappers of the design', () {
+      final table = wrapperTable();
+      expect(table, hasLength(6), reason: 'the wrapper table was read');
+      final covered = {for (final g in integrationGroups) ...g.covers};
+      expect(covered, table.keys.toSet());
+      for (final MapEntry(key: wrapper, value: groupName) in table.entries) {
+        final group = integrationGroups.firstWhere((g) => g.name == groupName);
+        expect(group.covers, contains(wrapper), reason: wrapper);
+      }
+    });
+  });
+}

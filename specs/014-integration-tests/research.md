@@ -76,6 +76,16 @@ reads the real state and that a request on a granted app needs no dialog.
 (two extra build steps); revoking to test "denied" (kills the test process); a third-party tester that taps dialogs
 (D1).
 
+**Spike result (T006, 2026-11-27)**: the poller granted after its first poll (the owner's app was installed); the
+assumption that `flutter test` keeps the install was wrong: it uninstalls afterwards by default (see D12). Second run
+with `--no-uninstall`: the grant given before the install survived the reinstall (`granted=true` afterwards), the app
+stayed installed and the owner's `flutter.` entries were unchanged. Confirmed.
+
+Side effects the owner accepts by running the integration tests (documented in `CLAUDE.md` by T039): after a run the
+installed app on the emulator is the test build (the next F5 reinstalls the app build, keeping the data), and the
+notification permission stays granted. After the spike the emulator was put back to its state before (app build
+reinstalled, permission revoked as it was).
+
 ## Decision 5: Shown notifications read back from the system
 
 **Decision**: the device group shows a notification through `PluginAlertNotifier(plugin: p)` and reads
@@ -108,6 +118,26 @@ registration lists them.
 which `integrationDriver()` does not expose); `--web-browser-flag` switches (none grants notifications); a direct
 `web` package dependency (not needed for three calls). If the spike finds the policy ignored in headless mode, the
 fallback is a headed Chrome under WSLg (`--no-headless`), which still needs no person.
+
+**Spike result (T027, 2026-11-27)**: three findings, each confirmed by a temporary diagnostic test (removed):
+
+- `flutter drive` starts Chrome with a hard-coded `--disable-notifications`
+  (`flutter_tools/lib/src/drive/web_driver_service.dart`), so `window.Notification` is undefined and the wrapper
+  reports `unsupported`, headless or headed. Not an app bug (the owner's manual check of 009 used a normal Chrome).
+  Fix in the test setup only: `flutter drive --chrome-binary` points at `scripts/integration_chrome.sh`, which drops
+  that one flag and execs the real Chrome. With it, `Notification.permission` is `granted` from the localhost policy
+  in headless mode and `initialize()` succeeds; the `dart:js_interop` bindings planned for T029 are not needed, the
+  plugin's own `getActiveNotifications()` reads the service worker's notifications.
+- In the browser, the integration binding records only widget tests in `results`, which is what the driver reports;
+  a failing plain `test()` went unreported (the first spike run printed "All tests passed" with three failures).
+  Every case now goes through `integrationTest()` (`integration_test/src/integration_case.dart`, a `testWidgets`), and
+  the web entry sends one summary line per test as report data (`integration_test/src/report.dart`), printed by the
+  driver because browser output never reaches `flutter drive`.
+- A real app bug on the web: Binance answers a `ticker/tradingDay` chunk with an unknown symbol with 400 **without**
+  CORS headers (the 200 answers have `access-control-allow-origin: *`), so the browser reports a network error, the
+  app's per-symbol retry never starts and all day opens (changes) of the watchlist are missing on the web. Owner's
+  decision (2026-11-27): fixed by its own bug-fix spec from `develop`; 014 is merged after it, the web `market` test is
+  not weakened.
 
 ## Decision 7: Real services through the app's own repositories
 
@@ -183,6 +213,24 @@ that margin.
 
 **Rationale**: the build dominates; two entries (D2) bound it.
 
+**Spike result (T006, 2026-11-27, device part only)**: emulator ready in 10 s (snapshot boot); cold Gradle build 69 s,
+install 1.2 s, cold run 76 s in all; warm run 50 s. Far inside the budget; the web part is measured in T027 / T033.
+T011 through `scripts/integration_test.sh --device-only` with the emulator running and the build cached: 12 s.
+
+## Decision 14: The emulator renders with `-gpu host` under WSL (found by T024)
+
+**Decision**: `scripts/emulator.sh` starts the emulator under WSL with `-gpu host` instead of
+`-gpu swiftshader_indirect` (owner's decision of 2026-11-27, which also approved changing the matching assertions of
+`scripts/test_emulator.sh`); `specs/005-live-updates/contracts/emulator-script.md` is updated with it.
+
+**Rationale**: with `swiftshader_indirect` the API 36 emulator's render thread died with signal 4 (`dmesg`:
+"qemu-system-x86_64-headless: RenderThread: potentially unexpected fatal signal 4") while the `app` group drew the
+chart; its log warns "Guest Angle is still unstable for API > 35". With `-gpu host` (WSLg's `llvmpipe`, still
+software rendering) all 17 device tests passed in 85 s. The crash would also hit the owner's F5 debugging of charts.
+
+**Alternatives considered**: `-gpu host` only for integration runs (a running emulator in the other mode would still
+crash; the script would have to refuse it); an API 35 image (owner setup, and the app targets API 36).
+
 ## Decision 12: The owner's data on the emulator stays untouched (found by the legacy design)
 
 **Decision**: the integration tests run with the same application id on the same emulator the owner debugs on (F5),
@@ -197,6 +245,28 @@ product flavor or changes in `android/`.
 **Alternatives considered**: a separate AVD for tests (owner setup, double boot time); an `applicationIdSuffix` flavor
 for integration builds (changes `android/app/build.gradle.kts`, and `flutter test` needs `--flavor`); backing up and
 restoring the data (lost when a run is killed).
+
+**Spike result (T006, 2026-11-27)**: the prefix worked (no `flutter.` key was touched by the test), but `flutter test`
+**uninstalls the app after integration tests by default** (`--[no-]uninstall`, default on), which deleted the owner's
+app data on the emulator (11 keys: watchlist, a group, setups and views). The data was restored from the backup taken
+before the run (app reinstalled, file written back with `run-as`, byte-identical, the app showed it). Changes:
+
+- the script always passes `--no-uninstall`; the app (the test build, until the owner's next F5 reinstalls the app
+  build), its data and the notification permission stay;
+- a data guard in the script: before the device run it saves the list and content of the `flutter.`-prefixed entries
+  of `shared_prefs/FlutterSharedPreferences.xml` (through `adb exec-out run-as com.example.fin_chart cat …`) into
+  `.dev/integration-owner-prefs.xml`; afterwards the package must still be installed and those entries unchanged,
+  otherwise the run fails with exit 7 and prints the restore command for the saved copy. When the app is not installed
+  before the run there is nothing to guard and the guard says so.
+
+Neither design format foresaw the uninstall: the legacy design asked about the data but assumed a reinstall.
+
+Found in T024 and added to the guard: when the device dropped off adb, the guard first reported the app as removed
+(it could not list the package); it now waits up to `FIN_CHART_DEVICE_WAIT` (60 s) and otherwise reports the device
+offline (still exit 7). The `app` group left its own `itest.` keys in the owner's file; it now clears them in a
+tear-down, and the guard fails when any `itest.` key is left. The `app` group itself no longer writes a default-prefix
+key to prove isolation (that would need `shared_preferences_platform_interface` as a direct dependency); the guard,
+which reads the real file, is that proof.
 
 ## Decision 13: One run at a time
 
