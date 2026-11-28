@@ -670,3 +670,66 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge `develop` into `main` when the owner asks (the merge hook runs the integration tests).
 2. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
 3. 013: resume at `/speckit-plan`.
+
+## 2026-11-28 Reply-language hooks catch Japanese and mostly English text (016)
+
+**Done**
+- `develop` merged into `main` (`6f05645`; check and integration tests passed in the hook), `develop` = `main`.
+- 016 `fix-reply-kana` (bug fix): spec (owner's clarification Q1 = B: also mostly English text), plan with a
+  calibration on the 15 local transcripts (counts only), dual design documents, tasks, `/speckit-analyze` round 1
+  (1 CRITICAL: SC-006 rested on a throwaway script → tested `--calibrate` mode; 2 MEDIUM, 2 LOW; all fixed),
+  implementation of all 30 tasks.
+- `replyVerdict()`: prose with a kana letter → `japanese` (first); prose with Han ideographs, Latin letters at the
+  minimum, at least 5 per Han ideograph and at least 3 English function words → `mostlyEnglish`. All four guards and
+  `--file` name the cause; English cases keep their 004 / 006 texts. `--calibrate <transcript>...` prints counts per
+  kind and reason and the ids of send-backs with Han ideographs, never text.
+- Findings: the recorded Japanese drifts were all visible thinking, not messages; the calibration found 2 earlier
+  mostly English messages that had passed. During implementation the new post-tool rule caught 2 more Japanese
+  thinking drifts live. Three existing 004 / 006 test inputs used two Han ideographs before an English sentence as
+  "Chinese" and failed under US2; with the owner's approval their Chinese part was made realistic, assertions unchanged
+  (the assertion report lists 2 changed lines).
+- Twice, while writing the calibration code, the assistant's response was stopped by a safety classifier (category
+  `reasoning_extraction`), shown as an API error; likely because the code and conversation processed thinking-block
+  text. The final implementation reuses `readTranscript()` and never prints or copies thinking text.
+- `T024`: `--calibrate` on the local transcripts after implementation: every send-back of a text with Han ideographs is
+  a true drift (2 mostly English texts, 5 Japanese thinking blocks); 0 false send-backs (research.md).
+
+**Status**
+- Branch `016-fix-reply-kana`: all 30 tasks done and committed; merged into `develop` on the owner's request
+  (2026-11-28; the merge hook runs the integration tests).
+- `scripts/check.sh` passes: zero analyzer issues, all tests (`test/tool/reply_language_test.dart` 58 → 88), language
+  check and script tests; assertion report: 2 changed lines (the owner-approved sample inputs); lock file: no change.
+
+**Next**
+1. Merge `develop` into `main` when the owner asks.
+2. 013 `drawing-color-size`: resume at `/speckit-plan`.
+
+## 2026-11-28 Drawing colour and size (013)
+
+**Done**
+- 013 `drawing-color-size`: plan, research D1–D11, data model, contract, quickstart; dual design documents
+  (`legacy-design.md`, `format-comparison.md`; the legacy document caught two gaps, the preview style and the axis
+  price label colour, folded in as D10 / D11); tasks (36); `/speckit-analyze` round 1 (2 HIGH, 3 MEDIUM, 2 LOW) and
+  round 2 (2 LOW), all fixed (I1 with the owner's option (a): choosing a tool clears the selection); implementation of
+  all 36 tasks in 7 phases.
+- Every drawing has a `DrawingStyle` (9 offered colours, size step 0–3: line widths 1.2 / 2 / 3 / 4, note text sizes
+  10 / 12 / 14 / 18; the defaults are the earlier look, `style` stored only when not default). The `drawing-style`
+  button of a selected drawing opens `_StyleSheet`, whose choices apply at once.
+- `AppState` remembers the last style per kind app-wide (`drawingStyles`); `addDrawing()` applies it, and the preview
+  uses it (`CandleChart.newDrawingStyle`, `DrawingTool.kind`).
+- The painter takes colour, width and dash from `strokeOf()`: a waiting alert dashes the line in its own colour (no
+  amber line, a deliberate change from 009); the amber axis mark stays; the axis price box of a horizontal line is in
+  its colour with `labelTextOn()` text.
+- SC-004: 50 drawings in mixed styles add about 0.34 ms per paint (budget 2 ms).
+- Documents: `specs/architecture.md` (diagrams, new flow "Styling a drawing", Stored Data, Decision Log),
+  `specs/README.md`, `CLAUDE.md`, dual design documents (actual scope, Verdict, Decision Log).
+
+**Status**
+- Branch `013-drawing-color-size`: all 36 tasks done and committed; merged into `develop` on the owner's request
+  (2026-11-28; the merge hook runs the integration tests).
+- `scripts/check.sh` passes: zero analyzer issues, all tests (926), language check and script tests; assertion report:
+  none changed, removed or skipped; lock file: no change.
+
+**Next**
+1. Merge `develop` into `main` when the owner asks.
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines.

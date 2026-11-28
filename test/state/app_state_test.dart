@@ -1526,4 +1526,203 @@ void main() {
       expect(state.alertDrawings, isEmpty);
     });
   });
+
+  group('setDrawingStyle', () {
+    const red = DrawingStyle(color: 0xFFE91E63, size: 3);
+    const alert = Alert(repeat: AlertRepeat.once, watching: AlertSide.rising);
+
+    Future<(AppState, Drawing)> withLine() async {
+      final state = await loadState();
+      final line = await state.addDrawing(
+        'BTCUSDT',
+        const HorizontalLine(price: 51000, alert: alert),
+      );
+      return (state, line!);
+    }
+
+    Future<String?> stored(String symbol) async =>
+        (await SharedPreferences.getInstance()).getString('drawings.$symbol');
+
+    test('an unknown symbol or id is false and changes nothing', () async {
+      final (state, line) = await withLine();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final before = await stored('BTCUSDT');
+      expect(await state.setDrawingStyle('ETHUSDT', 'd1', red), isFalse);
+      expect(await state.setDrawingStyle('BTCUSDT', 'd9', red), isFalse);
+      expect(state.drawingsFor('BTCUSDT'), [line]);
+      expect(notified, 0);
+      expect(await stored('BTCUSDT'), before);
+    });
+
+    test('an invalid style is false and changes nothing', () async {
+      final (state, line) = await withLine();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final before = await stored('BTCUSDT');
+      for (final invalid in const [
+        DrawingStyle(color: 0xFF123456, size: 0),
+        DrawingStyle(color: 0xFFE91E63, size: -1),
+        DrawingStyle(color: 0xFFE91E63, size: 4),
+      ]) {
+        expect(await state.setDrawingStyle('BTCUSDT', 'd1', invalid), isFalse);
+      }
+      expect(state.drawingsFor('BTCUSDT'), [line]);
+      expect(notified, 0);
+      expect(await stored('BTCUSDT'), before);
+    });
+
+    test('the same style is true without notifying or writing', () async {
+      final (state, line) = await withLine();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final before = await stored('BTCUSDT');
+      expect(await state.setDrawingStyle('BTCUSDT', 'd1', line.style), isTrue);
+      expect(notified, 0);
+      expect(await stored('BTCUSDT'), before);
+    });
+
+    test('a new style restyles only that drawing, notifies once and writes',
+        () async {
+      final (state, line) = await withLine();
+      final other = await state.addDrawing(
+        'BTCUSDT',
+        const HorizontalLine(price: 52000),
+      );
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setDrawingStyle('BTCUSDT', 'd1', red), isTrue);
+      expect(notified, 1);
+      expect(state.drawingsFor('BTCUSDT'), [line.withStyle(red), other]);
+      final restyled = state.drawingsFor('BTCUSDT').first as HorizontalLine;
+      expect(restyled.price, 51000, reason: 'position kept');
+      expect(restyled.alert, alert, reason: 'alert kept');
+      expect(await stored('BTCUSDT'), contains('"style"'));
+    });
+
+    test('styles come back after a restart (SC-002)', () async {
+      final state = await loadState();
+      final expected = <String, List<Drawing>>{};
+      for (final symbol in ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'XRPUSDT']) {
+        for (var i = 0; i < 25; i++) {
+          final placed = await state.addDrawing(
+            symbol,
+            i.isEven
+                ? HorizontalLine(price: 1000.0 + i)
+                : TextNote(
+                    at: ChartPoint(DateTime.utc(2024, 11, 1 + i), 900),
+                    text: 'n$i',
+                  ),
+          );
+          final style = DrawingStyle(
+            color: drawingColors[i % drawingColors.length],
+            size: i % lineWidths.length,
+          );
+          await state.setDrawingStyle(symbol, placed!.id, style);
+        }
+        expect(state.drawingsFor(symbol), hasLength(25));
+        expect(
+          state.drawingsFor(symbol).every((d) => d.style.isValid),
+          isTrue,
+        );
+        expect(
+          state.drawingsFor(symbol)[3].style,
+          DrawingStyle(color: drawingColors[3], size: 3),
+        );
+        expected[symbol] = state.drawingsFor(symbol);
+      }
+      final reloaded = await loadState();
+      for (final symbol in expected.keys) {
+        expect(reloaded.drawingsFor(symbol), expected[symbol]);
+      }
+    });
+  });
+
+  group('remembered drawing styles', () {
+    const red = DrawingStyle(color: 0xFFE91E63, size: 3);
+    const green = DrawingStyle(color: 0xFF4CAF50, size: 2);
+    final trend = TrendLine(
+      a: ChartPoint(DateTime.utc(2024, 11, 1), 50000),
+      b: ChartPoint(DateTime.utc(2024, 11, 5), 52000),
+    );
+
+    test('a kind never restyled has its default (US2 scenario 2)', () async {
+      final state = await loadState();
+      for (final kind in DrawingKind.values) {
+        expect(state.drawingStyleFor(kind), DrawingStyle.defaultFor(kind));
+      }
+    });
+
+    test('restyling remembers the style for that kind only and writes it',
+        () async {
+      final state = await loadState();
+      final placed = await state.addDrawing('BTCUSDT', trend);
+      expect(await state.setDrawingStyle('BTCUSDT', placed!.id, red), isTrue);
+      expect(state.drawingStyleFor(DrawingKind.trend), red);
+      for (final kind in [
+        DrawingKind.hline,
+        DrawingKind.fib,
+        DrawingKind.text
+      ]) {
+        expect(state.drawingStyleFor(kind), DrawingStyle.defaultFor(kind));
+      }
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('drawingStyles'), contains('"trend"'));
+      expect(await SettingsStore().loadDrawingStyles(), {
+        DrawingKind.trend: red,
+      });
+    });
+
+    test(
+        'a new drawing on any symbol starts with its kind\'s style '
+        '(US2 scenario 1)', () async {
+      final state = await loadState();
+      final first = await state.addDrawing('BTCUSDT', trend);
+      await state.setDrawingStyle('BTCUSDT', first!.id, red);
+      final second = await state.addDrawing('ETHUSDT', trend.withStyle(green));
+      expect(second!.style, red, reason: 'the passed style is replaced');
+      expect(state.drawingsFor('ETHUSDT').single.style, red);
+      final line = await state.addDrawing(
+        'ETHUSDT',
+        const HorizontalLine(price: 3000),
+      );
+      expect(line!.style, DrawingStyle.lineDefault);
+      final note = await state.addDrawing(
+        'ETHUSDT',
+        TextNote(at: ChartPoint(DateTime.utc(2024, 11, 2), 3000), text: 'n'),
+      );
+      expect(note!.style, DrawingStyle.noteDefault);
+    });
+
+    test('every kind is remembered after a restart (US2 scenario 3, SC-002)',
+        () async {
+      final state = await loadState();
+      final styles = {
+        DrawingKind.hline: red,
+        DrawingKind.trend: green,
+        DrawingKind.fib: const DrawingStyle(color: 0xFFE91E63, size: 1),
+        DrawingKind.text: const DrawingStyle(color: 0xFF4CAF50, size: 3),
+      };
+      final drawings = <DrawingKind, Drawing>{
+        DrawingKind.hline: const HorizontalLine(price: 51000),
+        DrawingKind.trend: trend,
+        DrawingKind.fib: FibRetracement(
+          first: ChartPoint(DateTime.utc(2024, 11, 1), 50000),
+          second: ChartPoint(DateTime.utc(2024, 11, 5), 52000),
+        ),
+        DrawingKind.text: TextNote(
+          at: ChartPoint(DateTime.utc(2024, 11, 2), 51000),
+          text: 'n',
+        ),
+      };
+      for (final kind in DrawingKind.values) {
+        final placed = await state.addDrawing('BTCUSDT', drawings[kind]!);
+        await state.setDrawingStyle('BTCUSDT', placed!.id, styles[kind]!);
+      }
+      final reloaded = await loadState();
+      for (final kind in DrawingKind.values) {
+        expect(reloaded.drawingStyleFor(kind), styles[kind], reason: '$kind');
+      }
+    });
+  });
 }

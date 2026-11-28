@@ -194,6 +194,30 @@ abstract class AppStrings {
   /// Hint of the note text field.
   String get noteHint;
 
+  // Drawing styles (013).
+
+  /// Tooltip of the style button of a selected drawing.
+  String get drawingStyleTooltip;
+
+  /// Title of the style sheet.
+  String get drawingStyleTitle;
+
+  /// Label of the colour row.
+  String get drawingColorLabel;
+
+  /// Label of the size row for lines and Fibonacci retracements.
+  String get drawingWidthLabel;
+
+  /// Label of the size row for text notes.
+  String get drawingTextSizeLabel;
+
+  /// Semantics label of colour swatch [n] (1-based).
+  String drawingColorOption(int n);
+
+  /// Semantics label of size choice [n] (1-based, thinnest or smallest
+  /// first).
+  String drawingSizeOption(int n);
+
   // Price alerts (009).
 
   String get alert;

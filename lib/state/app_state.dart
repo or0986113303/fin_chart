@@ -141,14 +141,25 @@ class AppState extends ChangeNotifier {
     );
   }
 
-  /// Adds [drawing] to [symbol] with the next id; returns it as stored, or
-  /// null (nothing changes) when it is not valid.
+  /// The style last chosen for each kind of drawing, app-wide (013).
+  Map<DrawingKind, DrawingStyle> _drawingStyles = const {};
+
+  /// The style a new drawing of [kind] starts with: the one last chosen for
+  /// that kind, or its default.
+  DrawingStyle drawingStyleFor(DrawingKind kind) =>
+      _drawingStyles[kind] ?? DrawingStyle.defaultFor(kind);
+
+  /// Adds [drawing] to [symbol] with the next id and the remembered style of
+  /// its kind ([drawingStyleFor]); returns it as stored, or null (nothing
+  /// changes) when it is not valid.
   Future<Drawing?> addDrawing(String symbol, Drawing drawing) async {
     if (!drawing.isValid) {
       return null;
     }
     final current = _drawings[symbol] ?? const <Drawing>[];
-    final placed = drawing.withId(nextDrawingId(current));
+    final placed = drawing
+        .withStyle(drawingStyleFor(drawing.kind))
+        .withId(nextDrawingId(current));
     await _setDrawings(symbol, [...current, placed]);
     return placed;
   }
@@ -165,6 +176,38 @@ class AppState extends ChangeNotifier {
       return true;
     }
     await _setDrawings(symbol, [...current]..[index] = drawing);
+    return true;
+  }
+
+  /// Restyles the drawing [id] of [symbol] (013 data-model.md "Remembered
+  /// styles"); its position, text and alert stay, and [style] becomes the
+  /// remembered style of its kind. False for an unknown drawing or an invalid
+  /// style; the same style neither notifies nor writes.
+  Future<bool> setDrawingStyle(
+    String symbol,
+    String id,
+    DrawingStyle style,
+  ) async {
+    if (!style.isValid) {
+      return false;
+    }
+    final drawing =
+        (_drawings[symbol] ?? const <Drawing>[]).where((d) => d.id == id);
+    if (drawing.isEmpty) {
+      return false;
+    }
+    final target = drawing.first;
+    if (target.style == style) {
+      return true;
+    }
+    final remember = _drawingStyles[target.kind] != style;
+    if (remember) {
+      _drawingStyles = {..._drawingStyles, target.kind: style};
+    }
+    await _replace(symbol, target.withStyle(style));
+    if (remember) {
+      await _store.saveDrawingStyles(_drawingStyles);
+    }
     return true;
   }
 
@@ -540,6 +583,7 @@ class AppState extends ChangeNotifier {
           in (await _store.loadDrawings()).entries)
         key: List.unmodifiable(value),
     };
+    _drawingStyles = await _store.loadDrawingStyles();
     // Group symbols not in the watchlist, and repeats, are dropped.
     final followed = _watchlist.toSet();
     _groups = [

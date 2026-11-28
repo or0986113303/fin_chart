@@ -236,6 +236,20 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get noteHint => '輸入文字';
   @override
+  String get drawingStyleTooltip => '樣式';
+  @override
+  String get drawingStyleTitle => '繪圖樣式';
+  @override
+  String get drawingColorLabel => '顏色';
+  @override
+  String get drawingWidthLabel => '線寬';
+  @override
+  String get drawingTextSizeLabel => '文字大小';
+  @override
+  String drawingColorOption(int n) => '顏色 $n';
+  @override
+  String drawingSizeOption(int n) => '大小 $n';
+  @override
   String get alert => '警示';
   @override
   String get alertOff => '關閉';
