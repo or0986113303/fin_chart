@@ -651,6 +651,11 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 - Constitution 2.1.0 (T035, owner approved the draft; MINOR): the transition clause becomes the permanent rule
   "integration tests before every merge into `develop` and `main`"; Principle II names the emulator and headless Chrome.
 - Known difference, documented in the contract: web summary lines carry the test description without the group name.
+- First merge into `develop` cancelled by `scripts/test_git_hooks.sh` (6 of 17 failed): inside the pre-commit of a real
+  `git merge`, git's `GIT_REFLOG_ACTION=merge 014-integration-tests` leaked into the throwaway repositories (git keeps
+  an inherited value), so their merges and commits looked like the outer merge. Fixed by `clean_git_env` at the top
+  of the script (inherited `GIT_*` removed, identities kept) with regression case 18; this was also the unexplained
+  first failure when merging `develop` into this branch. The merge was aborted and redone after the fix.
 - Owner's standing rules this session: plain file work and `.md` design documents need no confirmation; ask for
   system-root changes, keys / secrets, external connections and other security concerns.
 

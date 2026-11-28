@@ -14,6 +14,22 @@ set -uo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$here/.." && pwd)"
 
+# clean_git_env: removes the git variables inherited from a git command that runs this script
+# (GIT_REFLOG_ACTION, GIT_INDEX_FILE, GIT_DIR, ...); author and committer identities stay. The
+# pre-commit hook of a real merge runs scripts/check.sh, and git keeps an inherited
+# GIT_REFLOG_ACTION, so "merge <outer branch>" leaked into every throwaway repository below
+# (found merging 014 into develop; case 18).
+clean_git_env() {
+  local name
+  for name in $(compgen -e | grep '^GIT_'); do
+    case "$name" in
+      GIT_AUTHOR_* | GIT_COMMITTER_*) ;;
+      *) unset "$name" ;;
+    esac
+  done
+}
+clean_git_env
+
 tmp_root="$(mktemp -d)"
 trap 'rm -rf "$tmp_root"' EXIT
 passed=0
@@ -163,6 +179,20 @@ expect "15 a merge into develop without a handoff note is cancelled" not_merged 
 expect "16 the session-log message is shown" grep -qF "handoff note" <<< "$out"
 expect "17 nothing else ran when the note is missing" test "$(calls)" = ""
 git -C "$repo" merge --abort 2> /dev/null
+
+# --- 9: run from inside a real merge's hook (found merging 014 into develop): git keeps an
+# inherited GIT_REFLOG_ACTION, so without clean_git_env every inner merge and commit looked like
+# the outer "merge 014-integration-tests" and the cases above failed.
+repo="$(new_repo r9)"
+feature "$repo" f9 note
+out="$(
+  export GIT_REFLOG_ACTION="merge leaked-outer-branch" GIT_INDEX_FILE="$tmp_root/leaked-index"
+  clean_git_env
+  merge_into "$repo" develop f9
+)"
+expect "18 git variables inherited from an outer merge do not leak into the cases" bash -c \
+  'git -C "$1" log --format=%s -1 | grep -qF "Merge f9" && [ "$2" = "check integration" ]' \
+  _ "$repo" "$(calls)"
 
 echo
 echo "[git-hooks-tests] $passed passed, $failed failed"
