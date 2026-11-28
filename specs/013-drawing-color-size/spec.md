@@ -95,8 +95,8 @@ mark; after the alert fires once (state triggered), the line is green and solid.
 - A note made larger near the right edge of the chart: its box is shifted left as today and hit tests use the larger
   box.
 - A selected drawing is shown thicker than its width so the selection stays visible at every width.
-- Changing the style of a selected drawing while a tool is active is not possible (a tool clears the selection, as
-  today).
+- Changing the style of a selected drawing while a tool is active is not possible: choosing a tool clears the
+  selection (new in 013; until now only an interval switch cleared it).
 - Colours must stay readable on the dark chart background; no offered colour equals the background.
 - Restyling never changes a drawing's position, its text or its alert.
 
