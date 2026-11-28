@@ -166,6 +166,59 @@ void main() {
     );
   });
 
+  test(
+      'SC-004 (013): 50 drawings of every kind in mixed styles add at most '
+      '2 ms per paint', () {
+    final data = candles();
+    DrawingStyle styleOf(int k) => DrawingStyle(
+          color: drawingColors[k % drawingColors.length],
+          size: k % lineWidths.length,
+        );
+    final mixed = <Drawing>[
+      for (var k = 0; k < 13; k++)
+        HorizontalLine(
+          id: 'd${k + 1}',
+          price: 98.0 + k * 0.6,
+          alert: k.isEven ? const Alert(repeat: AlertRepeat.once) : null,
+          style: styleOf(k),
+        ),
+      for (var k = 0; k < 13; k++)
+        TrendLine(
+          id: 'd${k + 14}',
+          a: ChartPoint(t0.add(Duration(days: 890 + k)), 99.0 + k * 0.2),
+          b: ChartPoint(t0.add(Duration(days: 960 + k)), 103.0 - k * 0.1),
+          alert: k % 3 == 0 ? const Alert(repeat: AlertRepeat.everyTime) : null,
+          style: styleOf(k + 1),
+        ),
+      for (var k = 0; k < 12; k++)
+        FibRetracement(
+          id: 'd${k + 27}',
+          first: ChartPoint(t0.add(Duration(days: 890 + k)), 98.0 + k * 0.2),
+          second: ChartPoint(t0.add(Duration(days: 960 + k)), 104.0 - k * 0.1),
+          style: styleOf(k + 2),
+        ),
+      for (var k = 0; k < 12; k++)
+        TextNote(
+          id: 'd${k + 39}',
+          at: ChartPoint(t0.add(Duration(days: 900 + k * 5)), 98.0 + k * 0.4),
+          text: k.isEven ? 'note $k' : 'a longer note $k\nwith a line break',
+          style: styleOf(k + 3),
+        ),
+    ];
+    expect(mixed, hasLength(50));
+    expect(mixed.map((d) => d.style).toSet().length, greaterThan(4));
+    final without = averageMicros(painterWith(data, const []));
+    final with50 = averageMicros(painterWith(data, mixed));
+    // Recorded in format-comparison.md (013).
+    debugPrint('SC-004 (013): without drawings ${without.round()} us, '
+        '50 mixed styles ${with50.round()} us');
+    expect(
+      with50 - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, with 50: ${with50.round()} us',
+    );
+  });
+
   test('SC-004 (012): the MVRV sub-pane adds at most 2 ms per paint', () {
     final data = candles();
     // Values from -1 to 8.9 (both zones inside the pane), a gap every 50.

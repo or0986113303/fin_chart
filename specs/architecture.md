@@ -50,16 +50,16 @@ flowchart TB
   subgraph screenLayer["screens"]
     watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger"]
     search["SymbolSearchScreen<br/>symbol search"]
-    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools (line, trend, Fibonacci, text), selection,<br/>alert sheet (lines), note dialog (notes)"]
+    chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools (line, trend, Fibonacci, text), selection,<br/>alert sheet (lines), note dialog (notes),<br/>style sheet (colour, size; 013)"]
     alertsScr["AlertsScreen<br/>every alert of every symbol, switch, menu,<br/>notifications banner"]
   end
 
   subgraph widgetLayer["widgets"]
-    cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move"]
+    cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move,<br/>preview in newDrawingStyle (013)"]
     frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013)"]
     sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
   end
 
@@ -70,7 +70,7 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
     monitor["AlertMonitor<br/>live prices of symbols with waiting alerts,<br/>never paused; firings in front / notification / queue"]
@@ -109,7 +109,7 @@ flowchart TB
     dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
     sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
-    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId()"]
+    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
   end
 
@@ -180,7 +180,7 @@ flowchart TB
   app -.-> notifier
   alertsScr -- "alertDrawings, setAlert(), deleteAlert()" --> appState
   alertsScr -- "ensurePermission(), requestPermission()" --> monitor
-  chart -- "addDrawing(), updateDrawing(), removeDrawing(), setAlert()" --> appState
+  chart -- "addDrawing(), updateDrawing(), removeDrawing(), setAlert(),<br/>setDrawingStyle(), drawingStyleFor()" --> appState
   chart -- "ensurePermission()" --> monitor
   watch -- "pushNamed(/alerts)" --> routes
   monitor -- "watchPrices(symbols with waiting alerts)" --> repo
@@ -193,7 +193,7 @@ flowchart TB
   frame --> viewport
   frame --> drawingM
   appState --> drawingM
-  store -- "drawings.SYMBOL" --> drawingM
+  store -- "drawings.SYMBOL, drawingStyles" --> drawingM
   drawingM --> alertM
 
   appState --> store
@@ -304,7 +304,7 @@ sequenceDiagram
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
-  AS->>SS: loadWatchlist / loadDefaultSetup / loadSetups / loadLanguage / loadViews /<br/>loadGroups / loadShownList / loadListSorts / loadDrawings
+  AS->>SS: loadWatchlist / loadDefaultSetup / loadSetups / loadLanguage / loadViews /<br/>loadGroups / loadShownList / loadListSorts / loadDrawings / loadDrawingStyles
   SS->>P: getString / getStringList / get / getKeys
   P-->>SS: JSON, tag or null
   SS-->>AS: settings, or null (missing, corrupt, invalid); unreadable setup.* / view.* / drawings.* keys skipped
@@ -606,14 +606,14 @@ flowchart TD
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
   B2 --> C["ChartFrame (009): price range from candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count); yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (dashed amber with a waiting alert, handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
+  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
   H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis with the alert mark"]
+  F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
 ```
 
 ### Placing and moving a drawing
@@ -628,7 +628,7 @@ sequenceDiagram
   participant SS as SettingsStore
 
   U->>CS: tool-hline / tool-trend / tool-fib / tool-text (toggle)
-  CS->>CC: tool
+  CS->>CC: tool, newDrawingStyle = drawingStyleFor(tool.kind) (013)
   U->>CC: tap in the price pane
   CC->>F: painter.frame(size): priceAt(y), timeAt(x)
   alt horizontal line
@@ -644,7 +644,7 @@ sequenceDiagram
     CS->>U: _NoteDialog (note-field, at most 100 characters, note-save / note-cancel)
     U->>CS: save (trimmed text) or cancel (nothing stored)
   end
-  CS->>AS: addDrawing(symbol, drawing) → d<n>; tool put away
+  CS->>AS: addDrawing(symbol, drawing) → d<n> in drawingStyleFor(kind) (013); tool put away
   AS->>SS: saveDrawings(symbol) → drawings.SYMBOL
   U->>CC: tap without a tool
   CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins)
@@ -659,9 +659,38 @@ sequenceDiagram
   CS->>AS: updateDrawing(symbol, note.withText(text))
 ```
 
+### Styling a drawing (013)
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CS as ChartScreen
+  participant SH as _StyleSheet
+  participant AS as AppState
+  participant SS as SettingsStore
+
+  U->>CS: drawing-style (a drawing is selected)
+  CS->>SH: modal bottom sheet (style-sheet), current colour and size marked
+  U->>SH: style-color-i or style-size-i
+  SH->>AS: setDrawingStyle(symbol, id, style)
+  alt invalid style or unknown drawing
+    AS-->>SH: false, nothing changes
+  else same style
+    AS-->>SH: true, no notification, nothing written
+  else new style
+    AS->>AS: drawing.withStyle(style) (id, points, text, alert kept);<br/>remembered style of its kind = style
+    AS->>SS: saveDrawings(symbol) → drawings.SYMBOL; saveDrawingStyles() → drawingStyles
+    AS-->>SH: true; the sheet stays open and follows the new style
+  end
+```
+
+A new drawing of any symbol starts with the remembered style of its kind, and so does the preview of an unfinished
+one. A line with a waiting alert keeps its colour and is dashed; the amber axis mark stays.
+
 An interval switch, another tool or leaving the page drops the tool, an unfinished trend line or Fibonacci retracement
-and the selection. The selected drawing's buttons depend on its kind (011): `drawing-alert` for a line only,
-`drawing-edit` for a note only, `drawing-delete` for every kind.
+and the selection; choosing a tool also clears the selection (013). The selected drawing's buttons depend on its kind
+(011): `drawing-alert` for a line only, `drawing-edit` for a note only, `drawing-style` (013) and `drawing-delete` for
+every kind.
 
 ### An alert fires
 
@@ -760,7 +789,10 @@ classDiagram
     <<sealed>>
     +String id
     +alert Alert
+    +DrawingStyle style
+    +DrawingKind kind
     +isValid bool
+    +withStyle(style) Drawing
     +moveBy(dt, dp) Drawing
     +toJson() Map
     +fromJson(json)$ Drawing
@@ -781,6 +813,13 @@ classDiagram
     +String text
     +maxLength$ int
     +withText(text) TextNote
+  }
+  class DrawingStyle {
+    +int color
+    +int size
+    +isValid bool
+    +defaultFor(kind)$ DrawingStyle
+    +fromJson(json, kind)$ DrawingStyle
   }
   class AlertNotifier {
     <<interface>>
@@ -872,6 +911,7 @@ classDiagram
   LineDrawing <|-- TrendLine
   Drawing <|-- FibRetracement
   Drawing <|-- TextNote
+  Drawing --> DrawingStyle
   AlertNotifier <|.. PluginAlertNotifier
   AlertNotifier <|.. UnsupportedAlertNotifier
   ChangeNotifier <|-- AlertMonitor
@@ -945,6 +985,9 @@ classDiagram
     +addDrawing(symbol, drawing) Future~Drawing~
     +updateDrawing(symbol, drawing) Future~bool~
     +removeDrawing(symbol, id) Future~bool~
+    -Map _drawingStyles
+    +drawingStyleFor(kind) DrawingStyle
+    +setDrawingStyle(symbol, id, style) Future~bool~
     +alertDrawings List (lines only)
     +setAlert(symbol, id, repeat) Future~bool~
     +deleteAlert(symbol, id) Future~bool~
@@ -990,6 +1033,8 @@ classDiagram
     +saveShownList(list) Future
     +loadDrawings() Future~Map~
     +saveDrawings(symbol, drawings) Future
+    +loadDrawingStyles() Future~Map~
+    +saveDrawingStyles(styles) Future
     +loadX() Future
   }
   class ListId {
@@ -1237,6 +1282,7 @@ classDiagram
     -String _selectedDrawingId
     -_placeNote(point)
     -_editSelectedNote()
+    -_openStyleSheet()
   }
   class _NoteDialog {
     +String initial
@@ -1269,6 +1315,7 @@ classDiagram
     +onViewChanged(view)
     +List~Drawing~ drawings
     +DrawingTool tool
+    +DrawingStyle newDrawingStyle
     +String selectedDrawingId
     +Duration interval
     +onPlace(drawing)
@@ -1305,6 +1352,8 @@ classDiagram
     +frame(size) ChartFrame
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
+    +strokeOf(drawing, selected)$ record
+    +labelTextOn(fill)$ Color
     -_range(frame, pane)
     -_drawAxisLabels(canvas, frame, pane)
     -_paintBand(...)
@@ -1437,7 +1486,8 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
 | `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
-| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
+| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert. Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
+| `drawingStyles` | JSON string (`"v": 1`) | `{"v":1,"trend":{"color":4293467747,"size":2}}`: the style last chosen per drawing kind (`hline`, `trend`, `fib`, `text`), app-wide (013); written by `setDrawingStyle()` when it changes; a kind never restyled is absent and uses its default. Missing, wrong version or unreadable: empty; an unreadable kind is left out |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
@@ -1589,3 +1639,12 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   the local session transcripts (every recorded drift caught, 0 false send-backs). All four guards use the verdict, so
   only their texts gained the cause; English cases keep their texts. `--calibrate <transcript>...` repeats the
   measurement (counts and block ids only, never text). See [016-fix-reply-kana](016-fix-reply-kana/plan.md).
+- 2026-11-28: drawing colour and size (`013-drawing-color-size`): every drawing carries a `DrawingStyle` (one of 9
+  offered colours, the drawing blue first, and a size step 0–3: line widths 1.2 / 2 / 3 / 4, note text sizes 10 / 12 /
+  14 / 18); the defaults are the earlier look, so stored drawings are unchanged and `style` is written only when it
+  differs. The `drawing-style` action of a selected drawing opens a sheet whose choices apply at once; choosing a tool
+  clears the selection. `AppState` remembers the style last chosen per kind app-wide (`drawingStyles`) and gives it to
+  new drawings and to the preview (`CandleChart.newDrawingStyle`). The painter takes colour, width and dash from one
+  helper, `strokeOf()`: a waiting alert now dashes the line in its own colour instead of turning it amber (a deliberate
+  change from 009); the amber axis mark stays, and a horizontal line's axis price box takes the line's colour with
+  black or white text by `labelTextOn()`. See [013-drawing-color-size](013-drawing-color-size/plan.md).

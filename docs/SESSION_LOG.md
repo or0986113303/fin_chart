@@ -703,3 +703,33 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Merge `develop` into `main` when the owner asks.
 2. 013 `drawing-color-size`: resume at `/speckit-plan`.
+
+## 2026-11-28 Drawing colour and size (013)
+
+**Done**
+- 013 `drawing-color-size`: plan, research D1–D11, data model, contract, quickstart; dual design documents
+  (`legacy-design.md`, `format-comparison.md`; the legacy document caught two gaps, the preview style and the axis
+  price label colour, folded in as D10 / D11); tasks (36); `/speckit-analyze` round 1 (2 HIGH, 3 MEDIUM, 2 LOW) and
+  round 2 (2 LOW), all fixed (I1 with the owner's option (a): choosing a tool clears the selection); implementation of
+  all 36 tasks in 7 phases.
+- Every drawing has a `DrawingStyle` (9 offered colours, size step 0–3: line widths 1.2 / 2 / 3 / 4, note text sizes
+  10 / 12 / 14 / 18; the defaults are the earlier look, `style` stored only when not default). The `drawing-style`
+  button of a selected drawing opens `_StyleSheet`, whose choices apply at once.
+- `AppState` remembers the last style per kind app-wide (`drawingStyles`); `addDrawing()` applies it, and the preview
+  uses it (`CandleChart.newDrawingStyle`, `DrawingTool.kind`).
+- The painter takes colour, width and dash from `strokeOf()`: a waiting alert dashes the line in its own colour (no
+  amber line, a deliberate change from 009); the amber axis mark stays; the axis price box of a horizontal line is in
+  its colour with `labelTextOn()` text.
+- SC-004: 50 drawings in mixed styles add about 0.34 ms per paint (budget 2 ms).
+- Documents: `specs/architecture.md` (diagrams, new flow "Styling a drawing", Stored Data, Decision Log),
+  `specs/README.md`, `CLAUDE.md`, dual design documents (actual scope, Verdict, Decision Log).
+
+**Status**
+- Branch `013-drawing-color-size`: all 36 tasks done and committed; merged into `develop` on the owner's request
+  (2026-11-28; the merge hook runs the integration tests).
+- `scripts/check.sh` passes: zero analyzer issues, all tests (926), language check and script tests; assertion report:
+  none changed, removed or skipped; lock file: no change.
+
+**Next**
+1. Merge `develop` into `main` when the owner asks.
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines.

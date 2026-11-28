@@ -398,6 +398,32 @@ void main() {
         expect(hitDrawing([line, note], Offset(260, y115), boxed)?.id, 'd7');
         expect(hitDrawing([note, line], Offset(260, y115), boxed)?.id, 'd1');
       });
+
+      test(
+          'a larger text size grows the box, its edge shift and hit area (013)',
+          () {
+        final measured =
+            frameOf(hourly(20), noteSize: CandleChartPainter.noteBoxSize);
+        final small = TextNote(
+          id: 'd8',
+          at: ChartPoint(t0.add(hour * 19), 115),
+          text: 'late!',
+        );
+        final large = small.withStyle(
+          const DrawingStyle(color: 0xFF42A5F5, size: 3),
+        );
+        final smallRect = measured.noteRect(small);
+        final largeRect = measured.noteRect(large);
+        expect(largeRect.height, greaterThan(smallRect.height));
+        expect(largeRect.width, greaterThan(smallRect.width));
+        // The anchor is at x 540; both boxes pass 600 and are shifted left.
+        expect(largeRect.right, closeTo(600, 1e-9));
+        expect(largeRect.left, lessThan(smallRect.left));
+        final inLargeOnly = Offset(largeRect.left + 1, y115);
+        expect(inLargeOnly.dx, lessThan(smallRect.left - 4));
+        expect(hitDrawing([large], inLargeOnly, measured)?.id, 'd8');
+        expect(hitDrawing([small], inLargeOnly, measured), isNull);
+      });
     });
   });
 }

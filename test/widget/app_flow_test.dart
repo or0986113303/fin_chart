@@ -2783,6 +2783,31 @@ void main() {
         expect(alertOf('d1')!.state, AlertState.off);
       });
 
+      testWidgets(
+          'a coloured line keeps its colour while its alert waits and after '
+          'it fires (013 US3)', (tester) async {
+        final green = DrawingStyle(color: drawingColors[4], size: 1);
+        final id = await alertLine(51000);
+        await state.setDrawingStyle('BTCUSDT', id, green);
+        await pumpAlerts(tester);
+        await openSymbol(tester, 'BTCUSDT');
+        Drawing painted() =>
+            painter(tester).drawings.firstWhere((d) => d.id == id);
+        expect(painted().style, green);
+        expect(painted().alert!.state, AlertState.waiting);
+        var stroke = CandleChartPainter.strokeOf(painted(), false);
+        expect(stroke.color, Color(drawingColors[4]));
+        expect(stroke.dashed, isTrue, reason: 'waiting: dashed');
+
+        await prices(tester, [50000, 51000.5]);
+        await tester.pumpAndSettle();
+        expect(alertOf(id)!.state, AlertState.triggered);
+        expect(painted().style, green, reason: 'still green after firing');
+        stroke = CandleChartPainter.strokeOf(painted(), false);
+        expect(stroke.color, Color(drawingColors[4]));
+        expect(stroke.dashed, isFalse, reason: 'triggered: solid');
+      });
+
       testWidgets('a firing shows a SnackBar on the chart page',
           (tester) async {
         await alertLine(51000);
@@ -2923,6 +2948,316 @@ void main() {
         expect(find.byKey(const Key('alert-row-BTCUSDT-d1')), findsOneWidget);
         await tapBack(tester);
         expect(find.text(zh.watchlistTitle), findsOneWidget);
+      });
+    });
+
+    group('drawing style', () {
+      Future<void> tapKey(WidgetTester tester, String key) async {
+        await tester.tap(find.byKey(Key(key)));
+        await tester.pumpAndSettle();
+      }
+
+      /// Whether the sheet marks choice [key] as the current one.
+      bool marked(WidgetTester tester, String key) => tester
+          .widget<Semantics>(
+            find
+                .ancestor(
+                    of: find.byKey(Key(key)), matching: find.byType(Semantics))
+                .first,
+          )
+          .properties
+          .selected!;
+
+      Drawing stored(String id) =>
+          state.drawingsFor('BTCUSDT').firstWhere((d) => d.id == id);
+
+      Drawing painted(WidgetTester tester, String id) =>
+          painter(tester).drawings.firstWhere((d) => d.id == id);
+
+      /// A trend line across the middle of the price pane; returns where its
+      /// middle is on the screen.
+      Future<Offset> addTrend(WidgetTester tester) async {
+        final f = frame(tester);
+        final a = Offset(f.chartWidth * 0.3, inPricePane(f, 0.6).dy);
+        final b = Offset(f.chartWidth * 0.7, inPricePane(f, 0.4).dy);
+        await state.addDrawing(
+          'BTCUSDT',
+          TrendLine(
+            a: ChartPoint(f.timeAt(a.dx), f.priceAt(a.dy)),
+            b: ChartPoint(f.timeAt(b.dx), f.priceAt(b.dy)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final line = state.drawingsFor('BTCUSDT').last as TrendLine;
+        final g = frame(tester);
+        return onScreen(
+          tester,
+          Offset(
+            (g.xOfTime(line.a.time) + g.xOfTime(line.b.time)) / 2,
+            (g.yOf(line.a.price) + g.yOf(line.b.price)) / 2,
+          ),
+        );
+      }
+
+      testWidgets('no style button without a selection; a tool clears it',
+          (tester) async {
+        await openChart(tester);
+        expect(find.byKey(const Key('drawing-style')), findsNothing);
+        final price = await addLine(tester, 0.4);
+        expect(find.byKey(const Key('drawing-style')), findsNothing);
+        await tapLine(tester, price);
+        expect(find.byKey(const Key('drawing-style')), findsOneWidget);
+        expect(find.byKey(const Key('drawing-alert')), findsOneWidget);
+
+        await tapKey(tester, 'tool-trend');
+        expect(painter(tester).selectedDrawingId, isNull);
+        for (final key in [
+          'drawing-style',
+          'drawing-alert',
+          'drawing-edit',
+          'drawing-delete',
+        ]) {
+          expect(find.byKey(Key(key)), findsNothing, reason: key);
+        }
+        await tapKey(tester, 'tool-trend');
+        expect(toolSelected(tester, 'tool-trend'), isFalse);
+        expect(find.byKey(const Key('drawing-style')), findsNothing);
+      });
+
+      testWidgets('three taps restyle a trend line at once (SC-001)',
+          (tester) async {
+        await openChart(tester);
+        final middle = await addTrend(tester);
+        await tester.tapAt(middle);
+        await tester.pumpAndSettle();
+        expect(painter(tester).selectedDrawingId, 'd1');
+
+        await tapKey(tester, 'drawing-style');
+        expect(find.byKey(const Key('style-sheet')), findsOneWidget);
+        expect(find.text(zh.drawingStyleTitle), findsOneWidget);
+        expect(find.text(zh.drawingWidthLabel), findsOneWidget);
+        expect(marked(tester, 'style-color-0'), isTrue);
+        expect(marked(tester, 'style-size-0'), isTrue);
+
+        await tapKey(tester, 'style-color-3');
+        expect(stored('d1').style.color, drawingColors[3]);
+        expect(painted(tester, 'd1').style.color, drawingColors[3]);
+        await tapKey(tester, 'style-size-3');
+        final style = DrawingStyle(color: drawingColors[3], size: 3);
+        expect(stored('d1').style, style);
+        expect(painted(tester, 'd1').style, style);
+        expect(find.byKey(const Key('style-sheet')), findsOneWidget,
+            reason: 'the sheet stays open');
+        expect(marked(tester, 'style-color-3'), isTrue);
+        expect(marked(tester, 'style-color-0'), isFalse);
+        expect(marked(tester, 'style-size-3'), isTrue);
+      });
+
+      testWidgets('horizontal lines and retracements restyle the same way',
+          (tester) async {
+        await openChart(tester);
+        final price = await addLine(tester, 0.4);
+        await tapLine(tester, price);
+        await tapKey(tester, 'drawing-style');
+        await tapKey(tester, 'style-color-1');
+        await tapKey(tester, 'style-size-2');
+        expect(
+            stored('d1').style, DrawingStyle(color: drawingColors[1], size: 2));
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+
+        final f = frame(tester);
+        final first = Offset(f.chartWidth * 0.2, inPricePane(f, 0.8).dy);
+        final second = Offset(f.chartWidth * 0.4, inPricePane(f, 0.2).dy);
+        await state.addDrawing(
+          'BTCUSDT',
+          FibRetracement(
+            first: ChartPoint(f.timeAt(first.dx), f.priceAt(first.dy)),
+            second: ChartPoint(f.timeAt(second.dx), f.priceAt(second.dy)),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final fib = state.drawingsFor('BTCUSDT').last as FibRetracement;
+        final g = frame(tester);
+        await tester.tapAt(
+          onScreen(tester,
+              Offset(g.xOfTime(fib.first.time), g.yOf(fib.first.price))),
+        );
+        await tester.pumpAndSettle();
+        expect(painter(tester).selectedDrawingId, fib.id);
+        await tapKey(tester, 'drawing-style');
+        expect(find.text(zh.drawingWidthLabel), findsOneWidget);
+        await tapKey(tester, 'style-color-5');
+        await tapKey(tester, 'style-size-1');
+        expect(stored(fib.id).style,
+            DrawingStyle(color: drawingColors[5], size: 1));
+        expect(
+            stored('d1').style, DrawingStyle(color: drawingColors[1], size: 2),
+            reason: 'the other drawing is unchanged');
+      });
+
+      testWidgets('a note restyles its text size and colour', (tester) async {
+        await openChart(tester);
+        final f = frame(tester);
+        final at = inPricePane(f, 0.5);
+        await state.addDrawing(
+          'BTCUSDT',
+          TextNote(
+            at: ChartPoint(f.timeAt(at.dx), f.priceAt(at.dy)),
+            text: 'note',
+          ),
+        );
+        await tester.pumpAndSettle();
+        final before = frame(tester).noteRect(stored('d1') as TextNote);
+        await tester.tapAt(onScreen(tester, before.center));
+        await tester.pumpAndSettle();
+        expect(painter(tester).selectedDrawingId, 'd1');
+
+        await tapKey(tester, 'drawing-style');
+        expect(find.text(zh.drawingTextSizeLabel), findsOneWidget);
+        expect(marked(tester, 'style-size-1'), isTrue);
+        await tapKey(tester, 'style-color-4');
+        await tapKey(tester, 'style-size-3');
+        final note = stored('d1') as TextNote;
+        expect(note.style, DrawingStyle(color: drawingColors[4], size: 3));
+        expect(note.text, 'note');
+        final after = frame(tester).noteRect(note);
+        expect(after.height, greaterThan(before.height));
+      });
+
+      testWidgets('the style is kept on another interval and after a restart',
+          (tester) async {
+        await openChart(tester);
+        final middle = await addTrend(tester);
+        await tester.tapAt(middle);
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'drawing-style');
+        await tapKey(tester, 'style-color-2');
+        await tapKey(tester, 'style-size-3');
+        final style = DrawingStyle(color: drawingColors[2], size: 3);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+
+        await tester.tap(find.widgetWithText(ChoiceChip, '1h'));
+        await tester.pumpAndSettle();
+        expect(painted(tester, 'd1').style, style);
+
+        await restart(tester);
+        expect(painted(tester, 'd1').style, style);
+      });
+
+      testWidgets('drawings stored before 013 show and restyle',
+          (tester) async {
+        await openChart(tester);
+        final f = frame(tester);
+        final price = snapPrice(f.priceAt(inPricePane(f, 0.4).dy));
+        await tester.pumpWidget(const SizedBox());
+        SharedPreferences.setMockInitialValues({
+          'drawings.BTCUSDT': '{"v":1,"drawings":['
+              '{"id":"d1","type":"hline","price":$price}]}',
+        });
+        await restart(tester);
+        expect(painted(tester, 'd1').style, DrawingStyle.lineDefault);
+        await tapLine(tester, price);
+        await tapKey(tester, 'drawing-style');
+        await tapKey(tester, 'style-color-6');
+        expect(stored('d1').style.color, drawingColors[6]);
+      });
+
+      testWidgets('restyling keeps a line\'s alert', (tester) async {
+        await openChart(tester);
+        final price = await addLine(tester, 0.4);
+        await state.setAlert('BTCUSDT', 'd1', AlertRepeat.once);
+        await tester.pumpAndSettle();
+        final alert = stored('d1').alert;
+        expect(alert, isNotNull);
+        await tapLine(tester, price);
+        await tapKey(tester, 'drawing-style');
+        await tapKey(tester, 'style-color-1');
+        expect(stored('d1').alert, alert);
+        expect((stored('d1') as HorizontalLine).price, price);
+        expect(stored('d1').style.color, drawingColors[1]);
+      });
+
+      testWidgets('the sheet texts in English', (tester) async {
+        await state.setLanguage(AppLanguage.en);
+        await openChart(tester);
+        final price = await addLine(tester, 0.4);
+        await tapLine(tester, price);
+        expect(
+          tester
+              .widget<IconButton>(find.byKey(const Key('drawing-style')))
+              .tooltip,
+          'Style',
+        );
+        await tapKey(tester, 'drawing-style');
+        expect(find.text('Drawing style'), findsOneWidget);
+        expect(find.text('Colour'), findsOneWidget);
+        expect(find.text('Line width'), findsOneWidget);
+        expect(find.bySemanticsLabel('Colour 1'), findsOneWidget);
+        expect(find.bySemanticsLabel('Size 4'), findsOneWidget);
+      });
+
+      testWidgets(
+          'new drawings and their previews start with the style last chosen '
+          'for their kind, also after a restart (US2)', (tester) async {
+        await openChart(tester);
+        final middle = await addTrend(tester);
+        await tester.tapAt(middle);
+        await tester.pumpAndSettle();
+        await tapKey(tester, 'drawing-style');
+        await tapKey(tester, 'style-color-3');
+        await tapKey(tester, 'style-size-3');
+        final style = DrawingStyle(color: drawingColors[3], size: 3);
+        await tester.tapAt(const Offset(5, 5));
+        await tester.pumpAndSettle();
+
+        CandleChart chart() =>
+            tester.widget<CandleChart>(find.byType(CandleChart));
+
+        /// Places a trend line with the tool away from the first one; checks
+        /// the preview after the first tap; returns the placed line.
+        Future<Drawing> drawTrend() async {
+          await tapKey(tester, 'tool-trend');
+          expect(chart().newDrawingStyle, style);
+          final f = frame(tester);
+          await tester.tapAt(onScreen(
+              tester, Offset(f.chartWidth * 0.1, inPricePane(f, 0.15).dy)));
+          await tester.pumpAndSettle();
+          expect(painter(tester).preview!.style, style, reason: 'preview');
+          await tester.tapAt(onScreen(
+              tester, Offset(f.chartWidth * 0.25, inPricePane(f, 0.1).dy)));
+          await tester.pumpAndSettle();
+          expect(painter(tester).preview, isNull);
+          return state.drawingsFor('BTCUSDT').last;
+        }
+
+        final second = await drawTrend();
+        expect(second.id, 'd2');
+        expect(second.style, style);
+        expect(painted(tester, 'd2').style, style);
+
+        await tapKey(tester, 'tool-hline');
+        expect(chart().newDrawingStyle, DrawingStyle.lineDefault);
+        final f = frame(tester);
+        await tester.tapAt(onScreen(
+            tester, Offset(f.chartWidth * 0.5, inPricePane(f, 0.9).dy)));
+        await tester.pumpAndSettle();
+        final line = state.drawingsFor('BTCUSDT').last;
+        expect(line, isA<HorizontalLine>());
+        expect(line.style, DrawingStyle.lineDefault, reason: 'its own kind');
+
+        final at = inPricePane(f, 0.8);
+        final note = await state.addDrawing(
+          'BTCUSDT',
+          TextNote(
+              at: ChartPoint(f.timeAt(at.dx), f.priceAt(at.dy)), text: 'n'),
+        );
+        expect(note!.style, DrawingStyle.noteDefault);
+
+        await restart(tester);
+        final third = await drawTrend();
+        expect(third.style, style, reason: 'remembered after a restart');
       });
     });
   });

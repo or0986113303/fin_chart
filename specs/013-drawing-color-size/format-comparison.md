@@ -2,7 +2,7 @@
 
 - Feature: `specs/013-drawing-color-size/`
 - Spec Kit documents: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/drawing-style.md`, `quickstart.md`,
-  `tasks.md` (not yet written)
+  `tasks.md` (36 tasks)
 - Legacy document: `legacy-design.md`
 - Required by the Constitution "Dual Design Documents" (every feature)
 
@@ -55,17 +55,17 @@ writing `style`, applying in `ChartScreen`, popup menus, inline swatches) vs Leg
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/drawing.dart` | yes | yes | |
-| `lib/models/drawing_style.dart` (new) | no | yes | |
-| `lib/data/settings_store.dart` | yes | yes | |
-| `lib/state/app_state.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` (painter) | yes | yes | |
-| `lib/widgets/candle_chart.dart` (`CandleChart.newDrawingStyle`, preview) | no | yes | |
-| `lib/widgets/chart_frame.dart` | no (tests only) | no (tests only) | |
-| `lib/screens/chart_screen.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `lib/state/alert_monitor.dart`, `lib/screens/alerts_screen.dart` | no | no (stated unchanged) | |
-| `specs/architecture.md`, `CLAUDE.md`, `specs/README.md` | yes | yes (`README.md` not named) | |
+| `lib/models/drawing.dart` | yes | yes | yes: `DrawingKind`, `DrawingStyle`, offered values, `style` / `kind` / `withStyle()` on every kind |
+| `lib/models/drawing_style.dart` (new) | no | yes | no (Spec Kit plan followed) |
+| `lib/data/settings_store.dart` | yes | yes | yes: `loadDrawingStyles()` / `saveDrawingStyles()` |
+| `lib/state/app_state.dart` | yes | yes | yes: `drawingStyleFor()`, `addDrawing()` applies it, `setDrawingStyle()` |
+| `lib/widgets/candle_chart.dart` (painter) | yes | yes | yes: `strokeOf()`, `fibJoiningWidth()`, `labelTextOn()`, `noteFontSizes`; `_colorOf()` and `drawingColor` removed |
+| `lib/widgets/candle_chart.dart` (`CandleChart.newDrawingStyle`, preview) | no (added after the comparison, D10) | yes | yes; also `DrawingTool.kind` (not predicted by either) |
+| `lib/widgets/chart_frame.dart` | no (tests only) | no (tests only) | no (one test added) |
+| `lib/screens/chart_screen.dart` | yes | yes | yes: `drawing-style`, `_StyleSheet`, `_toggleTool()` clears the selection, `newDrawingStyle` |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes: 7 members |
+| `lib/state/alert_monitor.dart`, `lib/screens/alerts_screen.dart` | no | no (stated unchanged) | no |
+| `specs/architecture.md`, `CLAUDE.md`, `specs/README.md` | yes | yes (`README.md` not named) | yes |
 
 Diagrams: the legacy painting flow made the horizontal line's axis label visible as a separate step, which is how the
 undefined label colour (and the white-on-yellow contrast problem) surfaced; the legacy component diagram also showed
@@ -87,12 +87,19 @@ document only describes.
   - U1 (MEDIUM) `setDrawingStyle()` with an invalid style unspecified; the legacy flow had the "style valid?" check.
   - I3 (MEDIUM) US1 already implements the US3 colour rule; noted as an intended overlap.
   - C1, D1 (LOW) background colour named; design confirmation recorded.
+- `/speckit-analyze` round 2: 2 LOW findings (wording), fixed before the tasks were committed.
+- Implementation: 7 phases, `scripts/check.sh` passed after each (926 tests at the end). Deviations from tasks.md:
+  `DrawingTool` gained a `kind` field so `ChartScreen` maps the active tool to its `DrawingKind` without names (T024);
+  the US3 flow test sits in the `alerts` group, which has the live price helpers (T027); one 013 flow test placed its
+  stored line at an in-view price after the first attempt used a price outside the fake data (no assertion changed).
+- SC-004 (013): 50 drawings of every kind in mixed styles, some lines with waiting alerts: about 160 us without
+  drawings, about 500 us with them (+0.34 ms, budget 2 ms).
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
+- Which document predicted the implementation better, and why: after both gaps were folded in, the Spec Kit documents predicted the code almost exactly (file list, names, keys, texts; only `DrawingTool.kind` was unplanned). Before that fold-in, the legacy document predicted more of the implementation: the preview style and the axis label colour would otherwise have been found during implementation.
 - What the other format caught that this one missed: before implementation, the legacy document caught two gaps in the
   Spec Kit design (preview style, axis price label colour and contrast); the Spec Kit documents fixed names, keys and
   texts that the legacy document left loose. Both gaps were taken into the Spec Kit documents on 2026-11-28 (research
   D10, D11; plan, data-model, contract) before `/speckit-tasks`.
-- Recommendation: (after implementation)
+- Recommendation: keep writing the legacy document from the spec before `/speckit-tasks`; its painting and component diagrams surface per-part visual details (labels, previews) that the Spec Kit plan summarised. Neither format caught assumptions about existing code (I1); `/speckit-analyze` against the code remains necessary.

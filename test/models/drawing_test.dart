@@ -1,6 +1,8 @@
 import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/models/indicator_config.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 DateTime utc(int day, [int hour = 0]) => DateTime.utc(2024, 11, day, hour);
 
@@ -487,6 +489,191 @@ void main() {
       expect(edited.at, n.at);
       expect(n.withId('d9').id, 'd9');
       expect(note('a') == note('b'), isFalse);
+    });
+  });
+
+  group('DrawingStyle', () {
+    const blue = 0xFF42A5F5;
+
+    test('the default of each kind is today\'s look', () {
+      for (final kind in [DrawingKind.hline, DrawingKind.trend]) {
+        expect(
+          DrawingStyle.defaultFor(kind),
+          const DrawingStyle(color: blue, size: 0),
+        );
+      }
+      expect(
+        DrawingStyle.defaultFor(DrawingKind.fib),
+        const DrawingStyle(color: blue, size: 0),
+      );
+      expect(
+        DrawingStyle.defaultFor(DrawingKind.text),
+        const DrawingStyle(color: blue, size: 1),
+      );
+      expect(lineWidths[0], 1.2);
+      expect(noteFontSizes[1], 12);
+    });
+
+    test('the offered values', () {
+      expect(drawingColors, [blue, ...IndicatorConfig.palette]);
+      expect(drawingColors, hasLength(9));
+      expect(drawingColors.toSet(), hasLength(9), reason: 'distinct');
+      expect(lineWidths, [1.2, 2, 3, 4]);
+      expect(noteFontSizes, [10, 12, 14, 18]);
+    });
+
+    test('no offered colour equals the chart background', () {
+      final background = ColorScheme.fromSeed(
+        seedColor: const Color(0xFF2962FF),
+        brightness: Brightness.dark,
+      ).surface;
+      for (final color in drawingColors) {
+        expect(Color(color), isNot(background));
+      }
+    });
+
+    test('JSON round trip', () {
+      const style = DrawingStyle(color: 0xFFE91E63, size: 3);
+      expect(style.toJson(), {'color': 0xFFE91E63, 'size': 3});
+      for (final kind in DrawingKind.values) {
+        expect(DrawingStyle.fromJson(style.toJson(), kind), style);
+      }
+    });
+
+    test('an unreadable part takes the kind\'s default, the other is kept', () {
+      const kind = DrawingKind.text;
+      final fallback = DrawingStyle.defaultFor(kind);
+      expect(
+        DrawingStyle.fromJson({'color': 0xFF123456, 'size': 2}, kind),
+        DrawingStyle(color: fallback.color, size: 2),
+      );
+      expect(
+        DrawingStyle.fromJson({'color': 0xFFE91E63, 'size': 4}, kind),
+        DrawingStyle(color: 0xFFE91E63, size: fallback.size),
+      );
+      expect(
+        DrawingStyle.fromJson({'color': 0xFFE91E63, 'size': -1}, kind),
+        DrawingStyle(color: 0xFFE91E63, size: fallback.size),
+      );
+      expect(
+        DrawingStyle.fromJson({'color': '0xFFE91E63', 'size': 1.0}, kind),
+        fallback,
+      );
+      expect(DrawingStyle.fromJson({'size': 2}, kind).size, 2);
+      expect(DrawingStyle.fromJson({'color': 0xFFE91E63}, kind).size, 1);
+      expect(DrawingStyle.fromJson(null, kind), fallback);
+      expect(DrawingStyle.fromJson('red', kind), fallback);
+      expect(
+        DrawingStyle.fromJson(null, DrawingKind.trend),
+        DrawingStyle.defaultFor(DrawingKind.trend),
+      );
+    });
+
+    test('equality and copyWith', () {
+      const a = DrawingStyle(color: 0xFFE91E63, size: 2);
+      expect(a, const DrawingStyle(color: 0xFFE91E63, size: 2));
+      expect(
+          a.hashCode, const DrawingStyle(color: 0xFFE91E63, size: 2).hashCode);
+      expect(a == const DrawingStyle(color: 0xFFE91E63, size: 1), isFalse);
+      expect(a == const DrawingStyle(color: 0xFF4CAF50, size: 2), isFalse);
+      expect(
+          a.copyWith(size: 0), const DrawingStyle(color: 0xFFE91E63, size: 0));
+      expect(a.copyWith(color: 0xFF4CAF50).size, 2);
+    });
+  });
+
+  group('Drawing style', () {
+    const red = DrawingStyle(color: 0xFFE91E63, size: 3);
+    final drawings = <Drawing>[
+      const HorizontalLine(id: 'd1', price: 51000, alert: waiting),
+      TrendLine(id: 'd2', a: point(24, 50000), b: point(25, 52000)),
+      FibRetracement(
+          id: 'd3', first: point(20, 60000), second: point(22, 50000)),
+      TextNote(id: 'd4', at: point(23, 55000), text: 'note'),
+    ];
+
+    test('the kind matches the JSON type', () {
+      expect([for (final d in drawings) d.kind], DrawingKind.values);
+      for (final d in drawings) {
+        expect(d.toJson()['type'], d.kind.name);
+      }
+    });
+
+    test('a drawing starts with its kind\'s default style', () {
+      for (final d in drawings) {
+        expect(d.style, DrawingStyle.defaultFor(d.kind));
+      }
+    });
+
+    test('the default style is not written; JSON of 012 is unchanged', () {
+      for (final d in drawings) {
+        expect(d.toJson().containsKey('style'), isFalse, reason: '$d');
+      }
+    });
+
+    test('a style survives the JSON round trip of every kind', () {
+      for (final d in drawings) {
+        final styled = d.withStyle(red);
+        expect(styled.toJson()['style'], {'color': 0xFFE91E63, 'size': 3});
+        expect(Drawing.fromJson(styled.toJson()), styled);
+      }
+    });
+
+    test('a drawing stored before 013 reads with the default style', () {
+      final stored = {
+        'id': 'd4',
+        'type': 'text',
+        'at': point(23, 55000).toJson(),
+        'text': 'note',
+      };
+      expect(Drawing.fromJson(stored), drawings[3]);
+    });
+
+    test('an unreadable style keeps the drawing', () {
+      for (final d in drawings) {
+        final json = {...d.toJson(), 'style': 'bright'};
+        expect(Drawing.fromJson(json), d);
+      }
+      final json = {
+        ...drawings[1].toJson(),
+        'style': {'color': 0xFF4CAF50, 'size': 9},
+      };
+      expect(
+        Drawing.fromJson(json)!.style,
+        const DrawingStyle(color: 0xFF4CAF50, size: 0),
+      );
+    });
+
+    test('withStyle changes only the style', () {
+      for (final d in drawings) {
+        final styled = d.withStyle(red);
+        expect(styled.style, red);
+        expect(styled.id, d.id);
+        expect(styled.alert, d.alert);
+        expect(styled.withStyle(d.style), d, reason: 'nothing else changed');
+        expect(styled == d, isFalse, reason: 'equality includes the style');
+      }
+      final note = drawings[3].withStyle(red) as TextNote;
+      expect(note.text, 'note');
+      expect(note.at, point(23, 55000));
+    });
+
+    test('moves, ends, text, alerts and ids keep the style', () {
+      const dt = Duration(hours: 1);
+      for (final d in drawings) {
+        final styled = d.withStyle(red);
+        expect(styled.moveBy(dt, 10).style, red);
+        expect(styled.withId('d9').style, red);
+      }
+      final line = drawings[0].withStyle(red) as HorizontalLine;
+      expect(line.withAlert(null).style, red);
+      final trend = drawings[1].withStyle(red) as TrendLine;
+      expect(trend.withEnd(1, point(26, 53000)).style, red);
+      expect(trend.withAlert(waiting).style, red);
+      final fib = drawings[2].withStyle(red) as FibRetracement;
+      expect(fib.withEnd(0, point(19, 61000)).style, red);
+      final note = drawings[3].withStyle(red) as TextNote;
+      expect(note.withText('other').style, red);
     });
   });
 }

@@ -328,4 +328,16 @@ None. Both items of the first draft were resolved on 2026-11-28 as proposed (see
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- `DrawingStyle` / `DrawingKind` live in `lib/models/drawing.dart`, not a new `drawing_style.dart`: the Spec Kit plan
+  is authoritative and the types are used by every drawing class.
+- Names follow the Spec Kit documents: `drawingColors`, `noteFontSizes`, fields `color` / `size`, JSON
+  `{"color", "size"}`, mutator `setDrawingStyle()` (this document: `drawingPalette`, `noteTextSizes`, `colorValue` /
+  `sizeStep`, `{"c", "s"}`, `restyleDrawing()`).
+- `DrawingTool` carries its `DrawingKind` (`tool.kind`), so the chart screen passes
+  `drawingStyleFor(tool.kind)` as `CandleChart.newDrawingStyle`; not in this design.
+- `addDrawing()` replaces whatever style the drawing was passed with by the remembered one of its kind; this design
+  had the same rule.
+- Otherwise as designed: `strokeOf()`, the Fibonacci joining line at `width / 1.2`, the axis price box in the line
+  colour with `labelTextOn()` text, the dashed own-colour waiting alert with the amber axis mark.

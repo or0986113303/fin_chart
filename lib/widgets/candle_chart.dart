@@ -22,7 +22,17 @@ typedef ChartViewChanged = ValueChanged<RememberedView>;
 typedef DrawingChanged = ValueChanged<Drawing>;
 
 /// The drawing tool chosen on the chart page; null is no tool.
-enum DrawingTool { hline, trend, fib, text }
+enum DrawingTool {
+  hline(DrawingKind.hline),
+  trend(DrawingKind.trend),
+  fib(DrawingKind.fib),
+  text(DrawingKind.text);
+
+  const DrawingTool(this.kind);
+
+  /// The kind of drawing this tool places.
+  final DrawingKind kind;
+}
 
 /// A line drawn over the price pane (e.g. a moving average).
 class ChartOverlay {
@@ -214,6 +224,7 @@ class CandleChart extends StatefulWidget {
     this.onViewChanged,
     this.drawings = const [],
     this.tool,
+    this.newDrawingStyle,
     this.selectedDrawingId,
     this.interval = const Duration(days: 1),
     this.onPlace,
@@ -231,6 +242,11 @@ class CandleChart extends StatefulWidget {
 
   /// The chosen drawing tool; null keeps the gestures as without drawings.
   final DrawingTool? tool;
+
+  /// The style of the preview of an unfinished drawing of [tool]: the style
+  /// the placed drawing will get (013 research D10); null gives the kind's
+  /// default.
+  final DrawingStyle? newDrawingStyle;
 
   /// The selected drawing, drawn with handles; a drag on it moves it.
   final String? selectedDrawingId;
@@ -355,11 +371,13 @@ class _CandleChartState extends State<CandleChart> {
     }
     final p = _pointer;
     final f = _frame();
-    return _twoPoint(
+    final drawing = _twoPoint(
       widget.tool,
       start,
       p == null ? start : ChartPoint(f.timeAt(p.dx), f.priceAt(p.dy)),
     );
+    final style = widget.newDrawingStyle;
+    return style == null ? drawing : drawing.withStyle(style);
   }
 
   /// The painter for the current view; [scheme] gives its colours. The
@@ -1184,15 +1202,17 @@ class CandleChartPainter extends CustomPainter {
       if (y < mainTop || y > mainBottom) {
         continue;
       }
+      // In the line's own colour with readable text (013 research D11).
+      final fill = Color(drawing.style.color);
       canvas.drawRect(
         Rect.fromLTWH(chartW, y - 8, priceAxisWidth, 16),
-        Paint()..color = _colorOf(drawing),
+        Paint()..color = fill,
       );
       _drawText(
         canvas,
         formatPrice(drawing.price),
         Offset(chartW + 4, y - 6),
-        const Color(0xFFFFFFFF),
+        labelTextOn(fill),
       );
       if (drawing.alert case final alert?) {
         _paintAlertMark(canvas, chartW - 6, y, alert);
@@ -1200,19 +1220,47 @@ class CandleChartPainter extends CustomPainter {
     }
   }
 
-  /// Colour of drawings.
-  static const Color drawingColor = Color(0xFF42A5F5);
-
-  /// Colour of a line whose alert is waiting.
+  /// Colour of the axis mark of a waiting alert (013: lines keep their own
+  /// colour and are dashed instead).
   static const Color alertColor = Color(0xFFFFB300);
 
-  /// Whether [drawing]'s alert is waiting (drawn dashed in [alertColor]).
+  /// Whether [drawing]'s alert is waiting (the line is drawn dashed).
   static bool _alertWaiting(Drawing drawing) =>
       drawing.alert?.state == AlertState.waiting;
 
-  /// The colour of [drawing].
-  static Color _colorOf(Drawing drawing) =>
-      _alertWaiting(drawing) ? alertColor : drawingColor;
+  /// Colour, width and dash of [drawing] as painted (013 research D3): its
+  /// own colour always; a line's or a Fibonacci retracement's width by its
+  /// size step, 0.8 thicker when [selected]; a note's box border 1, 2 when
+  /// [selected]; dashed while a line's alert is waiting.
+  static ({Color color, double width, bool dashed}) strokeOf(
+    Drawing drawing,
+    bool selected,
+  ) {
+    final style = drawing.style;
+    final width = switch (drawing) {
+      TextNote() => selected ? 2.0 : 1.0,
+      _ => _lineWidth(style) + (selected ? 0.8 : 0.0),
+    };
+    return (
+      color: Color(style.color),
+      width: width,
+      dashed: _alertWaiting(drawing),
+    );
+  }
+
+  /// The line width of [style]'s size step.
+  static double _lineWidth(DrawingStyle style) =>
+      lineWidths[style.size.clamp(0, lineWidths.length - 1)];
+
+  /// The width of a Fibonacci retracement's dashed joining line: 1 at the
+  /// default width, in step with it (013 research D3).
+  static double fibJoiningWidth(FibRetracement fib) =>
+      _lineWidth(fib.style) / lineWidths.first;
+
+  /// Black or white, whichever reads better on [fill] (013 research D11).
+  static Color labelTextOn(Color fill) => fill.computeLuminance() > 0.5
+      ? const Color(0xFF000000)
+      : const Color(0xFFFFFFFF);
 
   /// Paints [drawing] in the price pane (the canvas is clipped to it), with
   /// handles when [selected]; a waiting alert makes it dashed.
@@ -1222,12 +1270,11 @@ class CandleChartPainter extends CustomPainter {
     Drawing drawing,
     bool selected,
   ) {
-    final color = _colorOf(drawing);
+    final (:color, :width, :dashed) = strokeOf(drawing, selected);
     final paint = Paint()
       ..color = color
       ..style = PaintingStyle.stroke
-      ..strokeWidth = selected ? 2 : 1.2;
-    final dashed = _alertWaiting(drawing);
+      ..strokeWidth = width;
     void line(Offset from, Offset to) => dashed
         ? _dashedLine(canvas, from, to, paint)
         : canvas.drawLine(from, to, paint);
@@ -1250,14 +1297,21 @@ class CandleChartPainter extends CustomPainter {
           _paintHandle(canvas, pb, color);
         }
       case FibRetracement(:final first, :final second, :final levels):
-        _paintFib(canvas, f, first, second, levels, color, selected);
+        _paintFib(
+          canvas,
+          f,
+          first,
+          second,
+          levels,
+          color,
+          selected,
+          width: width,
+          joinWidth: fibJoiningWidth(drawing),
+        );
       case TextNote():
         _paintNote(canvas, f, drawing, color, selected);
     }
   }
-
-  /// Font size of note texts.
-  static const double noteFontSize = 12;
 
   /// Space between a note's box and its text.
   static const double notePadding = 4;
@@ -1265,11 +1319,13 @@ class CandleChartPainter extends CustomPainter {
   /// The widest a note's box gets; longer lines wrap.
   static const double noteMaxWidth = 180;
 
-  /// The text of [note] laid out as it is painted.
+  /// The text of [note] laid out as it is painted: in its colour at its text
+  /// size (013 research D4).
   static TextPainter _noteLabel(TextNote note) => labelLayout(
         note.text,
-        drawingColor,
-        fontSize: noteFontSize,
+        Color(note.style.color),
+        fontSize:
+            noteFontSizes[note.style.size.clamp(0, noteFontSizes.length - 1)],
         maxWidth: noteMaxWidth - 2 * notePadding,
       );
 
@@ -1304,7 +1360,7 @@ class CandleChartPainter extends CustomPainter {
         Paint()
           ..color = color
           ..style = PaintingStyle.stroke
-          ..strokeWidth = selected ? 2 : 1,
+          ..strokeWidth = strokeOf(note, selected).width,
       );
     final label = _noteLabel(note);
     label.paint(canvas, rect.topLeft + const Offset(notePadding, notePadding));
@@ -1327,8 +1383,10 @@ class CandleChartPainter extends CustomPainter {
     ChartPoint second,
     List<({double ratio, double price})> levels,
     Color color,
-    bool selected,
-  ) {
+    bool selected, {
+    required double width,
+    required double joinWidth,
+  }) {
     final pf = Offset(f.xOfTime(first.time), f.yOf(first.price));
     final ps = Offset(f.xOfTime(second.time), f.yOf(second.price));
     final left = math.min(pf.dx, ps.dx);
@@ -1344,7 +1402,7 @@ class CandleChartPainter extends CustomPainter {
         Offset(right, y),
         Paint()
           ..color = major ? color : color.withValues(alpha: 0.7)
-          ..strokeWidth = (selected ? 2.0 : 1.2) * (major ? 1.0 : 0.7),
+          ..strokeWidth = width * (major ? 1.0 : 0.7),
       );
       final label = labelLayout(
         '${formatRatio(level.ratio)} (${formatPrice(level.price)})',
@@ -1363,7 +1421,7 @@ class CandleChartPainter extends CustomPainter {
       ps,
       Paint()
         ..color = color.withValues(alpha: 0.6)
-        ..strokeWidth = 1,
+        ..strokeWidth = joinWidth,
     );
     if (selected) {
       _paintHandle(canvas, pf, color);

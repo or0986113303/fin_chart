@@ -276,7 +276,10 @@ lib/
                                  (first / second kept in the order set, levels of fibRatios, non-positive left out, equal times invalid) and TextNote
                                  (at, text: trimmed, ≤ TextNote.maxLength 100 user-perceived characters via package:characters, withText()), never an
                                  alert; id `d<n>` (nextDrawingId(), gaps not reused), moveBy() / withEnd() (a line's alert side is decided anew),
-                                 JSON types hline / trend / fib / text (unreadable alert dropped, line kept), pure
+                                 JSON types hline / trend / fib / text (unreadable alert dropped, line kept), pure;
+                                 DrawingKind (= JSON type) and DrawingStyle (013: color from drawingColors = drawing blue + IndicatorConfig.palette,
+                                 size step 0–3 → lineWidths 1.2 / 2 / 3 / 4 or noteFontSizes 10 / 12 / 14 / 18; defaultFor(kind), lines size 0, notes
+                                 size 1); Drawing.kind / style / withStyle(); JSON "style" only when not the kind's default, unreadable parts default
   models/alert.dart              Alert (AlertRepeat once / everyTime, AlertState waiting / triggered / off, AlertSide watching, lastFired, quietPeriod 60 s),
                                  alertLevel(LineDrawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
                                  off the level; rising ≥, falling ≤), pure
@@ -311,7 +314,8 @@ lib/
                                  integration groups notifier-device / notifier-web (014)
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
-                                 drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key);
+                                 drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
+                                 the remembered style per drawing kind, 013);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
@@ -319,7 +323,8 @@ lib/
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
                                  saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
                                  removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
-                                 change); saved on change
+                                 change); drawing styles (013: drawingStyleFor(kind), applied by addDrawing(); setDrawingStyle() restyles and
+                                 remembers the style for the kind); saved on change
   state/alert_monitor.dart       AlertMonitor (owned by FinChartApp): one watchPrices() for the symbols with a waiting alert, also while the app is
                                  hidden; evaluates each price, firings in front (sync stream → SnackBar), a notification while hidden, queued
                                  without permission; ensurePermission(); injectable now; no timers
@@ -342,15 +347,19 @@ lib/
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
                                  not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
-                                 drawing-edit for notes, drawing-delete), _NoteDialog (note-field ≤ 100, note-save / note-cancel), alerts-button;
+                                 drawing-edit for notes, drawing-style → _StyleSheet (style-sheet, style-color-<i>, style-size-<i>; 013),
+                                 drawing-delete; choosing a tool clears the selection), _NoteDialog (note-field ≤ 100, note-save / note-cancel),
+                                 alerts-button; newDrawingStyle = drawingStyleFor(tool.kind) for the preview;
                                  MVRV Z: _ensureMvrv() (catalog, then values unless unsupported; never awaited) on open, interval switch, onShow
                                  and when the switch turns on; MvrvPane from the feed state
   screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
                                  notifications-off banner
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text,
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text
+                                 (each with its DrawingKind), newDrawingStyle (preview style, 013),
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove) +
                                  CandleChartPainter (price pane + bands + sub-panes + drawings: Fibonacci levels with labels, note boxes; frame(size)
-                                 with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test);
+                                 with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test;
+                                 strokeOf(drawing, selected) → colour / width / dashed (013), fibJoiningWidth(), labelTextOn() for the axis price box);
                                  MvrvPane (values, upperZone, MvrvPaneStatus ready / loading / unavailable / unsupported, latest, onRetry: the
                                  only sub-pane legend that takes taps, mvrv-retry; mvrv-legend-value / -latest / -status)
   widgets/chart_frame.dart       ChartFrame: price range (drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
@@ -366,14 +375,16 @@ test/
   util/                          formatting functions
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
                                  (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
-                                 FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert
+                                 FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert;
+                                 DrawingStyle validity / JSON, style carried by every copy, stored only when not default (013)
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
-                                 settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries;
+                                 settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries,
+                                 drawing styles and drawingStyles (013);
                                  parseDayOpens / fetchDayOpens (chunks, per-symbol retry); Coin Metrics parsing, paging and errors
   state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
                                  PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock); drawings and alerts; AlertMonitor
                                  (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart); MvrvFeed (catalog, shared
-                                 loads, hourly refetch while yesterday is missing, retry); setMvrv()
+                                 loads, hourly refetch while yesterday is missing, retry); setMvrv(); setDrawingStyle() and remembered styles (013)
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
@@ -381,11 +392,13 @@ test/
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
-                                 and the note dialog, alerts, alert list)
+                                 and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013)
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
   widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
+  widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
+                                 noteBoxSize() per text size (013)
   widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds);
-                                 SC-004 (012): the MVRV sub-pane on 1 000 candles
+                                 SC-004 (012): the MVRV sub-pane on 1 000 candles; SC-004 (013): 50 drawings of every kind in mixed styles
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
                                  day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
                                  pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor)
@@ -480,6 +493,11 @@ Principles (architecture conventions; the general principles are in the constitu
   with `updateAlert()`. The monitor is the one live subscription that is not paused while the app is hidden. Widget tests that need
   notifications pass `FinChartApp(notifier: FakeAlertNotifier())`; without it the platform notifier is unsupported under `flutter test`.
   A live price for an alert test goes through `FakeRepository.pushPriceToAll()` (the monitor has its own stream).
+  Styles (013): every drawing has a `DrawingStyle` (offered colour, size step); paint colour, width and dash only through
+  `CandleChartPainter.strokeOf()`. A waiting alert dashes a line in its own colour (no amber line); `alertColor` is for the axis
+  alert mark only. New drawings and previews start with `AppState.drawingStyleFor(kind)`, the style last chosen for that kind
+  app-wide (`drawingStyles`); `addDrawing()` applies it, so callers need not. A new drawing kind adds a `DrawingKind` value and
+  its default in `DrawingStyle.defaultFor()`.
 - **Navigation**: pages that must survive a reload use named routes (`Navigator.pushNamed(ChartRoute(...).location)`),
   never an anonymous `MaterialPageRoute` push; a new page of this kind adds an `AppRoute` subclass plus `parse()` and `FinChartApp._buildRoute()`.
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
@@ -573,8 +591,11 @@ Done: `011-fibonacci-text-drawings` (Fibonacci retracements and text notes per s
 
 Done: `012-mvrv-zscore` (MVRV Z-Score sub-pane from Coin Metrics on-chain data for every supported base asset and interval).
 
+Done: `013-drawing-color-size` (colour and size per drawing through a style sheet, the last style per kind remembered for new
+drawings, waiting alerts dashed in the line's own colour).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
-2. More drawing tools (rays, channels; Fibonacci and text are done) and alert conditions beyond lines.
+2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
 3. Other market data sources.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.

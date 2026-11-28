@@ -50,7 +50,7 @@ changes by hand after a Spec Kit upgrade.
 
 **Purpose**: Baseline; no new dependency (plan.md Technical Context, Constitution IV)
 
-- [ ] T001 Confirm the baseline on branch `013-drawing-color-size`: run `scripts/check.sh`; on failure read
+- [X] T001 Confirm the baseline on branch `013-drawing-color-size`: run `scripts/check.sh`; on failure read
   `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the
   language check pass
 
@@ -62,31 +62,31 @@ changes by hand after a Spec Kit upgrade.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T002 Unit tests in test/models/drawing_test.dart (new group `DrawingStyle`): `DrawingStyle.defaultFor()` per
+- [X] T002 Unit tests in test/models/drawing_test.dart (new group `DrawingStyle`): `DrawingStyle.defaultFor()` per
   kind (data-model.md `DrawingStyle.color`, `DrawingStyle.size`: blue `0xFF42A5F5`, size 0 for hline / trend / fib, 1
   for text); `drawingColors` has 9 distinct colours, the drawing blue first, then `IndicatorConfig.palette`, none
   equal to the chart background (the app's dark theme surface: `ColorScheme.fromSeed(seedColor: Color(0xFF2962FF),
   brightness: Brightness.dark).surface`, as built in lib/app.dart); `lineWidths` and `noteFontSizes` as in research.md D2; `toJson()` / `fromJson(json,
   kind)` round trip; unreadable parts (colour not in `drawingColors`, size outside 0–3, wrong types, missing members,
   not a map) each fall back to the kind's default without touching the other part; `==` / `hashCode`
-- [ ] T003 Unit tests in test/models/drawing_test.dart (new group `Drawing style`): `kind` of every kind matches its
+- [X] T003 Unit tests in test/models/drawing_test.dart (new group `Drawing style`): `kind` of every kind matches its
   JSON type; every kind's JSON round trip with a non-default style; `style` absent in JSON → the kind's default
   (drawings stored before 013 equal their default-style drawing, SC-003); the default style is not written (stored
   bytes of unstyled drawings unchanged); an unreadable `style` keeps the drawing; `withStyle()` keeps id, points,
   price, text and alert (FR-009); `moveBy`, `withEnd`, `withText`, `withAlert`, `withId` keep the style; `==` differs by
   style (data-model.md `Drawing`)
-- [ ] T004 Add `DrawingKind` (hline / trend / fib / text with the JSON type names), `DrawingStyle` (data-model.md
+- [X] T004 Add `DrawingKind` (hline / trend / fib / text with the JSON type names), `DrawingStyle` (data-model.md
   `DrawingStyle.color`, `DrawingStyle.size`; `defaultFor`, `copyWith`, `toJson`, `fromJson`, `==`, `hashCode`) and the
   constants `drawingColors`, `lineWidths`, `noteFontSizes` to lib/models/drawing.dart (definitions in their own edit,
   research.md D1, D2)
-- [ ] T005 Add `style` (default `DrawingStyle.defaultFor(kind)`), `kind` and `withStyle()` to `Drawing` and all four
+- [X] T005 Add `style` (default `DrawingStyle.defaultFor(kind)`), `kind` and `withStyle()` to `Drawing` and all four
   kinds in lib/models/drawing.dart, carried by every `copyWith`, part of `==` / `hashCode` / `toString`; `toJson()`
   writes `"style"` only when not default; `fromJson()` reads it with `DrawingStyle.fromJson(json['style'], kind)`
   (data-model.md `Drawing`, research.md D5, contracts/drawing-style.md "Stored data")
-- [ ] T006 [P] Store test in test/data/settings_store_test.dart: `saveDrawings()` / `loadDrawings()` keep the styles of
+- [X] T006 [P] Store test in test/data/settings_store_test.dart: `saveDrawings()` / `loadDrawings()` keep the styles of
   every kind; a stored list from before 013 (no `style`) loads with defaults; one drawing with an unreadable `style`
   loads with the default and its neighbours are unaffected
-- [ ] T007 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T007 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -105,12 +105,12 @@ and after a restart; select a note, choose the largest text size: the box grows 
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T008 [P] [US1] State tests in test/state/app_state_test.dart (group `setDrawingStyle`): unknown symbol or id →
+- [X] T008 [P] [US1] State tests in test/state/app_state_test.dart (group `setDrawingStyle`): unknown symbol or id →
   `false`, nothing changes; an invalid style (colour not in `drawingColors`, size −1 or 4) → `false`, nothing changes
   and nothing is written; same style → `true` without notifying or writing; a new style restyles only that drawing
   (position, text, alert unchanged, FR-009), notifies once and writes `drawings.<SYMBOL>`; a new `AppState` loaded from
   the same preferences has the style (SC-002 with 100 styled drawings over several symbols)
-- [ ] T009 [P] [US1] Painter helper tests in test/widget/drawing_stroke_test.dart (new): `CandleChartPainter.strokeOf()`
+- [X] T009 [P] [US1] Painter helper tests in test/widget/drawing_stroke_test.dart (new): `CandleChartPainter.strokeOf()`
   for the default style of each kind gives today's colour `0xFF42A5F5` and today's widths: 1.2 / 2 when selected for
   horizontal lines, trend lines and Fibonacci, the box border 1 / 2 when selected for notes (SC-003); a line or
   Fibonacci style gives its colour and `lineWidths[size]`, +0.8 when selected, at every step (edge case "selection
@@ -118,10 +118,10 @@ and after a restart; select a note, choose the largest text size: the box grows 
   `lineWidths[size] / 1.2` is 1 at the default (data-model.md "Painting");
   `labelTextOn()` gives white for the default blue and black for white and yellow (research.md D11);
   `noteBoxSize()` grows with each step of `noteFontSizes` for the same text (FR-005)
-- [ ] T010 [P] [US1] Frame tests in test/widget/chart_frame_test.dart: with `noteSize` from `noteBoxSize()` of an
+- [X] T010 [P] [US1] Frame tests in test/widget/chart_frame_test.dart: with `noteSize` from `noteBoxSize()` of an
   18 pt note anchored near the right plot edge, `noteRect()` is shifted left inside the plot and `hitDrawing()` hits a
   point inside the larger box that the 12 pt box would miss (FR-005, edge case)
-- [ ] T011 [US1] Widget flow tests in test/widget/app_flow_test.dart (group `drawing style`): no `drawing-style` without
+- [X] T011 [US1] Widget flow tests in test/widget/app_flow_test.dart (group `drawing style`): no `drawing-style` without
   a selection (US1 scenario 5); with a drawing selected, choosing a tool clears the selection, so `drawing-style`,
   `drawing-alert`, `drawing-edit` and `drawing-delete` disappear and putting the tool away does not bring them back
   (edge case); select a trend line → `drawing-style` →
@@ -134,31 +134,31 @@ and after a restart; select a note, choose the largest text size: the box grows 
 
 ### Implementation for User Story 1
 
-- [ ] T012 [US1] Add `setDrawingStyle(symbol, id, style)` to lib/state/app_state.dart following the AppState mutator
+- [X] T012 [US1] Add `setDrawingStyle(symbol, id, style)` to lib/state/app_state.dart following the AppState mutator
   rules, rejecting an invalid style (data-model.md "Remembered styles" `AppState` paragraph and data-model.md
   `DrawingStyle.color`, `DrawingStyle.size`; restyling part only; remembering per kind follows in T022)
-- [ ] T013 [US1] Add `strokeOf(drawing, selected)` → `({Color color, double width, bool dashed})` and
+- [X] T013 [US1] Add `strokeOf(drawing, selected)` → `({Color color, double width, bool dashed})` and
   `labelTextOn(Color)` to `CandleChartPainter` in lib/widgets/candle_chart.dart (definitions in their own edit;
   research.md D3, D11, data-model.md "Painting"). `strokeOf()` always returns the drawing's own colour and `dashed`
   for a waiting alert, so from here on a waiting line is no longer amber; US3 (Phase 5) verifies this rule and removes
   the leftover `_colorOf()`
-- [ ] T014 [US1] Paint every drawing through `strokeOf()` in lib/widgets/candle_chart.dart: `_paintDrawing`,
+- [X] T014 [US1] Paint every drawing through `strokeOf()` in lib/widgets/candle_chart.dart: `_paintDrawing`,
   `_paintFib` (levels, minor levels and labels in the style colour and width; the joining line in the colour at
   `lineWidths[size] / 1.2`, FR-004), `_paintNote` (border width from `strokeOf()`),
   `_noteLabel` / `noteBoxSize` with `noteFontSizes[note.style.size]` and the style colour; the horizontal line's axis
   price box in its colour with `labelTextOn()` text; replace `noteFontSize` by `noteFontSizes`
   (contracts/drawing-style.md "Painting")
-- [ ] T015 [P] [US1] Add `drawingStyleTooltip`, `drawingStyleTitle`, `drawingColorLabel`, `drawingWidthLabel`,
+- [X] T015 [P] [US1] Add `drawingStyleTooltip`, `drawingStyleTitle`, `drawingColorLabel`, `drawingWidthLabel`,
   `drawingTextSizeLabel`, `drawingColorOption(int)`, `drawingSizeOption(int)` to lib/l10n/app_strings.dart, then
   implement them in lib/l10n/app_strings_zh_hant.dart and lib/l10n/app_strings_en.dart (contracts/drawing-style.md
   "UI"; definitions first, one edit per file per message)
-- [ ] T016 [US1] Make `_toggleTool()` clear `_selectedDrawingId` when it turns a tool on (research.md D7), and add the
+- [X] T016 [US1] Make `_toggleTool()` clear `_selectedDrawingId` when it turns a tool on (research.md D7), and add the
   `drawing-style` button (selected drawing) and the private `_StyleSheet` bottom sheet
   (`style-sheet`; swatches `style-color-0`–`style-color-8` with semantics `drawingColorOption(i + 1)`; size choices
   `style-size-0`–`style-size-3` as a line of that width or "Aa" at that text size with semantics
   `drawingSizeOption(i + 1)`; current choices marked; each tap calls `setDrawingStyle()`, the sheet stays open and
   follows the drawing's new style) in lib/screens/chart_screen.dart (research.md D7, contracts/drawing-style.md "UI")
-- [ ] T017 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T017 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
@@ -175,31 +175,31 @@ horizontal line: default; restart and place another trend line: still red-thick
 
 ### Tests for User Story 2
 
-- [ ] T018 [P] [US2] Store tests in test/data/settings_store_test.dart: `saveDrawingStyles()` / `loadDrawingStyles()`
+- [X] T018 [P] [US2] Store tests in test/data/settings_store_test.dart: `saveDrawingStyles()` / `loadDrawingStyles()`
   round trip of all four kinds; missing key, wrong version, not a map → empty map; one unreadable kind left out, the
   others read (data-model.md "Remembered styles")
-- [ ] T019 [P] [US2] State tests in test/state/app_state_test.dart (group `remembered drawing styles`):
+- [X] T019 [P] [US2] State tests in test/state/app_state_test.dart (group `remembered drawing styles`):
   `drawingStyleFor()` is the default for a kind never restyled (US2 scenario 2); `setDrawingStyle()` on any drawing of a
   kind makes its style the remembered one of that kind only and writes `drawingStyles`; `addDrawing()` on any symbol
   gives the new drawing the remembered style of its kind whatever style it was passed with (scenario 1); a new
   `AppState` from the same preferences remembers every kind (scenario 3, SC-002)
-- [ ] T020 [US2] Widget flow tests in test/widget/app_flow_test.dart (group `drawing style`): after restyling a trend
+- [X] T020 [US2] Widget flow tests in test/widget/app_flow_test.dart (group `drawing style`): after restyling a trend
   line, the preview of the next trend line (`CandleChartPainter.preview`) and the placed line have that style, a new
   horizontal line has the default, a note keeps its own kind's style; after rebuilding the app from the same
   preferences the next trend line still starts with it (research.md D10)
 
 ### Implementation for User Story 2
 
-- [ ] T021 [US2] Add `loadDrawingStyles()` / `saveDrawingStyles()` with key `drawingStyles` (`"v": 1`) to
+- [X] T021 [US2] Add `loadDrawingStyles()` / `saveDrawingStyles()` with key `drawingStyles` (`"v": 1`) to
   lib/data/settings_store.dart (data-model.md "Remembered styles", research.md D5)
-- [ ] T022 [US2] In lib/state/app_state.dart: load the remembered styles in `load()`, add `drawingStyleFor(kind)`, make
+- [X] T022 [US2] In lib/state/app_state.dart: load the remembered styles in `load()`, add `drawingStyleFor(kind)`, make
   `addDrawing()` apply it, and make `setDrawingStyle()` remember the style for the drawing's kind and write
   `drawingStyles` when it changes (research.md D6)
-- [ ] T023 [US2] Add `newDrawingStyle` (`DrawingStyle?`) to `CandleChart` in lib/widgets/candle_chart.dart and paint the
+- [X] T023 [US2] Add `newDrawingStyle` (`DrawingStyle?`) to `CandleChart` in lib/widgets/candle_chart.dart and paint the
   preview of an unfinished drawing with it (research.md D10)
-- [ ] T024 [US2] Pass `newDrawingStyle: state.drawingStyleFor(kind)` for the active tool (null without one) from
+- [X] T024 [US2] Pass `newDrawingStyle: state.drawingStyleFor(kind)` for the active tool (null without one) from
   lib/screens/chart_screen.dart (research.md D10)
-- [ ] T025 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T025 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work independently
@@ -215,21 +215,21 @@ fires once (triggered), green and solid
 
 ### Tests for User Story 3
 
-- [ ] T026 [P] [US3] Painter helper tests in test/widget/drawing_stroke_test.dart: `strokeOf()` of a horizontal line and
+- [X] T026 [P] [US3] Painter helper tests in test/widget/drawing_stroke_test.dart: `strokeOf()` of a horizontal line and
   of a trend line in every offered colour with a waiting alert → its own colour, `dashed: true` (US3 scenario 1);
   triggered and off → its own colour, solid (scenario 2); no alert → solid; Fibonacci and notes never dashed by
   `strokeOf()`
-- [ ] T027 [US3] Widget flow test in test/widget/app_flow_test.dart (group `drawing style`): a green horizontal line
+- [X] T027 [US3] Widget flow test in test/widget/app_flow_test.dart (group `alerts`, which has the live price helpers): a green horizontal line
   with an alert set keeps its colour in the painter's drawings with the alert waiting; after
   `FakeRepository.pushPriceToAll()` crosses it once (repeat once → triggered) it is still green; the axis mark shows
   through the existing alert-mark painting (FR-008)
 
 ### Implementation for User Story 3
 
-- [ ] T028 [US3] In lib/widgets/candle_chart.dart remove `_colorOf()`; `alertColor` is used only by
+- [X] T028 [US3] In lib/widgets/candle_chart.dart remove `_colorOf()`; `alertColor` is used only by
   `_paintAlertMark()`; confirm `strokeOf()` keeps the drawing's colour while `dashed` follows the waiting alert
   (research.md D3, contracts/drawing-style.md "Painting")
-- [ ] T029 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T029 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All user stories are independently functional
@@ -240,9 +240,9 @@ fires once (triggered), green and solid
 
 **Purpose**: mixed styles keep the paint budget
 
-- [ ] T030 Add a case to test/widget/candle_chart_paint_test.dart: 50 drawings of all kinds in mixed colours, widths
+- [X] T030 Add a case to test/widget/candle_chart_paint_test.dart: 50 drawings of all kinds in mixed colours, widths
   and text sizes (some lines with waiting alerts) add at most 2 ms per paint, with the label cache on (research.md D9)
-- [ ] T031 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T031 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---
@@ -251,17 +251,17 @@ fires once (triggered), green and solid
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T032 Update `specs/architecture.md` as listed in plan.md Design Delta: component diagram (style sheet,
+- [X] T032 Update `specs/architecture.md` as listed in plan.md Design Delta: component diagram (style sheet,
   `DrawingStyle`), the drawing flow (style applied on placing; restyling), Stored Data (`style`, `drawingStyles`),
   Decision Log (013: waiting alert dashed in its own colour); add 013 to the index in `specs/README.md`
-- [ ] T033 Dual design documents: update specs/013-drawing-color-size/format-comparison.md with what the
+- [X] T033 Dual design documents: update specs/013-drawing-color-size/format-comparison.md with what the
   implementation actually changed (Implementation Scope actual column, `/speckit-analyze` findings, Verdict) and the
   Decision Log of specs/013-drawing-color-size/legacy-design.md
-- [ ] T034 Update `CLAUDE.md`: "Architecture" lines of `drawing.dart`, `settings_store.dart`, `app_state.dart`,
+- [X] T034 Update `CLAUDE.md`: "Architecture" lines of `drawing.dart`, `settings_store.dart`, `app_state.dart`,
   `candle_chart.dart`, `chart_screen.dart` and the tests; "Drawings and alerts" (style on drawings, remembered style per
   kind, waiting alert dashed in its own colour); Roadmap "Done" entry for 013
-- [ ] T035 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T036 Run `scripts/check.sh`
+- [X] T035 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T036 Run `scripts/check.sh`
 
 ---
 
