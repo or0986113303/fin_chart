@@ -305,6 +305,7 @@ sequenceDiagram
   Note over PF: prices = fetched ∪ buffered live prices
   PF->>R: fetchDayOpens(watchlist) (also after a failed price fetch)
   R-->>PF: Map symbol → DayOpen (ticker/tradingDay, chunks of 100), or MarketDataException
+  Note over R: a rejected chunk is asked symbol by symbol; in the browser a rejection arrives as a network error,<br/>so before anything succeeded a ping tells it from an outage (015)
   alt failure
     Note over PF: previous day opens kept; retried after 2, 4, 8 s;<br/>after the third failed retry, opens not for today are dropped ("—")
   end
@@ -1540,3 +1541,10 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   (FR-011). Zones: below 0 for every asset, above 7 for BTC only. Unsupported assets (not in the catalog, decided by
   `baseAssetOf()`) get a disabled switch with a reason and are never requested. `MvrvConfig` lives in `IndicatorSetup`
   and `ChartPane.mvrv` is appended to older pane orders. See [012-mvrv-zscore](012-mvrv-zscore/plan.md).
+- 2026-11-28: day opens on the web with an unknown symbol (`015-fix-web-day-opens`, bug fix): Binance answers a
+  `ticker/tradingDay` chunk with an unknown symbol with a 400 that lacks the cross-origin header, so a browser reports a
+  failed fetch and 008's per-symbol fallback never ran. `BinanceRepository(opaqueRejections:)` (default `kIsWeb`) treats
+  a chunk's network error as a possible rejection: once a request of the fetch has succeeded, or `GET /api/v3/ping`
+  (which carries the header) does, the chunk is asked symbol by symbol and every symbol that still fails is left out;
+  when the ping fails too, the network error is thrown as before. Android keeps the 008 behaviour; with known symbols
+  only no request is added. See [015-fix-web-day-opens](015-fix-web-day-opens/plan.md).
