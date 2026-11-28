@@ -191,4 +191,15 @@ for F5; they reinstall the app and reset its settings (see Open Items).
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- `--no-uninstall` and an owner-data guard (exit 7) instead of relying on a reinstall: `flutter test` uninstalls the
+  app after integration tests by default, which deleted the owner's data in the first spike (T006).
+- `scripts/integration_chrome.sh` (not in this design): `flutter drive` starts Chrome with `--disable-notifications`,
+  so the browser notification group needs a wrapper that drops the flag (T027).
+- Every case is a `testWidgets` and the web summary travels as report data: the browser binding records only widget
+  tests, so a failing plain test went unreported (T027).
+- The emulator renders with `-gpu host` under WSL: `swiftshader_indirect` crashed while drawing charts (T024).
+- Processes started by a run never inherit the lock (found by T033): the emulator the script started kept the lock
+  and blocked the next run.
+- The web day-opens bug the run found was fixed in the app by its own feature (015), not worked around here.

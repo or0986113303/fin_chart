@@ -38,6 +38,21 @@ scripts/integration_test.sh [--device-only | --web-only] [--check] [--list] [-h 
 | 6 | the run exceeded its time budget (`FIN_CHART_RUN_BUDGET` 600 s, `FIN_CHART_COLD_BUDGET` 900 s after a boot; SC-001), even if every test passed |
 | 7 | the owner-data guard found the app uninstalled, its `flutter.` entries changed, test keys (`itest.`) left in the file, or the device offline so nothing could be checked (research D12); the restore or compare command for `.dev/integration-owner-prefs.xml` is printed |
 
+Web run failures without their own code (exit 1, a `[FAIL] web …` line): chromedriver did not say "started
+successfully" within `FIN_CHART_DRIVER_WAIT` (default 30 s; its output in `.dev/logs/integration-chromedriver.log`),
+no free port between 4444 and 4543, `flutter drive` without summary lines (`web build`) or exiting non-zero with a
+passing summary (`web run`). The platform left out by `--device-only` / `--web-only` is reported as
+`[integration] <platform> run: not run (--<other>-only)`, never as passed.
+
+Test names: device lines carry the group (`[pass] device market candles …`, from the expanded reporter); web lines
+carry only the test description (`[pass] web candles …`), because the integration binding records widget tests by
+their description and the group is not available there without `test_api` internals. Descriptions are unique across
+groups, so a web line still names exactly one test.
+
+No process started by a run keeps `.dev/integration.lock`: the emulator script, the permission poller and chromedriver
+are started with file descriptor 9 closed (`9>&-`). An emulator started by the first run keeps running, and with the
+lock inherited it blocked every later run until `FIN_CHART_LOCK_TIMEOUT` (found by T033, test 33a).
+
 Logs: `.dev/logs/integration-latest.log` (full output of both runs), `integration-latest.status` (exit code), also a
 timestamped copy as the other scripts keep. Summary lines on stdout as in data-model.md "Group result".
 
@@ -63,6 +78,6 @@ skips a step.
 | Entry | Platform | Run by |
 | --- | --- | --- |
 | `integration_test/device_test.dart` | Android emulator | `flutter test integration_test/device_test.dart -d <emulator id> --no-uninstall` (never without `--no-uninstall`: the default uninstall deletes the owner's app data, research D12) |
-| `integration_test/web_test.dart` + `test_driver/integration_test.dart` | headless Chrome | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server --browser-name=chrome --headless` |
+| `integration_test/web_test.dart` + `test_driver/integration_test.dart` | headless Chrome | `flutter drive --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server --browser-name=chrome --headless --chrome-binary=<project>/scripts/integration_chrome.sh --driver-port=<free port>` (the wrapper drops the `--disable-notifications` that `flutter drive` adds, research D6; it must be executable, mode 100755 in git, because chromedriver runs it directly) |
 
 `scripts/test.sh` (`flutter test` on `test/`) never runs `integration_test/`.

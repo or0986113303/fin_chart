@@ -623,3 +623,45 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    (T029a, T028, T032–T034, Phase 7, merge).
 3. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
 4. 013: resume at `/speckit-plan`.
+
+## 2026-11-28 Integration tests finished (014)
+
+**Done**
+- 014 `integration-tests`, whole branch: spec, plan (D1–D14), tasks, dual design documents, `/speckit-analyze` round 1;
+  `scripts/integration_test.sh` with the device run on the Android emulator (`flutter test --no-uninstall`, owner-data
+  guard, permission grant, lock, time budget) and, this session, the web run in headless Chrome (prerequisites Chrome /
+  matching chromedriver / localhost notification policy, chromedriver on a free port always stopped, `flutter drive`
+  through `scripts/integration_chrome.sh`, which drops `--disable-notifications`, summary from the driver's report
+  data); `integration_test/` groups `notifier-device`, `notifier-web`, `market`, `onchain`, `app` with negative
+  controls; the merge hook runs the script after `scripts/check.sh` on merges into `develop` and `main`;
+  `scripts/test_integration_test.sh` (73 cases with fakes) and `scripts/test_git_hooks.sh`; the emulator uses
+  `-gpu host` under WSL.
+- `develop` (with the 015 fix) merged into this branch (`55dd20e`); the first attempt's pre-commit failed once for a
+  reason that could not be recovered (the per-check logs were overwritten), two runs after it passed.
+- T033: cold run 113 s of 900 s, warm run 77 s of 600 s, 17 device and 16 web tests passed each time, owner data
+  unchanged. 015 SC-004 verified: "day opens skip an unknown symbol and start at 00:00 UTC" passes in Chrome.
+- Found by T033 and fixed: the emulator started by a run inherited the lock's descriptor and blocked the next run
+  (`flock -w 1200`); the emulator script, the permission poller and chromedriver now start with descriptor 9 closed
+  (script test 33a). The stale emulator was stopped with `adb emu kill` to release the lock.
+- Phase 7: manifest test against "verified / checked by hand" (the phrases were already gone, so it passed at once;
+  kept as a guard), "supplement only" notes in the quickstarts of 009 / 011 / 012, `specs/architecture.md`
+  (principle row, component diagram, Decision Log), `specs/README.md`, `CLAUDE.md` (commands, logs, tree, merge hook,
+  notifier line), plan / tasks templates, format comparison verdict (Spec Kit predicted the scope better, legacy found
+  the shared-resource gaps; suggestion: a "shared resources and side effects" row in the plan template).
+- Constitution 2.1.0 (T035, owner approved the draft; MINOR): the transition clause becomes the permanent rule
+  "integration tests before every merge into `develop` and `main`"; Principle II names the emulator and headless Chrome.
+- Known difference, documented in the contract: web summary lines carry the test description without the group name.
+- Owner's standing rules this session: plain file work and `.md` design documents need no confirmation; ask for
+  system-root changes, keys / secrets, external connections and other security concerns.
+
+**Status**
+- Branch `014-integration-tests`: every task done, T043 included (final `scripts/check.sh` and
+  `scripts/integration_test.sh`); committed and merged into `develop` on the owner's request (2026-11-28).
+- `scripts/check.sh` passes: zero analyzer issues, all tests, language check, all script tests (integration 73, git
+  hooks), added checks 13 s of 20 s; assertion report: none changed, removed or skipped.
+- `scripts/integration_test.sh` passes on both platforms (see T033). The emulator is running (started by the run).
+
+**Next**
+1. Merge `develop` into `main` when the owner asks (the merge hook runs the integration tests).
+2. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
+3. 013: resume at `/speckit-plan`.

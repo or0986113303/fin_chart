@@ -22,6 +22,12 @@ Feature: [spec.md](spec.md) · Contract: [contracts/drawings-alerts.md](contract
 
 ## Manual validation
 
+Supplement only (Constitution II): every step is covered by automated tests. Drawing, gesture, alert and alert-list
+behaviour: `test/models/`, `test/state/` (drawings, alerts, `AlertMonitor`) and `test/widget/app_flow_test.dart`. What
+`flutter test` cannot reach runs in `scripts/integration_test.sh` (014): the notification wrapper in the groups
+`notifier-device` (Android channel `price_alerts`, steps 5 and 9) and `notifier-web` (browser notifications, step 8),
+the platform selectors in `app`, the live Binance prices in `market`.
+
 1. **Horizontal line** (US1): BTCUSDT 1h → `tool-hline` → tap the price pane: a line with its price on the axis;
    drag it; switch to 4h and 1d: same price; ETHUSDT: no line; reload the page: still there.
 2. **Gestures unchanged** (FR-001): without a tool, pan, pinch / wheel zoom, long-press crosshair and the empty area

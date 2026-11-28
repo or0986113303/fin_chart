@@ -62,5 +62,26 @@ void main() {
         expect(group.covers, contains(wrapper), reason: wrapper);
       }
     });
+
+    test('no app source or quickstart says a check is done by hand only', () {
+      // SC-002, FR-012: what was verified by hand is covered by a test now.
+      final phrase =
+          RegExp(r'(verified|checked) by hand', caseSensitive: false);
+      final files = [
+        for (final entity in Directory('lib').listSync(recursive: true))
+          if (entity is File && entity.path.endsWith('.dart')) entity,
+        for (final dir in Directory('specs').listSync())
+          if (dir is Directory &&
+              File('${dir.path}/quickstart.md').existsSync())
+            File('${dir.path}/quickstart.md'),
+      ];
+      expect(files.length, greaterThan(10), reason: 'the files were found');
+      final hits = [
+        for (final file in files)
+          for (final (index, line) in file.readAsLinesSync().indexed)
+            if (phrase.hasMatch(line)) '${file.path}:${index + 1}',
+      ];
+      expect(hits, isEmpty);
+    });
   });
 }

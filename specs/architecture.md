@@ -29,6 +29,7 @@ on the same branch.
 | Page data in feeds | `CandleFeed` / `PriceFeed` (`ChangeNotifier`, one per page, `lib/state/`) open the live stream before every fetch, buffer updates during the fetch and merge them by start time (`mergeCandle()`), catch up on `LiveResumed`, pause while the page is not visible | No gaps between a fetch and the stream; the rules are unit-tested without widgets; screens only listen and forward user and lifecycle events |
 | View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
+| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, run by the merge hook before every merge into `develop` and `main`, 014) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -127,6 +128,12 @@ flowchart TB
     emuTest["scripts/test_emulator.sh<br/>fake SDKs"]
     devSh["scripts/android_device.sh<br/>phone: check, wireless connect, usbipd"]
     devTest["scripts/test_android_device.sh<br/>fake adb / usbipd"]
+    itSh["scripts/integration_test.sh<br/>emulator → device run → chromedriver → web run;<br/>owner-data guard, lock, time budget (014)"]
+    itChrome["scripts/integration_chrome.sh<br/>Chrome without --disable-notifications"]
+    itEntries["integration_test/device_test.dart, web_test.dart<br/>groups notifier-device / notifier-web / market / onchain / app"]
+    itTest["scripts/test_integration_test.sh<br/>fake flutter / adb / emulator / chrome / chromedriver"]
+    hookTest["scripts/test_git_hooks.sh<br/>throwaway repositories, fake scripts"]
+    preCommit[("git pre-commit / pre-merge-commit")]
   end
 
   util["util/format"]
@@ -258,6 +265,17 @@ flowchart TB
   emuTest --> emuSh
   check --> devTest
   devTest --> devSh
+  check --> itTest
+  itTest --> itSh
+  check --> hookTest
+  hookTest --> preCommit
+  preCommit -- "every commit" --> check
+  preCommit -- "merge into develop / main, after check.sh" --> itSh
+  itSh -- "--wait" --> emuSh
+  itSh -- "flutter test --no-uninstall / flutter drive" --> itEntries
+  itSh -- "--chrome-binary" --> itChrome
+  itEntries -. "real services" .-> binance
+  itEntries -. "real services" .-> coinMetricsApi
   assertSh --> assertTool
   assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
   stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] -- "whole turn, final reply as fallback" --> replyTool
@@ -1541,6 +1559,21 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   (FR-011). Zones: below 0 for every asset, above 7 for BTC only. Unsupported assets (not in the catalog, decided by
   `baseAssetOf()`) get a disabled switch with a reason and are never requested. `MvrvConfig` lives in `IndicatorSetup`
   and `ChartPane.mvrv` is appended to older pane orders. See [012-mvrv-zscore](012-mvrv-zscore/plan.md).
+- 2026-11-28: integration tests (`014-integration-tests`, constitution 2.0.0 "every test automated"; 2.1.0 makes the
+  run before every merge into `develop` and `main` permanent):
+  `scripts/integration_test.sh` runs `integration_test/device_test.dart` on the Android emulator (`flutter test
+  --no-uninstall`, never without it: the default uninstall deleted the owner's app data in the first spike) and
+  `integration_test/web_test.dart` in headless Chrome (`flutter drive` with chromedriver on a free port and
+  `--chrome-binary=scripts/integration_chrome.sh`, which drops the `--disable-notifications` that `flutter drive`
+  hard-codes). Groups `notifier-device` / `notifier-web` (the notification plugin wrapper, read back from the system),
+  `market` (Binance HTTP and WebSocket), `onchain` (Coin Metrics) and `app` (platform selectors, the app against the
+  real services), each with negative controls. In the browser every case is a `testWidgets` (`integrationTest()`),
+  because the binding records only widget tests, and the summary travels to the driver as report data. The script
+  guards the owner's `flutter.` preferences (tests use the `itest.` prefix, exit 7), holds `.dev/integration.lock`
+  (never inherited by the processes it starts) and enforces a time budget (600 s, 900 s after a boot, exit 6). The
+  `pre-commit` hook runs it after `scripts/check.sh` on merges into `develop` and `main`; its script tests and the hook
+  tests use fakes. The emulator renders with `-gpu host` under WSL (`swiftshader_indirect` crashed while drawing
+  charts). The web run found the 015 bug. See [014-integration-tests](014-integration-tests/plan.md).
 - 2026-11-28: day opens on the web with an unknown symbol (`015-fix-web-day-opens`, bug fix): Binance answers a
   `ticker/tradingDay` chunk with an unknown symbol with a 400 that lacks the cross-origin header, so a browser reports a
   failed fetch and 008's per-symbol fallback never ran. `BinanceRepository(opaqueRejections:)` (default `kIsWeb`) treats

@@ -45,14 +45,20 @@ Alternatives considered: Spec Kit 2–3 per decision in research.md (D1–D13) v
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/data/alert_notifier_plugin.dart` | yes | yes | |
-| `pubspec.yaml` | yes | yes | |
-| `integration_test/**`, `test_driver/integration_test.dart` | yes | yes (entries, groups) | |
-| `scripts/integration_test.sh`, `scripts/test_integration_test.sh` | yes | yes | |
-| `scripts/test_git_hooks.sh` | yes | yes ("hook tests") | |
-| `scripts/check.sh` | yes | yes | |
-| `dev_config/git/hooks/pre-commit` | yes | yes | |
-| `.specify/memory/constitution.md`, `CLAUDE.md`, `specs/architecture.md`, older quickstarts | yes | yes | |
+| `lib/data/alert_notifier_plugin.dart` | yes | yes | yes (`channelId`, comment) |
+| `pubspec.yaml` | yes | yes | yes (`integration_test`, `flutter_driver` from the SDK; `pubspec.lock`) |
+| `integration_test/**`, `test_driver/integration_test.dart` | yes | yes (entries, groups) | yes (2 entries, 8 files in `src/`, the driver) |
+| `scripts/integration_test.sh`, `scripts/test_integration_test.sh` | yes | yes | yes (73 script tests) |
+| `scripts/integration_chrome.sh` | no | no | yes (found by the T027 spike: `flutter drive` disables notifications) |
+| `scripts/test_git_hooks.sh` | yes | yes ("hook tests") | yes |
+| `scripts/check.sh` | yes | yes | yes (two script tests, the 20 s budget) |
+| `dev_config/git/hooks/pre-commit` | yes | yes | yes |
+| `scripts/emulator.sh`, `scripts/test_emulator.sh`, `specs/005-live-updates/contracts/emulator-script.md` | no | no | yes (`-gpu host` under WSL, D14, found by T024) |
+| `test/data/alert_notifier_plugin_test.dart`, `test/tool/integration_manifest_test.dart` | partly (manifest test) | no | yes |
+| `.specify/templates/overrides/plan-template.md`, `tasks-template.md` | yes | no | yes |
+| `.specify/memory/constitution.md` | yes | yes | yes (2.1.0, T035) |
+| `CLAUDE.md`, `specs/architecture.md`, `specs/README.md`, quickstarts of 009 / 011 / 012 | yes | yes | yes |
+| `lib/data/binance_repository.dart` | no | no | no here: the web bug the run found was fixed by 015 |
 
 Diagrams: the legacy component diagram shows the emulator and the debug app as one device, which is how the data
 isolation problem became visible; the Spec Kit documents describe the run per step and did not draw the shared
@@ -75,12 +81,28 @@ emulator.
   legacy design raised the owner's data on the shared emulator (D12 came from it) but assumed a reinstall, and the
   Spec Kit research assumed `-r` reinstalls (D4). Fixed with `--no-uninstall` and an owner-data guard (exit 7).
   Measured: emulator ready in 10 s (snapshot boot), cold device build + install + smoke test 76 s (Gradle 69 s).
+- T033 (2026-11-28, both platforms, every group, after merging `develop` with the 015 fix): cold run (the script
+  booted the emulator) 113 s of 900 s, warm run 77 s of 600 s; 17 device and 16 web tests passed in each, owner data
+  unchanged. An earlier cold run (124 s) passed too, but the next run waited on `.dev/integration.lock`: the emulator the
+  script started had inherited the lock's descriptor and kept it while it ran. Fixed by starting the emulator script,
+  the permission poller and chromedriver with descriptor 9 closed; script test 33a reproduces it (failed before the
+  fix). Neither format foresaw it: D13 designed the lock but not what inherits it.
+- The script tests grew from 40 to 73 cases; the added checks in `scripts/check.sh` take 13 s of their 20 s budget
+  (8 s before the web cases).
 
 ## Verdict
 
-(Filled in after implementation.)
-
-- Which document predicted the implementation better, and why:
-- What the other format caught that this one missed: so far the legacy design found four gaps before tasks (data on
-  the shared emulator, concurrent runs, leftover notifications, GUI merges); the first would have destroyed owner data.
-- Recommendation:
+- Which document predicted the implementation better, and why: the Spec Kit documents. Their contract and research
+  named every file that changed except the Chrome wrapper and the emulator's GPU switch (both found by spikes, not
+  predictable from either document), and their measurable criteria became checks the script enforces itself (budget,
+  manifest, owner-data guard). The legacy test plan stayed at the level of "a hook test" and "entries and groups".
+- What the other format caught that this one missed: the legacy design found four gaps before tasks (data on the
+  shared emulator, concurrent runs, leftover notifications, GUI merges); the first would have destroyed owner data,
+  and D12 / D13 came from it. Its component diagram drawing the emulator as one shared device is what made the data
+  problem visible. Neither format caught the problems that only real runs showed: `flutter test` uninstalling the app,
+  `--disable-notifications`, the browser binding ignoring plain `test()`, the GPU crash, the inherited lock, and the
+  real app bug on the web (015).
+- Recommendation: keep both (no amendment). For a feature that changes development infrastructure, the legacy
+  document's independent view of shared resources was worth more than in the app features; consider adding to the
+  plan template a "shared resources and side effects" row (devices, files, locks, the owner's data) so Spec Kit plans
+  ask the question the legacy design asked here.

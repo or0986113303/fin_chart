@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
 # Tests for scripts/integration_test.sh (contract in
-# specs/014-integration-tests/contracts/integration-run.md), device run.
+# specs/014-integration-tests/contracts/integration-run.md), device and web runs, and
+# for scripts/integration_chrome.sh.
 #
 # Every case runs the real script, copied into a throwaway project, against fake
 # tools: the fake flutter prints FAKE_FLUTTER_OUTPUT (a file), sleeps
 # FAKE_FLUTTER_SLEEP seconds, may install or uninstall the fake app or change its
 # data, and exits FAKE_FLUTTER_EXIT; the fake adb serves the fake app state in
 # FAKE_STATE (installed marker, prefs file, granted marker); the fake emulator
-# script answers --dry-run and --wait. Every fake appends its command line to
-# FAKE_CALLS. No device, emulator or network is used.
+# script answers --dry-run and --wait. For the web run the fake flutter answers
+# `drive` (FAKE_DRIVE_OUTPUT, FAKE_DRIVE_EXIT, FAKE_DRIVE_SLEEP) and starts "Chrome"
+# through the --chrome-binary it is given; the fake chrome and chromedriver print
+# versions (FAKE_CHROME_MAJOR, FAKE_DRIVER_MAJOR) and the fake chromedriver stays up
+# until it is stopped (FAKE_DRIVER_NO_START: never says it started). Every fake
+# appends its command line to FAKE_CALLS. No device, emulator, browser or network is used.
 #
 # Usage: scripts/test_integration_test.sh
 set -uo pipefail
@@ -26,6 +31,23 @@ mkdir -p "$fakes"
 cat > "$fakes/flutter" <<'FAKE'
 #!/usr/bin/env bash
 echo "flutter $*" | tee -a "$FAKE_ALL_CALLS" >> "$FAKE_CALLS"
+if [ "${1:-}" = drive ]; then
+  # The web run: note whether the fake chromedriver is up, start "Chrome" through the
+  # --chrome-binary the script passed (as chromedriver would), print the driver output.
+  if [ -s "$FAKE_STATE/chromedriver.pid" ] && kill -0 "$(cat "$FAKE_STATE/chromedriver.pid")" 2>/dev/null; then
+    echo "chromedriver alive during drive" >> "$FAKE_CALLS"
+  fi
+  for arg in "$@"; do
+    case "$arg" in
+      --chrome-binary=*)
+        "${arg#--chrome-binary=}" --disable-notifications --headless "--window-name=a b" about:blank
+        ;;
+    esac
+  done
+  sleep "${FAKE_DRIVE_SLEEP:-0}"
+  [ -n "${FAKE_DRIVE_OUTPUT:-}" ] && cat "$FAKE_DRIVE_OUTPUT"
+  exit "${FAKE_DRIVE_EXIT:-0}"
+fi
 [ -n "${FAKE_FLUTTER_INSTALLS:-}" ] && touch "$FAKE_STATE/installed"
 sleep "${FAKE_FLUTTER_SLEEP:-0}"
 [ -n "${FAKE_FLUTTER_OUTPUT:-}" ] && cat "$FAKE_FLUTTER_OUTPUT"
@@ -81,6 +103,12 @@ case "${1:-}" in
       echo "[emulator] the emulator did not boot within 1s; see .dev/logs/emulator-latest.log" >&2
       exit 1
     fi
+    if [ -n "${FAKE_EMU_SPAWNS:-}" ]; then
+      # Like the real emulator: a process that outlives the script and keeps the open files
+      # it was given (its output goes to a log, as scripts/emulator.sh does).
+      sleep 30 > /dev/null 2>&1 &
+      echo "$!" > "$FAKE_STATE/emulator-child.pid"
+    fi
     if [ -n "${FAKE_EMU_RUNNING:-}" ]; then
       echo "[emulator] already running: emulator-5554"
     else
@@ -91,7 +119,36 @@ case "${1:-}" in
 esac
 exit 0
 FAKE
-chmod +x "$fakes/flutter" "$fakes/adb" "$fakes/emulator.sh"
+cat > "$fakes/chrome" <<'FAKE'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  echo "Google Chrome ${FAKE_CHROME_MAJOR:-158}.0.8127.88 "
+  exit 0
+fi
+# One line per argument, so arguments with spaces stay recognisable.
+{ echo "chrome started"; printf 'chrome arg: %s\n' "$@"; } | tee -a "$FAKE_ALL_CALLS" >> "$FAKE_CALLS"
+exit 0
+FAKE
+
+cat > "$fakes/chromedriver" <<'FAKE'
+#!/usr/bin/env bash
+if [ "${1:-}" = --version ]; then
+  echo "ChromeDriver ${FAKE_DRIVER_MAJOR:-158}.0.8127.88 (0cefb18236a2-refs/branch-heads/8127_36@{#32})"
+  exit 0
+fi
+echo "chromedriver $*" | tee -a "$FAKE_ALL_CALLS" >> "$FAKE_CALLS"
+echo "$$" > "$FAKE_STATE/chromedriver.pid"
+if [ -z "${FAKE_DRIVER_NO_START:-}" ]; then
+  echo "ChromeDriver was started successfully on port ${1#--port=}."
+fi
+exec sleep 300
+FAKE
+chmod +x "$fakes/flutter" "$fakes/adb" "$fakes/emulator.sh" "$fakes/chrome" "$fakes/chromedriver"
+
+# A policy directory with the notification policy, and one without it.
+policy_dir="$tmp_root/policy"
+mkdir -p "$policy_dir" "$tmp_root/no-policy"
+echo '{"NotificationsAllowedForUrls": ["http://localhost:*"]}' > "$policy_dir/fin_chart_tests.json"
 
 # Test outputs of the fake flutter.
 pass_output="$tmp_root/pass.txt"
@@ -127,6 +184,25 @@ Expected: contains 'btc'
 00:05 +1 -4: Some tests failed.
 OUT
 
+# Driver outputs of the fake `flutter drive` (summary lines from the report data, research D6).
+web_pass_output="$tmp_root/web-pass.txt"
+cat > "$web_pass_output" <<'OUT'
+Launching integration_test/web_test.dart on Web Server in debug mode...
+[pass] web market candles
+[pass] web notifier-web permission is granted
+[n/a] web notifier-device: only on device
+All tests passed.
+OUT
+web_fail_output="$tmp_root/web-fail.txt"
+cat > "$web_fail_output" <<'OUT'
+Launching integration_test/web_test.dart on Web Server in debug mode...
+[pass] web market candles
+[FAIL] web market day opens skip an unknown symbol: Expected: {'BTCUSDT', 'ETHUSDT'}
+[n/a] web notifier-device: only on device
+Failure Details:
+Failure in method: market day opens skip an unknown symbol
+OUT
+
 prefs='<?xml version="1.0"?>
 <map>
     <string name="flutter.watchlist">BTCUSDT</string>
@@ -137,7 +213,8 @@ prefs='<?xml version="1.0"?>
 new_project() {
   local dir="$tmp_root/$1"
   mkdir -p "$dir/scripts" "$dir/integration_test/src"
-  cp "$here/integration_test.sh" "$dir/scripts/"
+  cp "$here/integration_test.sh" "$here/integration_chrome.sh" "$dir/scripts/"
+  chmod +x "$dir/scripts/integration_chrome.sh"
   cp "$root/integration_test/src/manifest.dart" "$dir/integration_test/src/"
   printf '%s' "$dir"
 }
@@ -163,6 +240,10 @@ shift 2
 exec env FIN_CHART_FLUTTER="$fakes/flutter" FIN_CHART_ADB="$fakes/adb" \\
   FIN_CHART_EMULATOR_SCRIPT="$fakes/emulator.sh" FAKE_STATE="\$state" \\
   FIN_CHART_GRANT_POLL_SECONDS=0.05 \\
+  FIN_CHART_CHROME="\${FIN_CHART_CHROME:-$fakes/chrome}" \\
+  FIN_CHART_CHROMEDRIVER="\${FIN_CHART_CHROMEDRIVER:-$fakes/chromedriver}" \\
+  FIN_CHART_CHROME_POLICY_DIR="\${FIN_CHART_CHROME_POLICY_DIR:-$policy_dir}" \\
+  FIN_CHART_DRIVER_WAIT="\${FIN_CHART_DRIVER_WAIT:-5}" \\
   bash "\$project/scripts/integration_test.sh" "\$@"
 FAKE
 chmod +x "$run_in"
@@ -328,6 +409,124 @@ run_case "33 a held lock makes a second run fail with exit 5" 5 "another integra
   "$run_in" "$project" "$(new_state locked installed)" --device-only
 flock -u 8
 exec 8>&-
+# An emulator started by one run keeps running; it must not keep the lock (found by T033).
+state="$(new_state spawn installed)"
+env FAKE_FLUTTER_OUTPUT="$pass_output" FAKE_EMU_SPAWNS=1 \
+  "$run_in" "$project" "$state" --device-only > /dev/null 2>&1
+run_case "33a a process left running by the emulator start does not hold the lock" 0 "" \
+  env FAKE_FLUTTER_OUTPUT="$pass_output" FAKE_EMU_RUNNING=1 FIN_CHART_LOCK_TIMEOUT=1 \
+  "$run_in" "$project" "$(new_state after-spawn installed)" --device-only
+check "33b the emulator's child really outlived the first run" bash -c \
+  'pid="$(cat "$1/emulator-child.pid" 2>/dev/null)"; [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null' _ "$state"
+kill "$(cat "$state/emulator-child.pid" 2>/dev/null)" 2>/dev/null
+
+# --- Web prerequisites (T028)
+run_case "35 --check --web-only passes with every web part present" 0 "web prerequisites: ok" \
+  "$run_in" "$project" "$(new_state w1)" --check --web-only
+out="$(env FIN_CHART_CHROME="$tmp_root/no-chrome" FIN_CHART_CHROMEDRIVER="$tmp_root/no-chromedriver" \
+  FIN_CHART_CHROME_POLICY_DIR="$tmp_root/no-policy" "$run_in" "$project" "$(new_state w2)" --check --web-only 2>&1)"
+status=$?
+check "36 every missing web part is named at once with its fix and exit 3" bash -c \
+  '[ "$1" -eq 3 ] && grep -qF "missing: Chrome" <<< "$2" && grep -qF "google-chrome-stable" <<< "$2" &&
+   grep -qF "missing: chromedriver" <<< "$2" && grep -qF "chrome-for-testing" <<< "$2" &&
+   grep -qF "missing: notification policy" <<< "$2" && grep -qF "sudo tee" <<< "$2" &&
+   ! grep -qF "emulator" <<< "$2"' _ "$status" "$out"
+run_case "37 a chromedriver of another major version is named with exit 3" 3 "major version 157" \
+  env FAKE_DRIVER_MAJOR=157 "$run_in" "$project" "$(new_state w3)" --check --web-only
+out="$(env FIN_CHART_CHROME="$tmp_root/no-chrome" FAKE_EMU_MISSING="system image" \
+  "$run_in" "$project" "$(new_state w4)" --check 2>&1)"
+status=$?
+check "38 --check without a platform names missing device and web parts together" bash -c \
+  '[ "$1" -eq 3 ] && grep -qF "missing: system image" <<< "$2" && grep -qF "missing: Chrome" <<< "$2"' \
+  _ "$status" "$out"
+run_case "38a --check --device-only does not ask for the web parts" 0 "device prerequisites: ok" \
+  env FIN_CHART_CHROME="$tmp_root/no-chrome" "$run_in" "$project" "$(new_state w5)" --check --device-only
+
+# --- A web run (T028, T029a)
+: > "$FAKE_CALLS"
+state="$(new_state web-pass)"
+run_case "39 a passing web run exits 0 with the driver's summary lines" 0 "[pass] web market candles" \
+  env FAKE_DRIVE_OUTPUT="$web_pass_output" "$run_in" "$project" "$state" --web-only
+check "40 the web summary keeps the n/a line" grep -qxF "[n/a] web notifier-device: only on device" \
+  "$project/.dev/logs/integration-latest.log"
+check "41 --web-only runs neither the emulator nor flutter test" bash -c \
+  '! grep -qE "^(emulator.sh --wait|flutter test)" "$1"' _ "$FAKE_CALLS"
+check "42 flutter drive runs the web entry headless through the Chrome wrapper" grep -qE \
+  "^flutter drive --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server --browser-name=chrome --headless --chrome-binary=$project/scripts/integration_chrome.sh --driver-port=[0-9]+$" \
+  "$FAKE_CALLS"
+check "43 chromedriver listens on the port given to flutter drive" bash -c \
+  'port="$(grep -oE "^chromedriver --port=[0-9]+" "$1" | cut -d= -f2)"
+   [ -n "$port" ] && grep -qE -- "--driver-port=$port$" "$1"' _ "$FAKE_CALLS"
+check "44 chromedriver was running while flutter drive ran" grep -qF "chromedriver alive during drive" "$FAKE_CALLS"
+check "45 chromedriver is stopped after the run" bash -c \
+  'pid="$(cat "$1/chromedriver.pid" 2>/dev/null)"; [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null' _ "$state"
+check "46 Chrome started through the wrapper without --disable-notifications" bash -c \
+  'grep -qF "chrome started" "$1" && ! grep -qF "chrome arg: --disable-notifications" "$1"' _ "$FAKE_CALLS"
+check "47 the wrapper passes every other argument unchanged" bash -c \
+  'grep -qxF "chrome arg: --headless" "$1" && grep -qxF "chrome arg: --window-name=a b" "$1" &&
+   grep -qxF "chrome arg: about:blank" "$1"' _ "$FAKE_CALLS"
+
+state="$(new_state web-fail)"
+run_case "48 a failing web run exits 1 with the failing test and its reason" 1 \
+  "[FAIL] web market day opens skip an unknown symbol: Expected: {'BTCUSDT', 'ETHUSDT'}" \
+  env FAKE_DRIVE_OUTPUT="$web_fail_output" FAKE_DRIVE_EXIT=1 "$run_in" "$project" "$state" --web-only
+check "49 chromedriver is stopped also when flutter drive fails" bash -c \
+  'pid="$(cat "$1/chromedriver.pid" 2>/dev/null)"; [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null' _ "$state"
+run_case "50 flutter drive failing without summary lines is a web build failure" 1 "[FAIL] web build" \
+  env FAKE_DRIVE_EXIT=1 "$run_in" "$project" "$(new_state web-build)" --web-only
+run_case "51 a passing summary with a failing flutter drive is still a failure" 1 "[FAIL] web run" \
+  env FAKE_DRIVE_OUTPUT="$web_pass_output" FAKE_DRIVE_EXIT=1 "$run_in" "$project" "$(new_state web-exit)" --web-only
+: > "$FAKE_CALLS"
+state="$(new_state web-nodriver)"
+run_case "52 a chromedriver that never starts is a failure naming it" 1 "[FAIL] web chromedriver" \
+  env FAKE_DRIVER_NO_START=1 FIN_CHART_DRIVER_WAIT=1 FAKE_DRIVE_OUTPUT="$web_pass_output" \
+  "$run_in" "$project" "$state" --web-only
+check "53 flutter drive is not run without a chromedriver, which is stopped" bash -c \
+  '! grep -q "^flutter drive" "$1" && pid="$(cat "$2/chromedriver.pid" 2>/dev/null)" && [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null' \
+  _ "$FAKE_CALLS" "$state"
+run_case "54 a web run over its budget exits 6" 6 "[FAIL] budget:" \
+  env FAKE_DRIVE_OUTPUT="$web_pass_output" FAKE_DRIVE_SLEEP=2 FIN_CHART_RUN_BUDGET=1 \
+  "$run_in" "$project" "$(new_state web-slow)" --web-only
+
+# --- Both platforms, and each platform alone
+: > "$FAKE_CALLS"
+run_case "55 a run without options runs the device run, then the web run" 0 "[pass] web market candles" \
+  env FAKE_FLUTTER_OUTPUT="$pass_output" FAKE_DRIVE_OUTPUT="$web_pass_output" \
+  "$run_in" "$project" "$(new_state both installed)"
+check "56 the device run comes before the web run" bash -c \
+  'grep -nE "^flutter (test|drive)" "$1" | cut -d" " -f2 | tr "\n" " " | grep -qx "test drive "' _ "$FAKE_CALLS"
+check "57 the full run lists device and web results" bash -c \
+  'grep -qF "[pass] device market candles" "$1" && grep -qF "[pass] web market candles" "$1"' \
+  _ "$project/.dev/logs/integration-latest.log"
+: > "$FAKE_CALLS"
+run_case "58 --device-only says the web run was not run and never starts it" 0 "web run: not run (--device-only)" \
+  env FAKE_FLUTTER_OUTPUT="$pass_output" "$run_in" "$project" "$(new_state donly installed)" --device-only
+check "59 --device-only reports no web result and starts no chromedriver" bash -c \
+  '! grep -qE "^(flutter drive|chromedriver)" "$1" && ! grep -qE "^\[(pass|FAIL)\] web" "$2"' \
+  _ "$FAKE_CALLS" "$project/.dev/logs/integration-latest.log"
+run_case "60 --web-only says the device run was not run" 0 "device run: not run (--web-only)" \
+  env FAKE_DRIVE_OUTPUT="$web_pass_output" "$run_in" "$project" "$(new_state wonly)" --web-only
+run_case "61 a failing device run does not hide a passing web run" 1 "[pass] web market candles" \
+  env FAKE_FLUTTER_OUTPUT="$fail_output" FAKE_FLUTTER_EXIT=1 FAKE_DRIVE_OUTPUT="$web_pass_output" \
+  "$run_in" "$project" "$(new_state both-fail installed)"
+
+# --- The Chrome wrapper on its own (T029a)
+wrapper_calls="$tmp_root/wrapper-calls.txt"
+: > "$wrapper_calls"
+check "62 the wrapper runs FIN_CHART_CHROME without --disable-notifications" bash -c \
+  'env FIN_CHART_CHROME="$1" FAKE_CALLS="$2" FAKE_ALL_CALLS=/dev/null \
+     bash "$3" --disable-notifications --a "--b c" &&
+   ! grep -qF -- "--disable-notifications" "$2" && grep -qxF "chrome arg: --a" "$2" && grep -qxF "chrome arg: --b c" "$2"' \
+  _ "$fakes/chrome" "$wrapper_calls" "$here/integration_chrome.sh"
+path_dir="$tmp_root/path-chrome"
+mkdir -p "$path_dir"
+cp "$fakes/chrome" "$path_dir/google-chrome"
+: > "$wrapper_calls"
+check "63 without FIN_CHART_CHROME the wrapper runs google-chrome from PATH" bash -c \
+  'env -u FIN_CHART_CHROME PATH="$1:$PATH" FAKE_CALLS="$2" FAKE_ALL_CALLS=/dev/null bash "$3" --x &&
+   grep -qxF "chrome arg: --x" "$2"' _ "$path_dir" "$wrapper_calls" "$here/integration_chrome.sh"
+check "64 the wrapper is executable in git (chromedriver runs it directly)" bash -c \
+  'cd "$1" && git ls-files -s scripts/integration_chrome.sh | grep -q "^100755"' _ "$root"
 
 # --- Nothing is installed (FR-003)
 check "34 no fake was asked to install anything in any case" bash -c \

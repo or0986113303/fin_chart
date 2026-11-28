@@ -226,13 +226,13 @@ device-only groups reported `[n/a]`
 
 ### Tests for User Story 4
 
-- [ ] T028 [US4] Extend scripts/test_integration_test.sh: web prerequisites (Chrome, chromedriver major version match,
+- [X] T028 [US4] Extend scripts/test_integration_test.sh: web prerequisites (Chrome, chromedriver major version match,
   policy file) each named when missing; chromedriver started on a free port and stopped also when `flutter drive`
   fails; `--web-only` / `--device-only` report only their platform; web `[pass]` / `[FAIL]` lines parsed from fake
   `flutter drive` output
 - [X] T029 [P] [US4] Not needed (T027 spike, research.md D6): the plugin's own `getActiveNotifications()` reads the
   service worker's notifications, so no `dart:js_interop` bindings were written
-- [ ] T029a [US4] Extend scripts/test_integration_test.sh for scripts/integration_chrome.sh (drops
+- [X] T029a [US4] Extend scripts/test_integration_test.sh for scripts/integration_chrome.sh (drops
   `--disable-notifications`, passes every other argument to the real Chrome) and for `--chrome-binary` pointing at it
   in the web run; the summary lines of the web run come from the driver's report data (research.md D6 spike result)
 - [X] T030 [US4] integration_test/src/notifier_groups.dart, web variant: permission `granted` from the policy, a
@@ -242,15 +242,15 @@ device-only groups reported `[n/a]`
 
 - [X] T031 [US4] integration_test/web_test.dart runs `notifier-web`, `market`, `onchain`, `app` and prints the `[n/a]`
   line of `notifier-device`
-- [ ] T032 [US4] Web part of scripts/integration_test.sh: prerequisites, chromedriver with `trap`, `flutter drive
+- [X] T032 [US4] Web part of scripts/integration_test.sh: prerequisites, chromedriver with `trap`, `flutter drive
   --driver=test_driver/integration_test.dart --target=integration_test/web_test.dart -d web-server
   --browser-name=chrome --headless --chrome-binary=scripts/integration_chrome.sh`, summary (contracts/integration-run.md);
   create scripts/integration_chrome.sh. Blocked until the web day-opens bug fix (research.md D6) is merged: the web
   `market` test fails until then
-- [ ] T033 [US4] Run `scripts/integration_test.sh` (both platforms) with the emulator booted and from a cold emulator;
+- [X] T033 [US4] Run `scripts/integration_test.sh` (both platforms) with the emulator booted and from a cold emulator;
   the script enforces SC-001 itself (exit 6 over budget, T008); the measured seconds go into format-comparison.md as a
   record, not as the verification
-- [ ] T034 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T034 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All user stories work independently
@@ -261,29 +261,29 @@ device-only groups reported `[n/a]`
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T035 `/speckit-constitution` with the owner's approval: replace the Development Workflow transition clause with
+- [X] T035 `/speckit-constitution` with the owner's approval: replace the Development Workflow transition clause with
   the permanent rule (integration tests through `scripts/integration_test.sh` before every merge into `develop` and
   `main`), research.md D10
-- [ ] T036a Extend test/tool/integration_manifest_test.dart: no file under `lib/` and no `specs/*/quickstart.md`
+- [X] T036a Extend test/tool/integration_manifest_test.dart: no file under `lib/` and no `specs/*/quickstart.md`
   contains "verified by hand" or "checked by hand" (SC-002, FR-012); run it to fail first (T022 already fixed the
   notifier comment; the quickstarts still have the phrase)
-- [ ] T036 Point the "verified by hand" steps of specs/009-chart-drawings-alerts/quickstart.md,
+- [X] T036 Point the "verified by hand" steps of specs/009-chart-drawings-alerts/quickstart.md,
   specs/011-fibonacci-text-drawings/quickstart.md and specs/012-mvrv-zscore/quickstart.md to the covering groups
   (FR-012)
-- [ ] T037 Update `specs/architecture.md` as listed in plan.md Design Delta: Design Principles row, component diagram
+- [X] T037 Update `specs/architecture.md` as listed in plan.md Design Delta: Design Principles row, component diagram
   "development checks" (integration script, entries, hook step, script tests), Decision Log
-- [ ] T038 [P] Add the 014 row to the index in specs/README.md
-- [ ] T039 Update `CLAUDE.md`: command table rows (`scripts/integration_test.sh` and its options, the two script tests),
+- [X] T038 [P] Add the 014 row to the index in specs/README.md
+- [X] T039 Update `CLAUDE.md`: command table rows (`scripts/integration_test.sh` and its options, the two script tests),
   logs, tree entries for `integration_test/`, `test_driver/`, the new scripts, the hook step in "Git Branches", the
   notifier comment
-- [ ] T040 Update .specify/templates/overrides/plan-template.md (gate II: wrappers and their integration tests) and
+- [X] T040 Update .specify/templates/overrides/plan-template.md (gate II: wrappers and their integration tests) and
   tasks-template.md (drop "a task stating how it is verified instead"; integration tests in the phase rules)
-- [ ] T041 Dual design documents: update format-comparison.md (actual scope, measurements, `/speckit-analyze`
+- [X] T041 Dual design documents: update format-comparison.md (actual scope, measurements, `/speckit-analyze`
   findings, Verdict) and the Decision Log of legacy-design.md
-- [ ] T042 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including that 013 is paused at its
+- [X] T042 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including that 013 is paused at its
   spec and that the reply-language hooks let Japanese through (any Han ideograph passes; a message drifted into
   Japanese during Phase 3): a bug-fix spec right after 014, owner's decision of 2026-11-27
-- [ ] T043 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T043 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass; then `scripts/integration_test.sh` once
   more (the merge hook will run it again)
 
