@@ -1,19 +1,16 @@
 <!--
 Sync Impact Report
-- Version change: 1.1.0 -> 2.0.0 (MAJOR: Principle II redefined; the escape "a change that cannot
-  be tested automatically states how it was verified instead" is removed)
-- Modified principles: II. Testability First (title unchanged): every requirement, acceptance
-  scenario and success criterion verified by an automated test; unreachable code in thin wrappers
-  covered by integration tests; manual checks never the only verification
-- Added sections: none (one Development Workflow item: integration tests before merging, with a
-  transition clause)
-- Removed sections: none
-- Templates: .specify/templates/overrides/plan-template.md (Constitution Check gate II, wrappers and
-  their integration tests) and tasks-template.md (no manual-only validation task) to follow;
-  CLAUDE.md "Development Workflow" likewise. Owner's request on 2026-11-27.
-- Deferred items: TODO(INTEGRATION_TEST_SCRIPT): the project script that runs `integration_test` on
-  the Android emulator, and integration tests for the notification plugin wrapper and the real
-  data sources, come with their own feature (`/speckit-specify`).
+- Version change: 2.0.0 -> 2.1.0 (MINOR: the integration-test rule becomes permanent and applies to
+  every merge into `develop` and `main`; the transition clause is removed)
+- Modified principles: II. Testability First (title unchanged; wording: integration tests run on
+  the Android emulator and in headless Chrome by `scripts/integration_test.sh`)
+- Added sections: none
+- Removed sections: none (the transition clause inside Development Workflow is removed)
+- Templates: .specify/templates/overrides/plan-template.md (gate II lists every wrapper with its
+  integration group) and tasks-template.md (no "task stating how it is verified instead";
+  integration runs in the phase rules) updated by 014 T040; CLAUDE.md by 014 T039.
+  Owner's approval of the draft on 2026-11-28 (014 T035, research D10).
+- Deferred items: none (TODO(INTEGRATION_TEST_SCRIPT) resolved by 014-integration-tests)
 -->
 
 # fin_chart Constitution
@@ -51,8 +48,9 @@ applies to the shape of the code, not a competing rule.
 - Code that `flutter test` cannot reach (platform plugins, real devices, the real network) MUST
   be kept in a thin wrapper behind an interface: everything around it is tested with a fake, and
   the wrapper itself is covered by automated integration tests (`integration_test` from the
-  Flutter SDK, run on the Android emulator by a project script). `plan.md` lists every such
-  wrapper and the integration test that covers it.
+  Flutter SDK, run on the Android emulator and in headless Chrome by
+  `scripts/integration_test.sh`). `plan.md` lists every such wrapper and the integration test
+  that covers it.
 - Manual checks (for example a `quickstart.md` walk-through) MAY supplement the automated tests
   but MUST NOT be the only verification of anything.
 
@@ -85,11 +83,9 @@ Rationale: every dependency is code to audit, upgrade and keep working on Androi
   read `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
   `.dev/logs/language-latest.log`, explain the root cause, then fix.
 - Stop and report to the user after three failed rounds on the same problem.
-- Integration tests (Principle II) run through their project script before a branch that adds
-  or changes a wrapper is merged into `develop`. Transition (2026-11-27): until that script
-  exists, a feature MUST NOT add a wrapper without its integration test; the existing parts
-  verified only by hand (the notification plugin wrapper, real-data `quickstart.md` steps) are
-  brought under integration tests by the feature that introduces the script.
+- Integration tests (Principle II) run through `scripts/integration_test.sh` before every merge
+  into `develop` and `main`; the merge hook runs them and cancels the merge when they fail. A
+  feature MUST NOT add a wrapper without its integration test.
 - Before merging a branch into `develop`: update `specs/architecture.md` when the feature
   changes what it describes, and commit a `docs/SESSION_LOG.md` note (Done / Status / Next)
   on the branch.
@@ -124,4 +120,4 @@ enough value for the owner to adopt the practice permanently on 2026-11-23.
   MINOR for adding a principle or section, PATCH for wording.
 - `/speckit-plan` checks the gates of every principle; `/speckit-analyze` reports violations.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-27
+**Version**: 2.1.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-28

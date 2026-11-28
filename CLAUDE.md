@@ -39,6 +39,8 @@ details and the architecture conventions; it does not repeat the principles.
 | Tests of the emulator script (fake SDKs) | `scripts/test_emulator.sh` |
 | Physical Android device for debugging (list, check, wireless pair / connect, USB attach to WSL through usbipd) | `scripts/android_device.sh --list`, `--check [ID]`, `pair HOST:PORT [CODE]`, `connect HOST:PORT`, `usb [BUSID]` |
 | Tests of the device script (fake adb / usbipd) | `scripts/test_android_device.sh` |
+| Integration tests on the Android emulator and in headless Chrome (real services; boots the emulator if needed; never uninstalls the app; exit 3 missing parts, 6 over budget, 7 owner data changed) | `scripts/integration_test.sh`, `--device-only`, `--web-only`, `--check`, `--list` |
+| Tests of the integration script (fake flutter / adb / emulator / Chrome / chromedriver) and of the git hooks (throwaway repositories) | `scripts/test_integration_test.sh`, `scripts/test_git_hooks.sh` |
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
@@ -76,7 +78,9 @@ details and the architecture conventions; it does not repeat the principles.
 All test, analyzer and language check output is saved in `.dev/logs/`:
 `test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `emulator-tests-latest.log`,
 `android-device-tests-latest.log`,
-`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
+`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`),
+`integration-script-tests-latest.log`, `git-hooks-tests-latest.log`, `integration-latest.log` (both runs of `scripts/integration_test.sh`,
+with `integration-latest.status` and a timestamped copy), `integration-chromedriver.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -209,6 +213,9 @@ content. It is for review only and never changes the result; whether an item wea
   before every `git commit` and cancels the commit when it fails; `pre-merge-commit` does the same for merge commits.
   Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`).
   It checks the working tree, not only the index.
+  A merge commit on `develop` or `main` then also runs `scripts/integration_test.sh` (emulator and headless Chrome, real
+  services, a few minutes) and is cancelled when it fails (014); merges into other branches and normal commits do not.
+  There is no variable that skips it.
 - **Never skip the checks with `git commit --no-verify` or `-n`** (Constitution III); ask the user first if truly necessary.
 
 ## Session Log (continue from the previous session every time)
@@ -296,7 +303,8 @@ lib/
   data/alert_notifier.dart       NotificationPermission, AlertNotifier (permission / requestPermission / show(title, body, channelName)),
                                  UnsupportedAlertNotifier, platformAlertNotifier() via the _io / _web selectors (conditional import)
   data/alert_notifier_plugin.dart  PluginAlertNotifier: flutter_local_notifications on Android (channel `price_alerts`) and the web (its service
-                                 worker); not reachable by flutter test (checked by hand)
+                                 worker), channelId (default `price_alerts`); not reachable by flutter test, covered by the
+                                 integration groups notifier-device / notifier-web (014)
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key);
@@ -380,6 +388,15 @@ test/
   support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
   support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
                                  (dayRequests(), assetRequests); mvrvDays() builds a series
+  tool/integration_manifest_test.dart  the integration manifest against the wrapper table of 014 data-model.md; no lib/ file or
+                                 quickstart says "verified / checked by hand"
+integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
+                                 web_test.dart (headless Chrome) run the groups of src/ (notifier-device / notifier-web, market,
+                                 onchain, app; each with negative controls); src/manifest.dart lists groups, platforms and the
+                                 wrappers they cover; src/integration_case.dart (every case a testWidgets: the browser binding
+                                 records only widget tests); src/report.dart (web summary as report data); preferences use the
+                                 itest. prefix so the owner's flutter. entries are never touched
+test_driver/integration_test.dart  host side of the web run: prints the summary lines the web entry reports
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step

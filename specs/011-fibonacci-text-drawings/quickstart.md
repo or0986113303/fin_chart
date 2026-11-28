@@ -21,6 +21,11 @@ the lock file report shows `characters` turned from transitive into a direct dep
 
 ## Manual validation
 
+Supplement only (Constitution II): every step is covered by automated tests: `test/models/drawing_test.dart`
+(levels, note validity), `test/widget/chart_frame_test.dart` (hit tests, note boxes), `test/widget/app_flow_test.dart`
+(tools, note dialog, persistence, alert list) and the paint test; the real data behind the chart runs in the `market`
+group of `scripts/integration_test.sh` (014).
+
 Run on the web and on Android.
 
 1. Open BTCUSDT 1h. The tool row shows four tools; the Fibonacci and text tools have tooltips in Traditional Chinese
