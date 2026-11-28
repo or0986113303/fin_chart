@@ -16,7 +16,8 @@ first), and `mostlyEnglish` for prose whose Latin letters reach the guard's mini
 ideographs, and include at least 3 English function words. The thresholds come from a calibration on the 15 local
 session transcripts (2 211 assistant blocks, 3 240 tool texts): both rules catch every recorded drift (3 Japanese
 thinking blocks, 2 mostly English messages) with 0 false send-backs. Every guard uses the verdict already, so the hooks
-only gain cause-specific wording; English cases keep their texts exactly. Research: [research.md](research.md);
+only gain cause-specific wording; English cases keep their texts exactly. A calibration mode (`--calibrate`) makes the
+measurement repeatable and tested (research D8). Research: [research.md](research.md);
 rules: [contracts/verdict.md](contracts/verdict.md).
 
 ## Technical Context
@@ -47,7 +48,7 @@ session; the owner's transcripts are read only for calibration and never copied
 | Principle | Gate | Status |
 | --- | --- | --- |
 | I. Design First | Spec exists on branch `016-fix-reply-kana`; Design Delta below is complete; design confirmed by the user before implementation | pass (confirmation pending) |
-| II. Testability First | Every requirement, scenario and success criterion has a planned automated test; logic is testable without UI or network; every thin wrapper is listed with its integration group; manual checks only supplement | pass: pure verdict plus the existing end-to-end hook tests (quickstart step 1); SC-006 measured on transcripts and represented by shipped cases; wrappers: no new wrapper (research D7) |
+| II. Testability First | Every requirement, scenario and success criterion has a planned automated test; logic is testable without UI or network; every thin wrapper is listed with its integration group; manual checks only supplement | pass: pure verdict plus the existing end-to-end hook tests (quickstart step 1); SC-006 by tests of every legitimate pattern and the calibration mode `--calibrate` (research D8, unit-tested on fixture transcripts, run on the owner's transcripts after implementation), after `/speckit-analyze` C1; wrappers: no new wrapper (research D7) |
 | III. Never Weaken Checks | No planned test removal, assertion loosening, `// ignore:`, analyzer or language-check relaxation | pass: existing tests unchanged (SC-003), the language check untouched (FR-007); the change makes a check stricter |
 | IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | N/A (language-detection packages rejected, research D2) |
 
@@ -64,7 +65,7 @@ contract), `specs/006-reply-language-guards/` (contract: pre-tool, post-tool, St
 
 | Area | Current design | This plan | Implementation impact |
 | --- | --- | --- | --- |
-| Components | `tool/reply_language.dart` judges prose: English = no Han and at least 30 (10) letters | same component; two more send-back causes | `tool/reply_language.dart` changed |
+| Components | `tool/reply_language.dart` judges prose: English = no Han and at least 30 (10) letters; modes: hooks, `--file` | same component; two more send-back causes; a third mode `--calibrate <transcript>...` (counts and locations only, research D8) | `tool/reply_language.dart` changed |
 | Flows | each hook: input → `replyVerdict()` → deny / report / send back once | unchanged; only the verdict and the texts differ | none outside the tool |
 | Classes | `ReplyReason` (5 values), `ReplyVerdict` (`hanCount`, `latinCount`) | `ReplyReason.japanese`, `.mostlyEnglish`; `ReplyVerdict.kanaCount`, `.functionWordCount`; constants `kanaRanges`, `englishFunctionWords`, `mostlyEnglishRatio`, `mostlyEnglishMinWords` | enum, class, texts, `runReplyLanguage()` output |
 | Stored data | `.dev/hooks/<session_id>.json` | unchanged | none |

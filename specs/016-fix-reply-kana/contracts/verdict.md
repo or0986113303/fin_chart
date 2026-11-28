@@ -46,3 +46,25 @@ Bash descriptions, as today. `alreadySentBack` and `unreadable` come from `hookV
 | `chinese`, `tooShort`, `english` | `<pass / send back> (<reason>): han=<n> latin=<n>` (unchanged) | 0 / 0 / 1 |
 | `japanese` | `send back (japanese): han=<n> latin=<n> kana=<n>` | 1 |
 | `mostlyEnglish` | `send back (mostlyEnglish): han=<n> latin=<n> words=<n>` | 1 |
+
+## Calibration mode (FR-010, research D8)
+
+`dart tool/reply_language.dart --calibrate <transcript.jsonl>...` (exit 0; no transcript text in the output):
+
+```text
+[calibrate] <n> transcripts, <n> unreadable lines skipped
+text: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
+thinking: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
+description: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
+question: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
+<kind> <reason> <transcript file name> <id>        (one per send-back of a text with Han ideographs)
+```
+
+| Kind | Source (non-sidechain assistant lines) | `minLatin` | `<id>` |
+| --- | --- | --- | --- |
+| `text` | text blocks | 30 | line `uuid` |
+| `thinking` | non-empty thinking blocks | 30 | line `uuid` |
+| `description` | `tool_use` `Bash` `input.description` | 10 | `tool_use` `id` |
+| `question` | `tool_use` `AskUserQuestion`: question, header, option labels and descriptions joined as the pre-tool hook joins them | 30 | `tool_use` `id` |
+
+A file that cannot be read is counted in the first line and skipped.

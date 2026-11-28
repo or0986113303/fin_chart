@@ -4,7 +4,8 @@
 
 ## Calibration (SC-006, FR-008)
 
-Measured on 2026-11-28 with a throwaway script in the session scratchpad that imports `tool/reply_language.dart`
+Measured on 2026-11-28 (before implementation; to be repeated with the calibration mode of D8) with a throwaway script
+in the session scratchpad that imports `tool/reply_language.dart`
 (`replyProse()`) and `tool/transcript.dart` (`readTranscript()`) and reads every local transcript of the project
 (`~/.claude/projects/<project>/*.jsonl`, 15 files, 94 MB). Only counts are recorded here; no transcript text is copied
 into the repository (spec Assumptions).
@@ -104,6 +105,25 @@ blocks, 0 of 448 Chinese thinking blocks, 0 of 2 002 tool texts with Han.
   silently degrade to ASCII.
 - **Rationale**: FR-006 / FR-007: the language check rejects CJK outside `lib/l10n/app_strings_zh_hant.dart`, and
   escapes are ASCII.
+
+## D8: A calibration mode instead of a throwaway script (`/speckit-analyze` C1)
+
+- **Decision**: `dart tool/reply_language.dart --calibrate <transcript>...` judges, with `replyVerdict()` itself, every
+  non-sidechain assistant text block (`minLatinLetters`), thinking block (`minLatinLetters`), Bash description
+  (`minDescriptionLetters`) and AskUserQuestion text (`minLatinLetters`) of the given transcripts. It prints one line
+  per kind with the count of each reason, then one line per send-back of a text with Han ideographs:
+  `<kind> <reason> <transcript file name> <block uuid or tool_use id>`. It never prints text, and always exits 0. Unit
+  tests in `test/tool/reply_language_test.dart` write fixture transcripts to a temporary directory (Chinese, English,
+  Japanese thinking, a mostly English text, a Chinese and a mostly English Bash description, a sidechain line that must
+  be ignored, an unreadable line) and assert the counts, the location lines and that no fixture text appears in the
+  output. After implementation it is run on the owner's transcripts (SC-006 part b) and the counts replace the
+  calibration table above.
+- **Rationale**: Constitution II: SC-006 can no longer rest on a script outside the repository; the measurement is now
+  repeatable on the owner's machine after any rule change, and its logic is under `scripts/check.sh`. Locations without
+  text keep the owner's transcripts private while letting each send-back be checked locally.
+- **Alternatives considered**: a test in `scripts/check.sh` that reads `~/.claude/projects/...` when present (it would
+  pass or fail depending on the machine and silently do nothing elsewhere, and would put private text in test logs);
+  keeping the throwaway script (not repeatable, not tested).
 
 ## D7: Wrappers and integration tests (Constitution II)
 

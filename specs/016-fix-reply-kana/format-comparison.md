@@ -18,6 +18,7 @@
 | FR-003 all four guards | found (contract text table) | found (component diagram) | same |
 | FR-004 / FR-009 cause named | found (exact texts per guard) | found ("cause named") | Spec Kit more precise |
 | FR-006 / FR-007 escapes, language check untouched | found (D6) | found | same |
+| FR-010 calibration mode | found after `/speckit-analyze` C1 (research D8) | missing | neither format planned a repeatable measurement at first |
 | FR-008 mostly English rule | found (ratio 5, 3 of 64 words, calibrated) | found (shape only, "thresholds from data") | legacy leaves the numbers open |
 | SC-006 0 false send-backs on transcripts | measured (counts in research) | planned | Spec Kit recorded the measurement |
 | Japanese drift was in thinking blocks | found (calibration) | missing | found only by measuring |
@@ -49,7 +50,12 @@ conditions and texts.
 
 - Time or size of each format: Spec Kit about 280 lines (research 120 with the calibration, plan 130, contract 45,
   data model 15, quickstart 30); legacy about 130 lines.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` (round 1, 2026-11-28: 1 CRITICAL, 2 MEDIUM, 2 LOW, all fixed) that the legacy
+  document also / did not catch: C1 (SC-006 rested on a throwaway script outside the repository, against Constitution
+  II; now the tested `--calibrate` mode, research D8): the legacy test plan has the same gap ("calibration on the local
+  transcripts"). I1 (the drift was in thinking, the spec said messages) and I2 (FR-008 did not name the function-word
+  condition): the legacy design describes the rule shape correctly but also says "messages". E1 (Stop ignoring
+  Japanese thinking untested), A1 (the "at least 200" floor): Spec Kit artifacts only.
 
 ## Verdict
 

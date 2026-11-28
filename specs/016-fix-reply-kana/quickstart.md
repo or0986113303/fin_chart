@@ -14,9 +14,10 @@
      description and question), each once only (SC-001, SC-004);
    - manual command output and exit codes for both new reasons.
 2. `scripts/check.sh`: analyzer zero issues, every test, the language check (no CJK added: escapes only, FR-007).
-3. Calibration (SC-006): the numbers in [research.md](research.md) were measured on the local transcripts; rerun the
-   throwaway script described there after a rule change. The shipped tests hold representative cases of each legitimate
-   pattern found, written in English with escapes.
+3. Calibration (SC-006 part b): `dart tool/reply_language.dart --calibrate ~/.claude/projects/<project>/*.jsonl` on the
+   owner's machine (counts and locations only, contracts/verdict.md); expected: every send-back of a text with Han
+   ideographs is a true drift (look each location up locally), the counts go into research.md. Its logic is tested on
+   fixture transcripts in step 1; part a (a test for every legitimate pattern) is in step 1 too.
 
 ## Optional manual look (supplement only)
 
