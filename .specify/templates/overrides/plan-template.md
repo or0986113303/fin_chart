@@ -45,7 +45,7 @@ It is the fin_chart override of the Spec Kit 1.4.3 built-in plan template
 | Principle | Gate | Status |
 | --- | --- | --- |
 | I. Design First | Spec exists on branch `NNN-slug`; Design Delta below is complete; design confirmed by the user before implementation | [pass / fail + reason] |
-| II. Testability First | Every change has a planned verification; logic is testable without UI or network | [pass / fail + reason] |
+| II. Testability First | Every requirement, scenario and success criterion has a planned automated test; logic is testable without UI or network; every thin wrapper around code `flutter test` cannot reach (plugins, real services, platform selectors) is listed with the `integration_test` group that covers it (`scripts/integration_test.sh --list`); manual checks only supplement | [pass / fail + reason; wrappers: name → group, or "no new wrapper"] |
 | III. Never Weaken Checks | No planned test removal, assertion loosening, `// ignore:`, analyzer or language-check relaxation | [pass / fail + reason] |
 | IV. Minimal Dependencies | Each new package has a stated reason; official packages preferred | [pass / N/A] |
 

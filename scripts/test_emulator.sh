@@ -133,7 +133,7 @@ on() {
 # --- WSL: the Linux emulator by default, the Windows one with --windows
 run_case "1 WSL dry run starts the Linux emulator with the first device" 0 \
   "$linux_sdk/emulator/emulator -avd Pixel_A" on wsl bash "$script" --dry-run
-run_case "2 WSL adds the WSLg GPU option" 0 "-gpu swiftshader_indirect" \
+run_case "2 WSL adds the WSLg GPU option" 0 "-gpu host" \
   on wsl bash "$script" --dry-run
 run_case "3 WSL dry run names the platform" 0 "platform: wsl" on wsl bash "$script" --dry-run
 run_case "4 a named device is used" 0 "-avd Pixel_B" on wsl bash "$script" --dry-run Pixel_B
@@ -204,7 +204,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
   sleep 0.2
 done
 check "28 the detached emulator was started with the device" \
-  grep -qF "started -avd Pixel_B -gpu swiftshader_indirect" "$FAKE_CALLS"
+  grep -qF "started -avd Pixel_B -gpu host" "$FAKE_CALLS"
 check "29 the emulator log is in the project's .dev/logs" \
   test -f "$project/.dev/logs/emulator-latest.log"
 

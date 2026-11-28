@@ -1,27 +1,34 @@
 #!/usr/bin/env bash
 # Git pre-commit hook: run the full check (analyzer + all tests + language check)
-# before every commit.
+# before every commit; merges into develop or main also run the integration tests
+# afterwards (014 contracts/integration-run.md "Merge hook").
 # Enabled by scripts/install_dev_config.sh (git config core.hooksPath dev_config/git/hooks).
 # Note: the check runs against the working tree, not only the staged changes.
+#
+# FIN_CHART_CHECK_SCRIPT and FIN_CHART_INTEGRATION_SCRIPT replace the two scripts for
+# scripts/test_git_hooks.sh only; nothing skips a step (Constitution III).
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
+check_script="${FIN_CHART_CHECK_SCRIPT:-$root/scripts/check.sh}"
+integration_script="${FIN_CHART_INTEGRATION_SCRIPT:-$root/scripts/integration_test.sh}"
 
-# Merge commits into develop also require a session-log handoff note.
-# pre-merge-commit (which execs this script) runs before MERGE_HEAD exists,
-# so detect it via GIT_REFLOG_ACTION; `git commit` after resolving merge
-# conflicts has MERGE_HEAD.
+# A merge commit: pre-merge-commit (which execs this script) runs before
+# MERGE_HEAD exists, so detect it via GIT_REFLOG_ACTION; `git commit` after
+# resolving merge conflicts has MERGE_HEAD.
+merging=0
 if [[ "${GIT_REFLOG_ACTION:-}" == merge* ]] ||
   git rev-parse --quiet --verify MERGE_HEAD >/dev/null 2>&1; then
+  merging=1
+fi
+
+# Merge commits into develop also require a session-log handoff note.
+if [ "$merging" -eq 1 ]; then
   bash "$root/dev_config/git/hooks/check_session_log.sh" || exit 1
 fi
 
 echo "[pre-commit] Running scripts/check.sh (analyzer + all tests + language check)..."
-if bash "$root/scripts/check.sh"; then
-  echo "[pre-commit] Checks passed; continuing with the commit."
-  exit 0
-fi
-
-cat >&2 <<'EOF'
+if ! bash "$check_script"; then
+  cat >&2 <<'EOF'
 
 [pre-commit] Checks failed; the commit was cancelled.
   Analyzer log: .dev/logs/analyze-latest.log
@@ -29,4 +36,24 @@ cat >&2 <<'EOF'
   Language log: .dev/logs/language-latest.log
 Fix the problems and commit again.
 EOF
-exit 1
+  exit 1
+fi
+echo "[pre-commit] Checks passed."
+
+target="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
+if [ "$merging" -eq 1 ] && { [ "$target" = develop ] || [ "$target" = main ]; }; then
+  echo "[pre-commit] Merging into $target: running scripts/integration_test.sh (emulator and browser)..."
+  if ! bash "$integration_script"; then
+    cat >&2 <<'EOF'
+
+[pre-commit] Integration tests failed or could not run; the merge was cancelled.
+  Integration log: .dev/logs/integration-latest.log
+Fix the problems (or the missing setup it names) and merge again.
+EOF
+    exit 1
+  fi
+  echo "[pre-commit] Integration tests passed."
+fi
+
+echo "[pre-commit] Continuing with the commit."
+exit 0

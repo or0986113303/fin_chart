@@ -65,7 +65,8 @@ emulator for viewing only.
 
 - The emulator runs detached (`setsid nohup`), so the script returns and the emulator survives the
   shell; its output goes to `.dev/logs/emulator-latest.log`. Extra emulator options: `FIN_CHART_EMULATOR_ARGS`
-  (word-split), default under `wsl` without `--windows`: `-gpu swiftshader_indirect` (WSLg).
+  (word-split), default under `wsl` without `--windows`: `-gpu host` (WSLg; changed from `-gpu swiftshader_indirect`
+  by 014 research.md D14, whose render thread crashed the API 36 emulator while drawing charts).
 - The script prints the platform, the emulator path, the AVD and the log path; with `--windows` it adds
   that `flutter devices` in WSL does not list that emulator.
 
