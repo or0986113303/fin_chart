@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-27
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "bug fix: on the web build the watchlist changes (day opens) are all missing when the
 watchlist contains one unknown or delisted symbol. Binance answers a ticker/tradingDay chunk with an unknown symbol

@@ -188,6 +188,42 @@ void main() {
           single != null ? items.single : '[${items.join(',')}]', 200);
     }
 
+    /// Answers like a browser does (research D4): a non-200 answer lacks the
+    /// cross-origin header, so it arrives as a failed fetch. `/api/v3/ping`
+    /// answers `{}`; when [reachable] is false every request fails.
+    Future<http.Response> browserAnswer(
+      http.Request request, {
+      Set<String> bad = const {},
+      bool reachable = true,
+    }) async {
+      if (!reachable) {
+        requests.add(request.url);
+        throw http.ClientException('Failed to fetch', request.url);
+      }
+      if (request.url.path == '/api/v3/ping') {
+        requests.add(request.url);
+        return http.Response('{}', 200);
+      }
+      final response = answer(request, bad: bad);
+      if (response.statusCode != 200) {
+        throw http.ClientException('Failed to fetch', request.url);
+      }
+      return response;
+    }
+
+    /// The paths and symbol counts of [requests]: `ping`, `symbols:<n>` or
+    /// `symbol:<S>`.
+    List<String> requestLog() => [
+          for (final uri in requests)
+            if (uri.path == '/api/v3/ping')
+              'ping'
+            else if (uri.queryParameters['symbol'] case final String s)
+              'symbol:$s'
+            else
+              'symbols:'
+                  '${(jsonDecode(uri.queryParameters['symbols']!) as List).length}',
+        ];
+
     setUp(() => requests = []);
 
     test('asks for the trading day of all symbols in one request', () async {
@@ -277,6 +313,143 @@ void main() {
       );
       expect(await repo.fetchDayOpens({}), isEmpty);
       expect(requests, isEmpty);
+    });
+
+    test('browser: one unknown symbol among 10 known ones', () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'GONEUSDT'}),
+        ),
+      );
+      final known = [for (var i = 0; i < 10; i++) 'K${i}USDT'];
+      final opens = await repo.fetchDayOpens({...known, 'GONEUSDT'});
+      expect(opens.keys, unorderedEquals(known));
+      expect(requestLog(), [
+        'symbols:11',
+        'ping',
+        for (final s in [...known, 'GONEUSDT']) 'symbol:$s',
+      ]);
+    });
+
+    test('browser: known symbols only are asked in chunks, without a ping',
+        () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient((request) => browserAnswer(request)),
+      );
+      final symbols = {for (var i = 0; i < 150; i++) 'S${i}USDT'};
+      final opens = await repo.fetchDayOpens(symbols);
+      expect(opens, hasLength(150));
+      expect(requestLog(), ['symbols:100', 'symbols:50']);
+    });
+
+    test('browser: unreachable service throws a network error after the ping',
+        () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, reachable: false),
+        ),
+      );
+      await expectLater(
+        repo.fetchDayOpens({'BTCUSDT', 'ETHUSDT'}),
+        throwsA(
+          isA<MarketDataException>()
+              .having((e) => e.kind, 'kind', MarketDataErrorKind.network),
+        ),
+      );
+      expect(requestLog(), ['symbols:2', 'ping']);
+    });
+
+    test('browser: every symbol unknown throws', () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'AUSDT', 'BUSDT'}),
+        ),
+      );
+      await expectLater(
+        repo.fetchDayOpens({'AUSDT', 'BUSDT'}),
+        throwsA(
+          isA<MarketDataException>()
+              .having((e) => e.kind, 'kind', MarketDataErrorKind.network),
+        ),
+      );
+    });
+
+    test('browser: unknown symbols in two chunks', () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'S5USDT', 'S120USDT'}),
+        ),
+      );
+      final symbols = {for (var i = 0; i < 150; i++) 'S${i}USDT'};
+      final opens = await repo.fetchDayOpens(symbols);
+      expect(opens, hasLength(148));
+      expect(opens.keys, isNot(contains('S5USDT')));
+      expect(opens.keys, isNot(contains('S120USDT')));
+      final log = requestLog();
+      expect(log.where((r) => r == 'ping'), hasLength(1));
+      expect(log.take(2), ['symbols:100', 'ping']);
+      expect(log.where((r) => r.startsWith('symbol:')), hasLength(150));
+    });
+
+    test('browser: a successful earlier chunk skips the ping', () async {
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'S120USDT'}),
+        ),
+      );
+      final symbols = {for (var i = 0; i < 150; i++) 'S${i}USDT'};
+      final opens = await repo.fetchDayOpens(symbols);
+      expect(opens, hasLength(149));
+      expect(requestLog(), [
+        'symbols:100',
+        'symbols:50',
+        for (var i = 100; i < 150; i++) 'symbol:S${i}USDT',
+      ]);
+    });
+
+    test('browser: a known symbol failing alone is left out', () async {
+      // ETHUSDT stands for a listed symbol (for example one delisted at price
+      // 0) whose day open is refused: it cannot be told from an unknown one.
+      final repo = BinanceRepository(
+        opaqueRejections: true,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'ETHUSDT'}),
+        ),
+      );
+      final opens = await repo.fetchDayOpens({'BTCUSDT', 'ETHUSDT', 'SOLUSDT'});
+      expect(opens.keys, unorderedEquals(['BTCUSDT', 'SOLUSDT']));
+    });
+
+    test('Android mode: a browser-like failure throws without a ping',
+        () async {
+      final repo = BinanceRepository(
+        opaqueRejections: false,
+        client: MockClient(
+          (request) => browserAnswer(request, bad: {'GONEUSDT'}),
+        ),
+      );
+      await expectLater(
+        repo.fetchDayOpens({'BTCUSDT', 'GONEUSDT'}),
+        throwsA(
+          isA<MarketDataException>()
+              .having((e) => e.kind, 'kind', MarketDataErrorKind.network),
+        ),
+      );
+      expect(requestLog(), ['symbols:2']);
+    });
+
+    test('opaqueRejections defaults to off outside the browser', () {
+      expect(BinanceRepository().opaqueRejections, isFalse);
+      expect(
+        BinanceRepository(opaqueRejections: true).opaqueRejections,
+        isTrue,
+      );
     });
   });
 

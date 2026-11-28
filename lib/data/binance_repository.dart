@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 
 import '../models/candle.dart';
@@ -16,11 +17,19 @@ class BinanceRepository implements MarketRepository {
     this.baseUrl = 'https://data-api.binance.vision',
     this.streamBaseUrl = binanceStreamBase,
     Future<LiveSocket> Function(Uri uri)? connect,
+    bool? opaqueRejections,
   })  : _client = client ?? http.Client(),
-        _connect = connect ?? connectWebSocket;
+        _connect = connect ?? connectWebSocket,
+        opaqueRejections = opaqueRejections ?? kIsWeb;
 
   final http.Client _client;
   final String baseUrl;
+
+  /// Whether a rejected request may arrive as a network error. In a browser
+  /// Binance answers a rejected `ticker/tradingDay` request with a 400 that
+  /// lacks the cross-origin header, so the browser hides it and only reports
+  /// a failed fetch. Defaults to `kIsWeb`; tests set it explicitly.
+  final bool opaqueRejections;
 
   /// Base address of the live streams.
   final String streamBaseUrl;
@@ -86,35 +95,53 @@ class BinanceRepository implements MarketRepository {
 
   /// One request per [dayOpenChunk] symbols. A chunk rejected with a status
   /// error (for example because one symbol is unknown) is asked again symbol
-  /// by symbol, and symbols that still fail are left out. A network error is
-  /// thrown; so is the last status error when no symbol could be fetched.
+  /// by symbol, and symbols that still fail are left out.
+  ///
+  /// With [opaqueRejections] a chunk's network error may be such a rejection:
+  /// it is treated as one when the service is known to answer (a request of
+  /// this fetch succeeded, or `/api/v3/ping` does), and a single symbol's
+  /// network error is left out like a status error. Otherwise a network error
+  /// is thrown. When no symbol could be fetched, the last error of a left-out
+  /// symbol is thrown. Rules: `specs/015-fix-web-day-opens/contracts/`.
   @override
   Future<Map<String, DayOpen>> fetchDayOpens(Set<String> symbols) async {
     final all = symbols.toList();
     final out = <String, DayOpen>{};
-    MarketDataException? lastStatusError;
+    var reached = false;
+    MarketDataException? lastLeftOut;
     for (var i = 0; i < all.length; i += dayOpenChunk) {
       final end = i + dayOpenChunk < all.length ? i + dayOpenChunk : all.length;
       final chunk = all.sublist(i, end);
       try {
         out.addAll(await _fetchTradingDay({'symbols': jsonEncode(chunk)}));
+        reached = true;
+        continue;
       } on MarketDataException catch (e) {
         if (e.kind != MarketDataErrorKind.status) {
-          rethrow;
-        }
-        for (final symbol in chunk) {
-          try {
-            out.addAll(await _fetchTradingDay({'symbol': symbol}));
-          } on MarketDataException catch (e) {
-            if (e.kind != MarketDataErrorKind.status) {
+          if (!opaqueRejections) {
+            rethrow;
+          }
+          if (!reached) {
+            if (!await _reachable()) {
               rethrow;
             }
-            lastStatusError = e;
+            reached = true;
           }
         }
       }
+      for (final symbol in chunk) {
+        try {
+          out.addAll(await _fetchTradingDay({'symbol': symbol}));
+          reached = true;
+        } on MarketDataException catch (e) {
+          if (e.kind != MarketDataErrorKind.status && !opaqueRejections) {
+            rethrow;
+          }
+          lastLeftOut = e;
+        }
+      }
     }
-    final error = lastStatusError;
+    final error = lastLeftOut;
     if (out.isEmpty && error != null) {
       throw error;
     }
@@ -127,6 +154,17 @@ class BinanceRepository implements MarketRepository {
     final uri = Uri.parse('$baseUrl/api/v3/ticker/tradingDay')
         .replace(queryParameters: {...query, 'type': 'MINI'});
     return parseDayOpens(await _get(uri));
+  }
+
+  /// Whether the service answers at all: `GET /api/v3/ping`, whose answer
+  /// carries the cross-origin header, so a browser reports it as it is.
+  Future<bool> _reachable() async {
+    try {
+      await _get(Uri.parse('$baseUrl/api/v3/ping'));
+      return true;
+    } on MarketDataException {
+      return false;
+    }
   }
 
   Future<String> _get(Uri uri) async {

@@ -2,7 +2,7 @@
 
 - Date: 2026-11-28
 - Branch: `015-fix-web-day-opens`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec, without copying from
 > `plan.md`. Spec Kit artifacts remain authoritative for implementation. Short, as allowed for a bug fix.
@@ -129,3 +129,6 @@ None.
 ## Decision Log
 
 Where the implementation differs from this design, and why.
+
+- 2026-11-28: no difference. The probe is `GET /api/v3/ping` (left open above), and "known reachable" is set only by a
+  successful request (a chunk, a symbol or the probe), as in the flow diagram.

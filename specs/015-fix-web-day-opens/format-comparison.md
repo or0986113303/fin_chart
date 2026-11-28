@@ -39,11 +39,12 @@ Legacy: 4 options (A–D, without the proxy).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/data/binance_repository.dart` (`BinanceRepository`) | yes | yes | |
-| `test/data/binance_repository_test.dart` | yes | yes | |
-| `specs/architecture.md` | yes (sections named) | yes | |
-| `CLAUDE.md` | yes | yes | |
-| `specs/README.md` | yes | yes | |
+| `lib/data/binance_repository.dart` (`BinanceRepository`) | yes | yes | yes: `opaqueRejections`, `_reachable()`, `fetchDayOpens()` |
+| `test/data/binance_repository_test.dart` | yes | yes | yes: `browserAnswer()`, `requestLog()`, 9 tests (829 → 838) |
+| `specs/architecture.md` | yes (sections named) | yes | yes: sequence note, Decision Log entry |
+| `CLAUDE.md` | yes | yes | yes: Architecture line, Market Data bullet |
+| `specs/README.md` | yes | yes | yes |
+| `lib/state/price_feed.dart` | no | no (stated unchanged) | no |
 
 Diagrams: the legacy flow diagram shows the whole decision path of one fetch in one picture, which the Spec Kit
 contract spreads over two tables; the contract instead gives exact request counts.
@@ -58,6 +59,14 @@ contract spreads over two tables; the contract instead gives exact request count
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
-- What the other format caught that this one missed: (after implementation)
-- Recommendation: (after implementation)
+- Which document predicted the implementation better, and why: both predicted every changed file and no unpredicted
+  file changed. The Spec Kit contract was the closer guide while coding: its two tables and the "reached" definition
+  map one to one onto the branches of `fetchDayOpens()`, and its request counts became the exact `requestLog()`
+  expectations of the tests. The implementation did not diverge from either design.
+- What the other format caught that this one missed: the legacy flow diagram made the "already known reachable"
+  shortcut visible as one decision node, which is easier to review than the contract's prose; it caught nothing the
+  Spec Kit documents missed. Neither format anticipated that one browser-mode test passes before the fix (found by
+  `/speckit-analyze`, F1).
+- Recommendation: keep both (no amendment); for a small bug fix the legacy document added little beyond the flow
+  diagram, as the "may keep both short" rule allows. The documents were not independent (see caveat), which limits the
+  comparison.

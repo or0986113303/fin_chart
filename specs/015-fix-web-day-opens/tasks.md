@@ -49,14 +49,14 @@ No setup tasks: no new package, file or folder (plan.md Technical Context).
 **Purpose**: the browser-mode switch that every US1 test constructs (research D2,
 [data-model.md](data-model.md) `BinanceRepository.opaqueRejections`)
 
-- [ ] T001 Test in the `fetchDayOpens` group of test/data/binance_repository_test.dart: `BinanceRepository()` under
+- [X] T001 Test in the `fetchDayOpens` group of test/data/binance_repository_test.dart: `BinanceRepository()` under
   `flutter test` (VM) has `opaqueRejections == false`, and `BinanceRepository(opaqueRejections: true)` has `true`
   (FR-004 guard: Android mode is the default off the web); run it and confirm it fails to compile / fails
-- [ ] T002 Add the named constructor parameter `bool? opaqueRejections` and the public final field
+- [X] T002 Add the named constructor parameter `bool? opaqueRejections` and the public final field
   `opaqueRejections` (default `kIsWeb`, import `package:flutter/foundation.dart` show `kIsWeb`) with a documentation
   comment to `BinanceRepository` in lib/data/binance_repository.dart (data-model.md `BinanceRepository.opaqueRejections`);
   no behaviour change yet
-- [ ] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -77,41 +77,41 @@ out; with the ping failing too, the fetch throws a network error after two reque
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 > All in the `fetchDayOpens` group of test/data/binance_repository_test.dart, one edit per message, in this order.
 
-- [ ] T004 [US1] Add a browser-like answer helper next to `answer()` (research D4): records every request in
+- [X] T004 [US1] Add a browser-like answer helper next to `answer()` (research D4): records every request in
   `requests`, answers `/api/v3/ping` with `{}` (200) or, when `reachable` is false, throws
   `http.ClientException('Failed to fetch')`; answers `ticker/tradingDay` like `answer()` but throws
   `http.ClientException('Failed to fetch')` instead of returning the 400 for a request containing a symbol of `bad`,
   and throws for every `tradingDay` request when `reachable` is false
-- [ ] T005 [US1] Tests "browser: one unknown symbol among 10 known ones" (scenario 1, SC-001): 10 of 10 known opens,
+- [X] T005 [US1] Tests "browser: one unknown symbol among 10 known ones" (scenario 1, SC-001): 10 of 10 known opens,
   the unknown left out; requests = 1 chunk + 1 ping + 11 single-symbol requests, in that order (contract request
   counts); and "browser: known symbols only" (scenario 4, FR-003, SC-003): 150 known symbols → requests `[100, 50]`
   symbols, no ping request
-- [ ] T006 [US1] Test "browser: unreachable service throws a network error after the ping" (scenario 3, FR-002,
+- [X] T006 [US1] Test "browser: unreachable service throws a network error after the ping" (scenario 3, FR-002,
   SC-002): `reachable` false → `MarketDataException` with `MarketDataErrorKind.network`; exactly 2 requests (chunk,
   then `/api/v3/ping`); and "browser: every symbol unknown throws" (edge case): reachable, every symbol in `bad` →
   `MarketDataErrorKind.network`
-- [ ] T007 [US1] Tests for the remaining edge cases: "browser: unknown symbols in two chunks" (150 symbols, one bad in
+- [X] T007 [US1] Tests for the remaining edge cases: "browser: unknown symbols in two chunks" (150 symbols, one bad in
   each chunk → 148 opens, exactly one ping, sent after the first chunk); "browser: a successful earlier chunk skips the
   ping" (150 symbols, bad only in the second chunk → no ping request); "browser: a known symbol failing alone is left
   out" (a listed symbol, e.g. one delisted at price 0, in `bad` → left out like an unknown one, the others delivered)
-- [ ] T008 [US1] Test "Android mode: a browser-like failure throws without a ping" (scenario 2, FR-004): the
+- [X] T008 [US1] Test "Android mode: a browser-like failure throws without a ping" (scenario 2, FR-004): the
   browser-like helper with a bad symbol and `opaqueRejections: false` → `MarketDataErrorKind.network`, exactly 1
   request; the existing `fetchDayOpens` tests stay unchanged
-- [ ] T009 [US1] Run `scripts/test.sh test/data/binance_repository_test.dart` and confirm the T005–T007 tests fail
+- [X] T009 [US1] Run `scripts/test.sh test/data/binance_repository_test.dart` and confirm the T005–T007 tests fail
   before implementing, except two that already pass today and stay as guards: "browser: every symbol unknown throws"
   (T006; today the chunk's network error is rethrown, after the fix the per-symbol path throws) and T008 (today's
   Android behaviour)
 
 ### Implementation for User Story 1
 
-- [ ] T010 [US1] Add the private `Future<bool> _reachable()` to `BinanceRepository` in lib/data/binance_repository.dart:
+- [X] T010 [US1] Add the private `Future<bool> _reachable()` to `BinanceRepository` in lib/data/binance_repository.dart:
   `GET $baseUrl/api/v3/ping` through `_get()`, true on success, false on a `MarketDataException` (research D1)
-- [ ] T011 [US1] Change `fetchDayOpens()` in lib/data/binance_repository.dart per contracts/day-opens.md: a `reached`
+- [X] T011 [US1] Change `fetchDayOpens()` in lib/data/binance_repository.dart per contracts/day-opens.md: a `reached`
   flag set by every successful request (chunk, symbol, ping); a chunk's network error with `opaqueRejections` falls
   back to symbol by symbol when `reached`, or after `_reachable()` returns true, and is rethrown otherwise; with
   `opaqueRejections` a single symbol's network error is left out like a status error (kept as the last error); other
   exceptions are rethrown; update the documentation comment
-- [ ] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass; the assertion report lists no changed
   or removed assertion
 
@@ -123,19 +123,19 @@ out; with the ping failing too, the fetch throws a network error after two reque
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T013 [P] Update `specs/architecture.md` as listed in plan.md Design Delta: the day-open sequence note (a ping in
+- [X] T013 [P] Update `specs/architecture.md` as listed in plan.md Design Delta: the day-open sequence note (a ping in
   the browser), the day-opens paragraph (rejections without the cross-origin header, `opaqueRejections`), a 015 entry
   in the "Decision Log"
-- [ ] T014 [P] Dual design documents: update `specs/015-fix-web-day-opens/format-comparison.md` with what the
+- [X] T014 [P] Dual design documents: update `specs/015-fix-web-day-opens/format-comparison.md` with what the
   implementation actually changed (Implementation Scope actual column, Effort, Verdict), and the legacy Decision Log
-- [ ] T015 [P] Update `CLAUDE.md`: the `data/binance_repository.dart` line of "Architecture" and the "Market Data"
+- [X] T015 [P] Update `CLAUDE.md`: the `data/binance_repository.dart` line of "Architecture" and the "Market Data"
   day-opens bullet (`GET /api/v3/ping`, the browser case)
-- [ ] T016 [P] Add 015 to the index in `specs/README.md`
-- [ ] T017 Set the status of `specs/015-fix-web-day-opens/spec.md` to Implemented, and add a `docs/SESSION_LOG.md`
+- [X] T016 [P] Add 015 to the index in `specs/README.md`
+- [X] T017 Set the status of `specs/015-fix-web-day-opens/spec.md` to Implemented, and add a `docs/SESSION_LOG.md`
   note (Done / Status / Next) on this branch whose "Next" states explicitly: after this branch is merged into
   `develop`, merge `develop` into `014-integration-tests`, rerun its web integration test "day opens skip an unknown
   symbol and start at 00:00 UTC" in Chrome and record SC-004 in 014's tasks / notes
-- [ ] T018 Run `scripts/check.sh`
+- [X] T018 Run `scripts/check.sh`
 
 ---
 

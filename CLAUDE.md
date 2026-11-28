@@ -283,7 +283,9 @@ lib/
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
   data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() / parseDayOpens() are testable top-level functions; watch* build a
                                  LiveConnection over binanceStreamUri(); fetchDayOpens(): ticker/tradingDay in chunks of 100, a rejected chunk asked
-                                 again symbol by symbol; optional streamBaseUrl and connect (tests)
+                                 again symbol by symbol; opaqueRejections (default kIsWeb, 015): a chunk's network error
+                                 counts as a rejection once a request succeeded or /api/v3/ping does; optional streamBaseUrl
+                                 and connect (tests)
   data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
@@ -514,7 +516,8 @@ Principles (architecture conventions; the general principles are in the constitu
   - Candles: `GET /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000`
   - Prices and symbol list: `GET /api/v3/ticker/price`
   - Day opens (00:00 UTC): `GET /api/v3/ticker/tradingDay?symbols=["BTCUSDT",...]&type=MINI` (at most 100 symbols; one unknown symbol
-    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol)
+    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol). The 400 lacks the cross-origin
+    header, so a browser sees a failed fetch; `GET /api/v3/ping` (with the header) tells it from an outage (015)
 - Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
   symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
 - On-chain values (012, `lib/data/coin_metrics_repository.dart`): `https://community-api.coinmetrics.io/v4` (Community API, no key,

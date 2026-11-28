@@ -589,3 +589,37 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    templates, `CLAUDE.md`, architecture), handoff note on that branch, merge (its own hook runs the integration tests).
 3. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
 4. 013: resume at `/speckit-plan`.
+
+## 2026-11-28 Day opens on the web with an unknown symbol (015, bug fix)
+
+**Done**
+- 015 `fix-web-day-opens`: plan (research D1–D5, `contracts/day-opens.md`), dual design documents, tasks (18),
+  `/speckit-analyze` round 1 (4 MEDIUM, 2 LOW, all fixed), implementation of all tasks.
+- Measured on 2026-11-28: `/api/v3/ping` and successful `ticker/tradingDay` answers carry
+  `access-control-allow-origin: *`, the 400 for an unknown symbol does not.
+- `BinanceRepository(opaqueRejections:)` (default `kIsWeb`): with it, a chunk's network error before anything
+  succeeded is followed by `GET /api/v3/ping`; a failing ping rethrows the network error (outage), a successful one
+  falls back to symbol by symbol and leaves out every symbol that still fails. Android unchanged; with known symbols
+  only no request is added.
+- 9 new tests in `test/data/binance_repository_test.dart` with a browser-like `MockClient` (non-200 →
+  `ClientException('Failed to fetch')`); before the fix 5 failed and 4 passed (the two guards named in T009, the
+  known-symbols-only chunk test and the default test), as `/speckit-analyze` F1 predicted. Existing tests unchanged.
+- Documents: `specs/architecture.md` (sequence note, Decision Log), `CLAUDE.md` (Architecture line, Market Data),
+  `specs/README.md`, format comparison verdict (keep both; documents were not independent).
+- Owner's standing rule recorded in memory: plain file work and `.md` design documents need no confirmation; ask only
+  for system-root changes, keys / secrets, external connections and other security concerns.
+
+**Status**
+- Branch `015-fix-web-day-opens`: all 18 tasks done and committed (plan `fd78ba1`, tasks `cbe6ae9`, implementation
+  and documents in the last commit of the branch); merged into `develop` on the owner's request (2026-11-28).
+- `scripts/check.sh` passes: zero analyzer issues, 838 tests pass, language check and script tests pass; assertion
+  report: none changed, removed or skipped; lock file: no change.
+- SC-004 (014's web integration test in Chrome) not run here: it exists only on `014-integration-tests`.
+
+**Next**
+1. Commit 015 and merge it into `develop` (owner's request), before 014.
+2. After that merge: merge `develop` into `014-integration-tests`, rerun its web integration test "day opens skip an
+   unknown symbol and start at 00:00 UTC" in Chrome and record SC-004 in 014's tasks / notes; then continue 014
+   (T029a, T028, T032–T034, Phase 7, merge).
+3. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
+4. 013: resume at `/speckit-plan`.
