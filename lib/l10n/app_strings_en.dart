@@ -247,6 +247,20 @@ final class AppStringsEn extends AppStrings {
   @override
   String get noteHint => 'Enter text';
   @override
+  String get drawingStyleTooltip => 'Style';
+  @override
+  String get drawingStyleTitle => 'Drawing style';
+  @override
+  String get drawingColorLabel => 'Colour';
+  @override
+  String get drawingWidthLabel => 'Line width';
+  @override
+  String get drawingTextSizeLabel => 'Text size';
+  @override
+  String drawingColorOption(int n) => 'Colour $n';
+  @override
+  String drawingSizeOption(int n) => 'Size $n';
+  @override
   String get alert => 'Alert';
   @override
   String get alertOff => 'Off';

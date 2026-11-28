@@ -367,5 +367,102 @@ void main() {
         'BTCUSDT': const [line, HorizontalLine(id: 'd4', price: 52000)],
       });
     });
+
+    test('styles of every kind are saved and read back (013)', () async {
+      const red = DrawingStyle(color: 0xFFE91E63, size: 3);
+      const green = DrawingStyle(color: 0xFF4CAF50, size: 2);
+      final styled = <Drawing>[
+        line.withStyle(red),
+        trend.withStyle(green),
+        FibRetracement(
+          id: 'd3',
+          first: ChartPoint(DateTime.utc(2024, 11, 20), 60000),
+          second: ChartPoint(DateTime.utc(2024, 11, 22), 50000),
+          style: red,
+        ),
+        TextNote(
+          id: 'd4',
+          at: ChartPoint(DateTime.utc(2024, 11, 23), 55000),
+          text: 'note',
+          style: green,
+        ),
+      ];
+      await SettingsStore().saveDrawings('BTCUSDT', styled);
+      expect(await SettingsStore().loadDrawings(), {'BTCUSDT': styled});
+    });
+
+    test('drawings stored before 013 read with the default style', () async {
+      SharedPreferences.setMockInitialValues({
+        'drawings.BTCUSDT': '{"v":1,"drawings":['
+            '{"id":"d1","type":"hline","price":51000},'
+            '{"id":"d4","type":"text","at":{"t":1732320000000,"p":55000},'
+            '"text":"note"}]}',
+      });
+      final drawings = (await SettingsStore().loadDrawings())['BTCUSDT']!;
+      expect(drawings.first, line);
+      expect(drawings.last.style, DrawingStyle.noteDefault);
+    });
+
+    test('an unreadable style keeps the drawing and its neighbours', () async {
+      SharedPreferences.setMockInitialValues({
+        'drawings.BTCUSDT': '{"v":1,"drawings":['
+            '{"id":"d1","type":"hline","price":51000,"style":"loud"},'
+            '{"id":"d4","type":"hline","price":52000,'
+            '"style":{"color":4293467747,"size":2}}]}',
+      });
+      expect(await SettingsStore().loadDrawings(), {
+        'BTCUSDT': const [
+          line,
+          HorizontalLine(
+            id: 'd4',
+            price: 52000,
+            style: DrawingStyle(color: 0xFFE91E63, size: 2),
+          ),
+        ],
+      });
+    });
+  });
+
+  group('remembered drawing styles (013)', () {
+    test('every kind is saved and read back', () async {
+      const styles = {
+        DrawingKind.hline: DrawingStyle(color: 0xFFE91E63, size: 3),
+        DrawingKind.trend: DrawingStyle(color: 0xFF4CAF50, size: 2),
+        DrawingKind.fib: DrawingStyle(color: 0xFF42A5F5, size: 1),
+        DrawingKind.text: DrawingStyle(color: 0xFFE91E63, size: 0),
+      };
+      await SettingsStore().saveDrawingStyles(styles);
+      final prefs = await SharedPreferences.getInstance();
+      final json = jsonDecode(prefs.getString('drawingStyles')!);
+      expect((json as Map<String, dynamic>)['v'], 1);
+      expect(await SettingsStore().loadDrawingStyles(), styles);
+    });
+
+    test('nothing stored, wrong version or not a map read as empty', () async {
+      expect(await SettingsStore().loadDrawingStyles(), isEmpty);
+      for (final value in [
+        '{"v":2,"trend":{"color":4293467747,"size":2}}',
+        '[1,2]',
+        'not json',
+        '"trend"',
+      ]) {
+        SharedPreferences.setMockInitialValues({'drawingStyles': value});
+        expect(
+          await SettingsStore().loadDrawingStyles(),
+          isEmpty,
+          reason: value,
+        );
+      }
+    });
+
+    test('an unreadable kind is left out, the others read', () async {
+      SharedPreferences.setMockInitialValues({
+        'drawingStyles': '{"v":1,"hline":"loud","circle":{"size":1},'
+            '"trend":{"color":4293467747,"size":2}}',
+      });
+      expect(await SettingsStore().loadDrawingStyles(), {
+        DrawingKind.trend: const DrawingStyle(color: 0xFFE91E63, size: 2),
+      });
+    });
   });
 }

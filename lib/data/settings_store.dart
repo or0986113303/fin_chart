@@ -67,6 +67,35 @@ class SettingsStore {
 
   static const String _drawingsPrefix = 'drawings.';
 
+  /// The style last chosen for each kind of drawing (`drawingStyles`, 013).
+  /// Nothing stored, a wrong version or an unreadable value give an empty
+  /// map; a kind whose value is not a map, and an unknown kind, are left out.
+  Future<Map<DrawingKind, DrawingStyle>> loadDrawingStyles() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = _decode(prefs.get(_drawingStylesKey));
+    if (json is! Map<String, dynamic> || json['v'] != 1) {
+      return {};
+    }
+    return {
+      for (final kind in DrawingKind.values)
+        if (json[kind.name] case final Map<String, dynamic> style)
+          kind: DrawingStyle.fromJson(style, kind),
+    };
+  }
+
+  /// Writes the remembered style of each kind.
+  Future<void> saveDrawingStyles(Map<DrawingKind, DrawingStyle> styles) async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = {
+      'v': 1,
+      for (final MapEntry(:key, :value) in styles.entries)
+        key.name: value.toJson(),
+    };
+    await prefs.setString(_drawingStylesKey, jsonEncode(json));
+  }
+
+  static const String _drawingStylesKey = 'drawingStyles';
+
   /// The stored sort of each list (`listSorts`); null when nothing is stored
   /// or the value is unreadable. Entries with an unknown list or sort are
   /// skipped.

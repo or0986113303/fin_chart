@@ -184,9 +184,29 @@ class _ChartScreenState extends State<ChartScreen> {
   /// The selected drawing of this symbol.
   String? _selectedDrawingId;
 
-  /// Chooses [tool], or puts it away when it is the chosen one.
-  void _toggleTool(DrawingTool tool) =>
-      setState(() => _tool = _tool == tool ? null : tool);
+  /// Chooses [tool], or puts it away when it is the chosen one; choosing a
+  /// tool clears the selection, so the actions of a selected drawing never
+  /// show with an active tool (013 research D7).
+  void _toggleTool(DrawingTool tool) => setState(() {
+        _tool = _tool == tool ? null : tool;
+        if (_tool != null) {
+          _selectedDrawingId = null;
+        }
+      });
+
+  /// Opens the style sheet of the selected drawing (013 research D7).
+  void _openStyleSheet() {
+    final id = _selectedDrawingId;
+    if (id == null) {
+      return;
+    }
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) =>
+          _StyleSheet(state: widget.state, symbol: widget.symbol, id: id),
+    );
+  }
 
   /// Deletes the selected drawing.
   void _deleteSelected() {
@@ -367,6 +387,13 @@ class _ChartScreenState extends State<ChartScreen> {
               tooltip: strings.alert,
               icon: const Icon(Icons.notifications_outlined),
               onPressed: _openAlertSheet,
+            ),
+          if (selected != null)
+            IconButton(
+              key: const Key('drawing-style'),
+              tooltip: strings.drawingStyleTooltip,
+              icon: const Icon(Icons.palette_outlined),
+              onPressed: _openStyleSheet,
             ),
           if (_selectedDrawingId != null)
             IconButton(
@@ -631,6 +658,10 @@ class _ChartScreenState extends State<ChartScreen> {
           candles: candles,
           drawings: widget.state.drawingsFor(widget.symbol),
           tool: _tool,
+          newDrawingStyle: switch (_tool) {
+            final tool? => widget.state.drawingStyleFor(tool.kind),
+            null => null,
+          },
           selectedDrawingId: _selectedDrawingId,
           interval: _intervalLength(interval),
           onPlace: _place,
@@ -728,6 +759,138 @@ class _NoteDialogState extends State<_NoteDialog> {
           },
         ),
       ],
+    );
+  }
+}
+
+/// The colours and sizes of drawing [id] of [symbol] (013 research D7,
+/// contracts/drawing-style.md "UI"): each tap restyles it at once and the
+/// sheet stays open, following the drawing's current style.
+class _StyleSheet extends StatelessWidget {
+  const _StyleSheet({
+    required this.state,
+    required this.symbol,
+    required this.id,
+  });
+
+  final AppState state;
+  final String symbol;
+  final String id;
+
+  @override
+  Widget build(BuildContext context) {
+    final strings = AppStrings.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return ListenableBuilder(
+      listenable: state,
+      builder: (context, _) {
+        final drawing =
+            state.drawingsFor(symbol).where((d) => d.id == id).firstOrNull;
+        if (drawing == null) {
+          return const SizedBox.shrink();
+        }
+        final style = drawing.style;
+        final isNote = drawing is TextNote;
+        void restyle(DrawingStyle next) =>
+            state.setDrawingStyle(symbol, id, next).ignore();
+        Widget choice({
+          required Key key,
+          required String label,
+          required bool selected,
+          required VoidCallback onTap,
+          required Widget child,
+        }) =>
+            Semantics(
+              label: label,
+              selected: selected,
+              button: true,
+              child: InkWell(
+                key: key,
+                customBorder: const CircleBorder(),
+                onTap: onTap,
+                child: Container(
+                  width: 40,
+                  height: 40,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: selected ? scheme.onSurface : Colors.transparent,
+                      width: 2,
+                    ),
+                  ),
+                  child: child,
+                ),
+              ),
+            );
+        return SafeArea(
+          child: Padding(
+            key: const Key('style-sheet'),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  strings.drawingStyleTitle,
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 12),
+                Text(strings.drawingColorLabel),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  runSpacing: 4,
+                  children: [
+                    for (var i = 0; i < drawingColors.length; i++)
+                      choice(
+                        key: Key('style-color-$i'),
+                        label: strings.drawingColorOption(i + 1),
+                        selected: style.color == drawingColors[i],
+                        onTap: () =>
+                            restyle(style.copyWith(color: drawingColors[i])),
+                        child: CircleAvatar(
+                          radius: 13,
+                          backgroundColor: Color(drawingColors[i]),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  isNote
+                      ? strings.drawingTextSizeLabel
+                      : strings.drawingWidthLabel,
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 4,
+                  children: [
+                    for (var i = 0; i < lineWidths.length; i++)
+                      choice(
+                        key: Key('style-size-$i'),
+                        label: strings.drawingSizeOption(i + 1),
+                        selected: style.size == i,
+                        onTap: () => restyle(style.copyWith(size: i)),
+                        child: isNote
+                            ? Icon(
+                                Icons.text_fields,
+                                size: noteFontSizes[i] * 1.4,
+                                color: Color(style.color),
+                              )
+                            : Container(
+                                width: 24,
+                                height: lineWidths[i],
+                                color: Color(style.color),
+                              ),
+                      ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 }
