@@ -233,7 +233,9 @@ void main() {
     test('a Chinese sentence with a long English error quote passes', () {
       expect(
         replyVerdict(
-          '$zh\n\nError: the analyzer reported an undefined name in the file '
+          // A realistic amount of Chinese (016, owner-approved): with only
+          // two Han ideographs this text is mostly English by 016's rule.
+          '${zh * 9}\n\nError: the analyzer reported an undefined name in the file '
           'and stopped the build before any test could run.',
         ).reason,
         ReplyReason.chinese,
@@ -309,7 +311,8 @@ void main() {
     });
 
     test('Chinese and short replies end the turn', () {
-      expect(stopHookOutput(hookInput('$zh $english')), isNull);
+      // A realistic amount of Chinese (016, owner-approved).
+      expect(stopHookOutput(hookInput('${zh * 7} $english')), isNull);
       expect(stopHookOutput(hookInput('Done.')), isNull);
     });
 
@@ -736,7 +739,8 @@ void main() {
     test('Chinese, short and code-only blocks pass', () {
       appendLines(transcript, [
         promptLine('go'),
-        textLine('$zh $english'),
+        // A realistic amount of Chinese (016, owner-approved).
+        textLine('${zh * 7} $english'),
         textLine('Done.'),
         textLine('```\n$english\n```'),
       ]);
@@ -921,4 +925,536 @@ void main() {
       expect(broken.stdout, isEmpty);
     });
   });
+
+  group('samples (016)', () {
+    bool inRange(int cp, int low, int high) => cp >= low && cp <= high;
+    bool isKanaLetter(int cp) =>
+        inRange(cp, 0x3041, 0x3096) || inRange(cp, 0x30a1, 0x30fa);
+    bool isHanIdeograph(int cp) => inRange(cp, 0x4e00, 0x9fff);
+
+    test('the escaped samples hold kana and Han ideographs', () {
+      for (final sample in [jaDeviceTest, jaFeatureBranch]) {
+        expect(sample.runes.where(isKanaLetter), isNotEmpty, reason: sample);
+        expect(sample.runes.where(isHanIdeograph), isNotEmpty, reason: sample);
+      }
+      expect(jaKanaOnly.runes.where(isKanaLetter), isNotEmpty);
+      expect(jaKanaOnly.runes.where(isHanIdeograph), isEmpty);
+    });
+  });
+
+  group('verdict counts (016)', () {
+    test('the new reasons send back; the new counts default to 0', () {
+      expect(const ReplyVerdict(ReplyReason.japanese).sendBack, isTrue);
+      expect(const ReplyVerdict(ReplyReason.mostlyEnglish).sendBack, isTrue);
+      const verdict = ReplyVerdict(ReplyReason.chinese);
+      expect(verdict.kanaCount, 0);
+      expect(verdict.functionWordCount, 0);
+    });
+
+    test('existing Chinese and English samples keep their reason and counts',
+        () {
+      final chinese = replyVerdict('$zh `scripts/check.sh` $zh');
+      expect(chinese.reason, ReplyReason.chinese);
+      expect((chinese.hanCount, chinese.latinCount), (4, 0));
+      final verdict = replyVerdict(english);
+      expect(verdict.reason, ReplyReason.english);
+      expect(verdict.hanCount, 0);
+    });
+  });
+
+  group('japanese (016 US1)', () {
+    /// "test" in katakana.
+    const katakanaWord = '\u{30c6}\u{30b9}\u{30c8}';
+
+    test('the recorded samples and kana-only Japanese are sent back', () {
+      for (final sample in [jaDeviceTest, jaFeatureBranch, jaKanaOnly]) {
+        final verdict = replyVerdict(sample);
+        expect(verdict.reason, ReplyReason.japanese, reason: sample);
+        expect(verdict.kanaCount, greaterThan(0));
+        expect(verdict.sendBack, isTrue);
+      }
+    });
+
+    test('kana in backticks or a path is removed before judging', () {
+      expect(
+        replyVerdict('$zh `$katakanaWord` $zh docs/$katakanaWord.md').reason,
+        ReplyReason.chinese,
+      );
+    });
+
+    test('punctuation and marks shared with Chinese are not kana', () {
+      final verdict = replyVerdict(
+        '$zh\u{3001}$zh\u{3002}$zh\u{30fb}$zh\u{30fc}',
+      );
+      expect(verdict.reason, ReplyReason.chinese);
+      expect(verdict.kanaCount, 0);
+    });
+
+    test('a Chinese sentence quoting a katakana word in prose is sent back',
+        () {
+      expect(
+        replyVerdict('$zh $katakanaWord $zh').reason,
+        ReplyReason.japanese,
+      );
+    });
+
+    test('a short Japanese command description is sent back', () {
+      expect(
+        replyVerdict(jaKanaOnly, minLatin: minDescriptionLetters).reason,
+        ReplyReason.japanese,
+      );
+    });
+  });
+
+  group('japanese in every guard (016 US1)', () {
+    late Directory dir;
+    late File transcript;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('japanese_');
+      transcript = File('${dir.path}/t.jsonl')..createSync();
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    final chineseReply = '$zh $zh `scripts/check.sh` $zh';
+    const japaneseFinalReason =
+        'The final reply is in Japanese (it contains kana). CLAUDE.md requires '
+        'every reply to the user in Traditional Chinese. Rewrite the same '
+        'reply in Traditional Chinese now, keeping code, commands, paths and '
+        'identifiers as they are; do not repeat tool calls.';
+    Object? decoded(String? output) =>
+        output == null ? null : jsonDecode(output);
+    String? post() => postToolOutput(postInput(transcript.path),
+        stateDir: '${dir.path}/hooks');
+    String? pre(String stdin) =>
+        preToolOutput(stdin, stateDir: '${dir.path}/hooks');
+    Map<String, Object?> deny(String reason) => {
+          'hookSpecificOutput': {
+            'hookEventName': 'PreToolUse',
+            'permissionDecision': 'deny',
+            'permissionDecisionReason': reason,
+          },
+        };
+
+    test('Stop: a Japanese final reply is sent back once, naming Japanese', () {
+      appendLines(transcript, [promptLine('go'), textLine(jaDeviceTest)]);
+      expect(
+        decoded(stopHookOutput(
+            hookInput(jaDeviceTest, transcript: transcript.path))),
+        {'decision': 'block', 'reason': japaneseFinalReason},
+      );
+      expect(
+        decoded(stopHookOutput(hookInput(jaDeviceTest))),
+        {'decision': 'block', 'reason': japaneseFinalReason},
+        reason: 'without a transcript too (the 004 rule)',
+      );
+      expect(stopHookOutput(hookInput(jaDeviceTest, active: true)), isNull);
+    });
+
+    test('Stop: a Japanese message among the texts is quoted as Japanese', () {
+      appendLines(transcript, [
+        promptLine('go'),
+        textLine(jaDeviceTest),
+        textLine(chineseReply),
+      ]);
+      expect(
+        decoded(stopHookOutput(
+            hookInput(chineseReply, transcript: transcript.path))),
+        {
+          'decision': 'block',
+          'reason': expectedTurnReason(['[Japanese] $jaDeviceTest']),
+        },
+      );
+    });
+
+    test('Stop: Japanese thinking alone lets the turn end', () {
+      appendLines(transcript, [
+        promptLine('go'),
+        thinkingLine(jaDeviceTest),
+        textLine(chineseReply),
+      ]);
+      expect(
+        stopHookOutput(hookInput(chineseReply, transcript: transcript.path)),
+        isNull,
+      );
+    });
+
+    test('post-tool: a Japanese text block is reported once', () {
+      appendLines(transcript, [promptLine('go'), textLine(jaDeviceTest)]);
+      expect(decoded(post()), {
+        'decision': 'block',
+        'reason': expectedStepReason(['[Japanese] $jaDeviceTest']),
+      });
+      expect(post(), isNull);
+    });
+
+    test('post-tool: a Japanese thinking block is reported once', () {
+      appendLines(transcript, [promptLine('go'), thinkingLine(jaDeviceTest)]);
+      expect(decoded(post()), {
+        'decision': 'block',
+        'reason': expectedStepReason(
+          ['thinking: [Japanese] $jaDeviceTest'],
+          thinking: true,
+        ),
+      });
+      expect(post(), isNull);
+    });
+
+    test('pre-tool: a Japanese command description is denied once', () {
+      final input =
+          toolInput('Bash', {'command': 'ls', 'description': jaKanaOnly});
+      expect(
+        decoded(pre(input)),
+        deny('The command description "$jaKanaOnly" is not in Traditional '
+            'Chinese. It is in Japanese (it contains kana). Run the same '
+            'command again with the description in Traditional Chinese, '
+            'keeping code, commands, paths and identifiers as they are.'),
+      );
+      expect(pre(input), isNull);
+    });
+
+    test('pre-tool: a Japanese question is denied once', () {
+      final input = askInput({
+        'question': jaDeviceTest,
+        'header': jaKanaOnly,
+        'options': [
+          {'label': jaKanaOnly, 'description': jaFeatureBranch},
+        ],
+        'multiSelect': false,
+      });
+      expect(
+        decoded(pre(input)),
+        deny('The question is not in Traditional Chinese. It is in Japanese '
+            '(it contains kana). CLAUDE.md requires every question to the '
+            'user in Traditional Chinese, including the header, the option '
+            'labels and descriptions. Ask the same question again in '
+            'Traditional Chinese now, keeping code, commands, paths and '
+            'identifiers as they are.'),
+      );
+      expect(pre(input), isNull);
+    });
+
+    test('--file: a Japanese file is sent back with its kana count', () {
+      final file = File('${dir.path}/reply.txt')..writeAsStringSync(jaKanaOnly);
+      final out = StringBuffer();
+      final code = runReplyLanguage(
+        ['--file', file.path],
+        '',
+        out,
+        StringBuffer(),
+      );
+      expect(code, 1);
+      expect(
+          out.toString().trim(), 'send back (japanese): han=0 latin=0 kana=10');
+    });
+  });
+
+  group('mostly English (016 US2)', () {
+    test('English paragraphs with one or two Chinese words are sent back', () {
+      // SC-005: each has at least 30 letters, a ratio of at least 5 and at
+      // least 3 function words; the third has two separate Chinese words.
+      final samples = [
+        'The build passed and all tests are green now, $zh.',
+        'Next, add a $zh section to the indicator sheet with arrows on every '
+            'chart.',
+        'I will update the $zh file and then run the $zh check again.',
+        'This step is done; the next one starts after the review of $zh.',
+        'All checks pass and the branch is ready to merge into develop $zh.',
+      ];
+      for (final sample in samples) {
+        final verdict = replyVerdict(sample);
+        expect(verdict.reason, ReplyReason.mostlyEnglish, reason: sample);
+        expect(verdict.functionWordCount, greaterThanOrEqualTo(3));
+        expect(verdict.sendBack, isTrue);
+      }
+    });
+
+    test('the legitimate patterns of the calibration pass', () {
+      // research.md "Calibration": Chinese naming English section titles (no
+      // function words), the Spec Kit hooks block before a Chinese line (one),
+      // a long Chinese report quoting English (ratio 4), and a description of
+      // a Chinese verb with two identifiers (ratio 6.5, no function words).
+      expect(
+        replyVerdict('$zh Context, Constitution Check $zh Design Delta $zh')
+            .reason,
+        ReplyReason.chinese,
+      );
+      expect(
+        replyVerdict('$extensionHooksBlock\n$zh$zh').reason,
+        ReplyReason.chinese,
+      );
+      final report = replyVerdict('${zh * 7}: "$english"');
+      expect(report.reason, ReplyReason.chinese);
+      expect(report.functionWordCount, greaterThanOrEqualTo(3));
+      expect(
+        replyVerdict(
+          '$zh ChartViewport $zh SettingsStore',
+          minLatin: minDescriptionLetters,
+        ).reason,
+        ReplyReason.chinese,
+      );
+    });
+
+    // One Han ideograph more than zh's two, for the ratio boundary.
+    final one = String.fromCharCode(0x8a08);
+    // 30 letters with exactly 3 function words (the, is, and).
+    const thirty = 'the build is ready and checks passed';
+
+    test('a ratio of exactly 5 with exactly 3 function words is sent back', () {
+      final verdict = replyVerdict('$thirty ${zh * 3}');
+      expect((verdict.latinCount, verdict.hanCount), (30, 6));
+      expect(verdict.functionWordCount, 3);
+      expect(verdict.reason, ReplyReason.mostlyEnglish);
+    });
+
+    test('a ratio just under 5 passes', () {
+      expect(replyVerdict('$thirty ${zh * 3}$one').reason, ReplyReason.chinese);
+    });
+
+    test('two function words pass', () {
+      final verdict =
+          replyVerdict('the build looks ready and checks passed ${zh * 3}');
+      expect(verdict.functionWordCount, 2);
+      expect(verdict.reason, ReplyReason.chinese);
+    });
+
+    test('29 letters pass', () {
+      final verdict = replyVerdict('the build is ready and check passed $zh');
+      expect(verdict.latinCount, 29);
+      expect(verdict.reason, ReplyReason.chinese);
+    });
+
+    test('function words are whole words, ignoring case', () {
+      expect(
+        replyVerdict('The THE there another theory $zh').functionWordCount,
+        3,
+        reason: '"The", "THE" and "there" count; "another", "theory" do not',
+      );
+    });
+
+    test('a command description is judged from 10 letters', () {
+      expect(
+        replyVerdict('is it the run $zh', minLatin: minDescriptionLetters)
+            .reason,
+        ReplyReason.mostlyEnglish,
+      );
+    });
+  });
+
+  group('mostly English in every guard (016 US2)', () {
+    late Directory dir;
+    late File transcript;
+    setUp(() {
+      dir = Directory.systemTemp.createTempSync('mostly_english_');
+      transcript = File('${dir.path}/t.jsonl')..createSync();
+    });
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    // 36 letters, 2 Han ideographs, 5 function words.
+    final mostly = 'The build passed and all tests are green now, $zh.';
+    final chineseReply = '$zh $zh `scripts/check.sh` $zh';
+    const mostlyFinalReason =
+        'The final reply is mostly English with only a few Chinese words. '
+        'CLAUDE.md requires every reply to the user in Traditional Chinese. '
+        'Rewrite the same reply in Traditional Chinese now, keeping code, '
+        'commands, paths and identifiers as they are; do not repeat tool calls.';
+    Object? decoded(String? output) =>
+        output == null ? null : jsonDecode(output);
+    String? pre(String stdin) =>
+        preToolOutput(stdin, stateDir: '${dir.path}/hooks');
+    String? post() => postToolOutput(postInput(transcript.path),
+        stateDir: '${dir.path}/hooks');
+    Object? denyReason(String? output) =>
+        ((decoded(output)! as Map<String, Object?>)['hookSpecificOutput']!
+            as Map<String, Object?>)['permissionDecisionReason'];
+
+    test('Stop: a mostly English final reply is sent back, naming it', () {
+      appendLines(transcript, [promptLine('go'), textLine(mostly)]);
+      expect(
+        decoded(stopHookOutput(hookInput(mostly, transcript: transcript.path))),
+        {'decision': 'block', 'reason': mostlyFinalReason},
+      );
+      expect(
+        decoded(stopHookOutput(hookInput(mostly))),
+        {'decision': 'block', 'reason': mostlyFinalReason},
+      );
+      expect(stopHookOutput(hookInput(mostly, active: true)), isNull);
+    });
+
+    test('Stop and post-tool quote it as mostly English, once', () {
+      appendLines(transcript, [
+        promptLine('go'),
+        textLine(mostly),
+        textLine(chineseReply),
+      ]);
+      expect(
+        decoded(stopHookOutput(
+            hookInput(chineseReply, transcript: transcript.path))),
+        {
+          'decision': 'block',
+          'reason': expectedTurnReason(['[mostly English] $mostly']),
+        },
+      );
+      expect(decoded(post()), {
+        'decision': 'block',
+        'reason': expectedStepReason(['[mostly English] $mostly']),
+      });
+      expect(post(), isNull);
+    });
+
+    test('pre-tool: a mostly English description and question are denied once',
+        () {
+      final bash = toolInput(
+        'Bash',
+        {'command': 'ls', 'description': 'is it the run $zh'},
+      );
+      expect(
+        denyReason(pre(bash)),
+        'The command description "is it the run $zh" is not in Traditional '
+        'Chinese. It is mostly English with only a few Chinese words. Run the '
+        'same command again with the description in Traditional Chinese, '
+        'keeping code, commands, paths and identifiers as they are.',
+      );
+      expect(pre(bash), isNull);
+
+      final ask = askInput({
+        // Header and option in English, so the joined texts keep 2 Han
+        // ideographs (the pre-tool hook judges them together).
+        'question': mostly,
+        'header': 'Build',
+        'options': [
+          {'label': 'Yes', 'description': 'Merge it'},
+        ],
+        'multiSelect': false,
+      });
+      expect(
+        denyReason(pre(ask)),
+        'The question is not in Traditional Chinese. It is mostly English '
+        'with only a few Chinese words. CLAUDE.md requires every question to '
+        'the user in Traditional Chinese, including the header, the option '
+        'labels and descriptions. Ask the same question again in Traditional '
+        'Chinese now, keeping code, commands, paths and identifiers as they '
+        'are.',
+      );
+      expect(pre(ask), isNull);
+    });
+
+    test('--file: a mostly English file is sent back with its word count', () {
+      final file = File('${dir.path}/reply.txt')..writeAsStringSync(mostly);
+      final out = StringBuffer();
+      expect(
+        runReplyLanguage(['--file', file.path], '', out, StringBuffer()),
+        1,
+      );
+      expect(
+        out.toString().trim(),
+        'send back (mostlyEnglish): han=2 latin=36 words=5',
+      );
+    });
+  });
+
+  group('calibrate (016)', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('calibrate_'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    String assistant(String uuid, List<Object?> content,
+            {bool sidechain = false}) =>
+        jsonEncode({
+          'type': 'assistant',
+          'uuid': uuid,
+          'isSidechain': sidechain,
+          'message': {'role': 'assistant', 'content': content},
+        });
+    Map<String, Object?> text(String value) => {'type': 'text', 'text': value};
+    Map<String, Object?> tool(String id, String name, Object? input) =>
+        {'type': 'tool_use', 'id': id, 'name': name, 'input': input};
+
+    final mostly = 'The build passed and all tests are green now, $zh.';
+
+    test('counts every kind and locates send-backs with Han, without text', () {
+      File('${dir.path}/t.jsonl').writeAsStringSync([
+        promptLine('go'),
+        assistant('t1', [text('${zh * 7} $english')]),
+        assistant('t2', [text(english)]),
+        assistant('t3', [
+          {'type': 'thinking', 'thinking': jaDeviceTest, 'signature': 'x'},
+        ]),
+        assistant('t4', [text(mostly)]),
+        assistant('t5', [
+          tool('b1', 'Bash', {
+            'command': 'ls',
+            'description': '$zh ChartViewport $zh SettingsStore',
+          }),
+          tool('b2', 'Bash',
+              {'command': 'ls', 'description': 'is it the run $zh'}),
+          tool('q1', 'AskUserQuestion', {
+            'questions': [chineseQuestion],
+          }),
+        ]),
+        assistant('s1', [text(english)], sidechain: true),
+        'not json',
+      ].map((line) => '$line\n').join());
+
+      final out = StringBuffer();
+      final code = runReplyLanguage(
+        ['--calibrate', '${dir.path}/t.jsonl', '${dir.path}/missing.jsonl'],
+        '',
+        out,
+        StringBuffer(),
+      );
+      expect(code, 0);
+      expect(out.toString().trim().split('\n'), [
+        '[calibrate] 2 transcripts (1 unreadable), 1 unreadable lines skipped',
+        'text: chinese=1 tooShort=0 english=1 japanese=0 mostlyEnglish=1',
+        'thinking: chinese=0 tooShort=0 english=0 japanese=1 mostlyEnglish=0',
+        'description: chinese=1 tooShort=0 english=0 japanese=0 '
+            'mostlyEnglish=1',
+        'question: chinese=1 tooShort=0 english=0 japanese=0 mostlyEnglish=0',
+        'thinking japanese t.jsonl t3',
+        'text mostlyEnglish t.jsonl t4',
+        'description mostlyEnglish t.jsonl b2',
+      ]);
+      for (final fixture in ['build', 'plan', 'ChartViewport', zh]) {
+        expect(out.toString(), isNot(contains(fixture)), reason: fixture);
+      }
+    });
+
+    test('without transcripts it prints the usage', () {
+      final err = StringBuffer();
+      expect(runReplyLanguage(['--calibrate'], '', StringBuffer(), err), 2);
+      expect(err.toString(), contains('--calibrate'));
+    });
+  });
 }
+
+// Japanese samples (016 research D6), written as escapes so this file holds no
+// CJK text. The first two are the recorded drifts (visible thinking): the
+// device test passed and the data-protection check works (2026-11-27); the
+// feature branch is created by the git hook and the number must not collide
+// (015 specify step).
+const String jaDeviceTest =
+    '\u{771f}\u{6a5f}\u{30c6}\u{30b9}\u{30c8}\u{306f}\u{901a}\u{904e}\u{3057}'
+    '\u{3001}\u{8cc7}\u{6599}\u{4fdd}\u{8b77}\u{30c1}\u{30a7}\u{30c3}\u{30af}'
+    '\u{3082}\u{6b63}\u{3057}\u{304f}\u{52d5}\u{3044}\u{3066}\u{3044}\u{307e}'
+    '\u{3059}\u{3002}\u{305f}\u{3060}\u{51fa}\u{529b}\u{306b}\u{6240}\u{8981}'
+    '\u{6642}\u{9593}\u{304c}\u{306a}\u{304b}\u{3063}\u{305f}\u{305f}\u{3081}'
+    '\u{3001}\u{30b9}\u{30af}\u{30ea}\u{30d7}\u{30c8}\u{306e}\u{672b}\u{5c3e}'
+    '\u{306b}\u{6642}\u{9593}\u{3068}\u{4e88}\u{7b97}\u{3092}\u{51fa}\u{3059}'
+    '\u{3088}\u{3046}\u{306b}\u{3057}\u{3066}\u{518d}\u{5b9f}\u{884c}\u{3057}'
+    '\u{307e}\u{3059}\u{3002}';
+
+const String jaFeatureBranch =
+    '\u{81ea}\u{52d5} git \u{30d5}\u{30c3}\u{30af}\u{3067} `develop` '
+    '\u{304b}\u{3089}\u{6a5f}\u{80fd}\u{30d6}\u{30e9}\u{30f3}\u{30c1}\u{3092}'
+    '\u{4f5c}\u{6210}\u{3057}\u{3001}\u{77ed}\u{3044}\u{540d}\u{524d}\u{306f} '
+    '`fix-web-day-opens` \u{306b}\u{3057}\u{307e}\u{3059}\u{3002}`develop` '
+    '\u{306b}\u{306f} 013\u{30fb}014 \u{306e}\u{30c7}\u{30a3}\u{30ec}\u{30af}'
+    '\u{30c8}\u{30ea}\u{304c}\u{898b}\u{3048}\u{306a}\u{3044}\u{305f}\u{3081}'
+    '\u{3001}\u{756a}\u{53f7}\u{304c}\u{885d}\u{7a81}\u{3057}\u{306a}\u{3044}'
+    '\u{304b}\u{78ba}\u{8a8d}\u{3059}\u{308b}\u{5fc5}\u{8981}\u{304c}\u{3042}'
+    '\u{308a}\u{307e}\u{3059}\u{3002}';
+
+/// Kana only, no kanji: "the test is finished."
+const String jaKanaOnly =
+    '\u{30c6}\u{30b9}\u{30c8}\u{306f}\u{304a}\u{308f}\u{308a}\u{307e}\u{3057}'
+    '\u{305f}\u{3002}';

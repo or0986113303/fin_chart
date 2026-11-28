@@ -36,6 +36,23 @@ Findings:
 Result for the rule of D2 on the whole set: sent back = the 2 drifts; false send-backs = 0 of 1 505 Chinese text
 blocks, 0 of 448 Chinese thinking blocks, 0 of 2 002 tool texts with Han.
 
+## Result with the calibration mode (T024, SC-006 part b)
+
+Run on 2026-11-28 after implementation: `dart tool/reply_language.dart --calibrate` on the 15 local transcripts (the
+same files as above, now including this session), with the implemented `replyVerdict()`. Counts only:
+
+| Kind | chinese | tooShort | english | japanese | mostlyEnglish |
+| --- | --- | --- | --- | --- | --- |
+| text | 1 557 | 47 | 184 | 0 | 2 |
+| thinking | 473 | 0 | 27 | 5 | 0 |
+| description | 1 951 | 17 | 1 199 | 0 | 0 |
+| question | 24 | 0 | 3 | 0 | 0 |
+
+Send-backs of texts with Han ideographs (located by file and id, looked up locally): the 2 `text mostlyEnglish` are the
+two English drifts found before (an English summary and an English sentence with one quoted Chinese pane name); the 5
+`thinking japanese` are the 3 recorded drifts plus 2 drifts of this session that the new rule reported live during
+implementation (kana never occur in Chinese, so every kana block is Japanese by definition). False send-backs: 0.
+
 ## D1: What counts as Japanese
 
 - **Decision**: prose with at least one kana letter is Japanese and sent back, before any other rule and regardless of

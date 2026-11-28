@@ -52,7 +52,7 @@ Bash descriptions, as today. `alreadySentBack` and `unreadable` come from `hookV
 `dart tool/reply_language.dart --calibrate <transcript.jsonl>...` (exit 0; no transcript text in the output):
 
 ```text
-[calibrate] <n> transcripts, <n> unreadable lines skipped
+[calibrate] <n> transcripts (<n> unreadable), <n> unreadable lines skipped
 text: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
 thinking: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>
 description: chinese=<n> tooShort=<n> english=<n> japanese=<n> mostlyEnglish=<n>

@@ -2,7 +2,7 @@
 
 - Date: 2026-11-28
 - Branch: `016-fix-reply-kana`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec, without copying from
 > `plan.md`. Spec Kit artifacts remain authoritative for implementation. Short, as allowed for a bug fix.
@@ -122,3 +122,9 @@ None; the once-only state of the hooks keeps its format.
 ## Decision Log
 
 Where the implementation differs from this design, and why.
+
+- `--calibrate` (not in this design): added after `/speckit-analyze` found that the measurement rested on a throwaway
+  script (Constitution II); it reuses the transcript reader and prints counts and block ids only.
+- Three existing test inputs of 004 / 006 were given realistic Chinese (owner-approved): with two Han ideographs
+  before a whole English sentence they are mostly English by this design's own rule.
+- Status set to Implemented.

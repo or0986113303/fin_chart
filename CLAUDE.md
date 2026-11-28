@@ -46,6 +46,7 @@ details and the architecture conventions; it does not repeat the principles.
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
 | Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
 | Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
+| Measure the language rules on session transcripts (counts per kind and reason, block ids of send-backs with Han; never text) | `dart tool/reply_language.dart --calibrate ~/.claude/projects/<project>/*.jsonl` |
 | Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
 | Run the edit order guard by hand (hook JSON on stdin; prints the deny JSON or nothing) / classify saved `dart analyze` output (exit 0 clean, 10 information only, 2 blocking) | `dart tool/edit_guard.dart --hook pre-edit` / `dart tool/edit_guard.dart --analyzer-verdict <file>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
@@ -170,8 +171,11 @@ of item 6 come back as information (`tool/edit_guard.dart --analyzer-verdict`).
 
 Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
 `specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
-prose the same way (code, paths and identifiers removed: English when it has no Han ideograph and at least 30 Latin letters,
-10 for a command description) through `tool/reply_language.dart`:
+prose the same way (code, paths and identifiers removed) through `tool/reply_language.dart`: sent back as Japanese when it has
+any kana letter (016); as English when it has no Han ideograph and at least 30 Latin letters, 10 for a command description; as
+mostly English when it has Han ideographs but its Latin letters reach that minimum, are at least 5 times the Han ideographs and
+include at least 3 English function words (016, calibrated on the session transcripts; quote Chinese or Japanese words inside
+an English-looking sentence in backticks). The texts name Japanese or mostly English; English cases keep the 004 / 006 texts:
 - `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
 - `PreToolUse` for `AskUserQuestion|Bash` (`pre_tool_language.sh`, `--hook pre-tool`): an English question with choices or Bash
   `description` is denied once, so it is asked or run again in Traditional Chinese; the same input again passes.
@@ -400,7 +404,8 @@ test_driver/integration_test.dart  host side of the web run: prints the summary 
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
-                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
+                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use;
+                                 verdicts chinese / tooShort / english / japanese / mostlyEnglish (016); `--calibrate` (counts only)
   transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
   edit_guard.dart                Dart edit order guard (010): `--hook pre-edit` refuses a second Edit / Write of one .dart file in one
                                  assistant message (tool_use lines of the transcript tail, same message.id); `--analyzer-verdict <file>`

@@ -53,22 +53,22 @@ No setup tasks: no new package, file or folder.
 
 **Purpose**: the new reasons, counts and constants that both stories use, without any rule change yet
 
-- [ ] T001 Add the escaped samples near the top of test/tool/reply_language_test.dart (research D6): the two recorded
+- [X] T001 Add the escaped samples near the top of test/tool/reply_language_test.dart (research D6): the two recorded
   Japanese thinking sentences (2026-11-27 device test; 015 git hook and feature number), one kana-only Japanese
   sentence, and a test "the escaped samples hold kana and Han ideographs" that counts code points of each sample
   (at least one kana letter, at least one Han ideograph where the original had kanji)
-- [ ] T002 Test in a new group `verdict counts (016)` of test/tool/reply_language_test.dart: `ReplyReason.japanese` and
+- [X] T002 Test in a new group `verdict counts (016)` of test/tool/reply_language_test.dart: `ReplyReason.japanese` and
   `ReplyReason.mostlyEnglish` exist and `ReplyVerdict(ReplyReason.japanese).sendBack` /
   `ReplyVerdict(ReplyReason.mostlyEnglish).sendBack` are true; `kanaCount` and `functionWordCount` default to 0; for an
   existing Chinese and an existing English sample `replyVerdict()` still gives the old reason and counts; run it and
   confirm it fails to compile
-- [ ] T003 In tool/reply_language.dart (data-model.md `ReplyReason`, `ReplyVerdict`, constants): add
+- [X] T003 In tool/reply_language.dart (data-model.md `ReplyReason`, `ReplyVerdict`, constants): add
   `ReplyReason.japanese` and `.mostlyEnglish`, `ReplyVerdict.kanaCount` and `.functionWordCount` (named, default 0),
   `sendBack` for the three send-back reasons, and the constants `kanaRanges`, `englishFunctionWords` (64 words of
   research D2), `mostlyEnglishRatio = 5`, `mostlyEnglishMinWords = 3`, each with a doc comment naming its research
   decision; `replyVerdict()` unchanged. Exhaustive `switch` statements over `ReplyReason` that the analyzer reports get
   the new values with the existing English behaviour for now
-- [ ] T004 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T004 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -88,13 +88,13 @@ entry point once; Traditional Chinese samples without kana pass
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 > All in test/tool/reply_language_test.dart, one edit per message, in this order.
 
-- [ ] T005 [US1] Group `japanese (016 US1)`, verdicts: both recorded samples and the kana-only sample →
+- [X] T005 [US1] Group `japanese (016 US1)`, verdicts: both recorded samples and the kana-only sample →
   `ReplyReason.japanese` with `kanaCount > 0`; Japanese inside backticks or a path is removed before judging (a Chinese
   sentence with a backticked Japanese word → `chinese`); a Chinese sentence whose only non-Han CJK characters are the
   ideographic comma and full stop (U+3001, U+3002), the katakana middle dot U+30FB and the prolonged sound mark U+30FC →
   `chinese` with `kanaCount == 0`; a Chinese sentence quoting one katakana word in prose → `japanese` (spec edge case);
   a Bash description with kana and fewer than 10 Latin letters → `japanese` (`minLatin: minDescriptionLetters`)
-- [ ] T006 [US1] Hook tests in the same group, through the existing helpers of the `hookVerdict and stopHookOutput`,
+- [X] T006 [US1] Hook tests in the same group, through the existing helpers of the `hookVerdict and stopHookOutput`,
   `pre-tool (006 US1)` and `post-tool (006 US2)` groups: Stop with a Japanese final reply → block with the Japanese
   final-reply text (contracts/verdict.md "Texts"), sent back once (`stop_hook_active` passes); Stop with a Japanese
   message among other texts → `turnReason` quotes it with `[Japanese] `; post-tool with a Japanese text block and with a
@@ -102,21 +102,21 @@ entry point once; Traditional Chinese samples without kana pass
   step; pre-tool Bash with a Japanese description and AskUserQuestion with a Japanese question → deny with the cause
   sentence, the same input again passes (SC-001, SC-004); Stop with a turn whose only Japanese is a thinking block →
   passes (the Stop hook never judges thinking, spec edge case)
-- [ ] T007 [US1] `runReplyLanguage` test: `--file` on a Japanese file prints
+- [X] T007 [US1] `runReplyLanguage` test: `--file` on a Japanese file prints
   `send back (japanese): han=<n> latin=<n> kana=<n>` and returns 1 (FR-005)
-- [ ] T008 [US1] Run `scripts/test.sh test/tool/reply_language_test.dart` and confirm the T005–T007 tests fail
+- [X] T008 [US1] Run `scripts/test.sh test/tool/reply_language_test.dart` and confirm the T005–T007 tests fail
   (except the backticked-word and punctuation cases, which already pass today and stay as guards)
 
 ### Implementation for User Story 1
 
-- [ ] T009 [US1] Count kana letters in `replyVerdict()` and apply rule 1 (contracts/verdict.md) before the Han check in
+- [X] T009 [US1] Count kana letters in `replyVerdict()` and apply rule 1 (contracts/verdict.md) before the Han check in
   tool/reply_language.dart (data-model.md `ReplyVerdict.kanaCount`)
-- [ ] T010 [US1] Japanese texts in tool/reply_language.dart: the final-reply text for `japanese` used by
+- [X] T010 [US1] Japanese texts in tool/reply_language.dart: the final-reply text for `japanese` used by
   `stopHookOutput()`; `stepReason()` and `turnReason()` prefix a Japanese passage with `[Japanese] ` (judging each
   passage with `replyVerdict()`); the Bash description and question deny reasons insert the Japanese cause sentence;
   English cases keep their texts exactly
-- [ ] T011 [US1] `runReplyLanguage()` in tool/reply_language.dart appends ` kana=<n>` for `japanese`
-- [ ] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
+- [X] T011 [US1] `runReplyLanguage()` in tool/reply_language.dart appends ` kana=<n>` for `japanese`
+- [X] T012 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
   until the analyzer reports zero issues and all tests and the language check pass; the assertion report lists no
   changed or removed assertion (SC-003)
 
@@ -136,33 +136,33 @@ patterns of research.md pass
 
 > All in test/tool/reply_language_test.dart, one edit per message, in this order.
 
-- [ ] T013 [US2] Group `mostly English (016 US2)`, verdicts: at least 5 English paragraphs of 30 or more Latin letters
+- [X] T013 [US2] Group `mostly English (016 US2)`, verdicts: at least 5 English paragraphs of 30 or more Latin letters
   with one or two Chinese words (escaped), one of them with two separate Chinese words → `mostlyEnglish` with
   `functionWordCount >= 3` (SC-005); legitimate patterns of the calibration, rewritten in English words with escaped
   Chinese → `chinese`: a Chinese sentence naming three English section titles (no function words), the Spec Kit
   "Extension Hooks" block followed by a short Chinese line (one function word), a long Chinese report quoting English
   requirement text (ratio about 4 with many function words), a Bash description of a Chinese verb with two English
   identifiers (ratio about 6, no function words)
-- [ ] T014 [US2] Boundary tests in the same group: ratio exactly 5 with exactly 3 function words → `mostlyEnglish`;
+- [X] T014 [US2] Boundary tests in the same group: ratio exactly 5 with exactly 3 function words → `mostlyEnglish`;
   ratio just under 5 → `chinese`; 2 function words → `chinese`; 29 Latin letters → `chinese`; function words counted as
   whole words ignoring case (`The`, `THE`; `there` does not count `the`, `another` does not count `the`); a Bash
   description with 10 letters, ratio 5 and 3 function words → `mostlyEnglish` (`minLatin: minDescriptionLetters`)
-- [ ] T015 [US2] Hook and manual tests in the same group: Stop final reply → the mostly-English final-reply text;
+- [X] T015 [US2] Hook and manual tests in the same group: Stop final reply → the mostly-English final-reply text;
   `turnReason` and post-tool quote with `[mostly English] `; Bash description and question deny with the
   mostly-English cause sentence; each once only; `--file` prints
   `send back (mostlyEnglish): han=<n> latin=<n> words=<n>` and returns 1
-- [ ] T016 [US2] Run `scripts/test.sh test/tool/reply_language_test.dart` and confirm the T013–T015 send-back tests
+- [X] T016 [US2] Run `scripts/test.sh test/tool/reply_language_test.dart` and confirm the T013–T015 send-back tests
   fail (the legitimate-pattern and below-threshold cases already pass today and stay as guards)
 
 ### Implementation for User Story 2
 
-- [ ] T017 [US2] Count function words in `replyVerdict()` and apply rule 4 (contracts/verdict.md) in
+- [X] T017 [US2] Count function words in `replyVerdict()` and apply rule 4 (contracts/verdict.md) in
   tool/reply_language.dart (data-model.md `ReplyVerdict.functionWordCount`, `mostlyEnglishRatio`,
   `mostlyEnglishMinWords`)
-- [ ] T018 [US2] Mostly-English texts in tool/reply_language.dart: the final-reply text, the `[mostly English] `
+- [X] T018 [US2] Mostly-English texts in tool/reply_language.dart: the final-reply text, the `[mostly English] `
   prefix in `stepReason()` / `turnReason()`, the cause sentence of both deny reasons
-- [ ] T019 [US2] `runReplyLanguage()` in tool/reply_language.dart appends ` words=<n>` for `mostlyEnglish`
-- [ ] T020 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
+- [X] T019 [US2] `runReplyLanguage()` in tool/reply_language.dart appends ` words=<n>` for `mostlyEnglish`
+- [X] T020 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
   until the analyzer reports zero issues and all tests and the language check pass; the assertion report lists no
   changed or removed assertion (SC-003)
 
@@ -175,19 +175,19 @@ patterns of research.md pass
 **Purpose**: make the measurement of research.md repeatable and tested (`/speckit-analyze` C1, research D8,
 contracts/verdict.md "Calibration mode")
 
-- [ ] T021 Tests in a new group `calibrate (016)` of test/tool/reply_language_test.dart: fixture transcripts written to a
+- [X] T021 Tests in a new group `calibrate (016)` of test/tool/reply_language_test.dart: fixture transcripts written to a
   temporary directory (a Chinese text, an English text, a Japanese thinking block, a mostly English text, a Chinese and a
   mostly English Bash description, a Chinese AskUserQuestion, a sidechain line with English text that must be ignored,
   an unreadable line, and a path that does not exist); `runReplyLanguage(['--calibrate', ...])` returns 0 and prints the
   header line with the transcript and skipped-line counts, the four kind lines with the counts of each reason, and one
   location line per send-back of a text with Han ideographs (kind, reason, file name, uuid or tool_use id); no fixture
   text appears in the output; run them and confirm they fail
-- [ ] T022 Implement `--calibrate` in tool/reply_language.dart (reading the lines with the existing transcript helpers
+- [X] T022 Implement `--calibrate` in tool/reply_language.dart (reading the lines with the existing transcript helpers
   where they fit, `replyVerdict()` with the `minLatin` of each kind, the question texts joined like the pre-tool hook)
   and list it in the usage text
-- [ ] T023 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T023 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
-- [ ] T024 SC-006 part b: run `dart tool/reply_language.dart --calibrate ~/.claude/projects/<project>/*.jsonl` on the
+- [X] T024 SC-006 part b: run `dart tool/reply_language.dart --calibrate ~/.claude/projects/<project>/*.jsonl` on the
   owner's machine; look up each location line locally and confirm it is a true drift; replace the calibration table of
   research.md with the counts (no text copied) and record the result
 
@@ -197,18 +197,18 @@ contracts/verdict.md "Calibration mode")
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T025 [P] Update `specs/architecture.md` as listed in plan.md Design Delta: the `replyTool` node label (Japanese,
+- [X] T025 [P] Update `specs/architecture.md` as listed in plan.md Design Delta: the `replyTool` node label (Japanese,
   mostly English, `--calibrate`) and a 016 entry in the "Decision Log"
-- [ ] T026 [P] Update `CLAUDE.md`: the four-hooks paragraph (how prose is judged: kana, English, mostly English), the
+- [X] T026 [P] Update `CLAUDE.md`: the four-hooks paragraph (how prose is judged: kana, English, mostly English), the
   command table row of `tool/reply_language.dart` (`--calibrate`) and the `tool/reply_language.dart` line of
   "Architecture"
-- [ ] T027 [P] Add 016 to the index in `specs/README.md`
-- [ ] T028 [P] Dual design documents: update `specs/016-fix-reply-kana/format-comparison.md` (Implementation Scope
+- [X] T027 [P] Add 016 to the index in `specs/README.md`
+- [X] T028 [P] Dual design documents: update `specs/016-fix-reply-kana/format-comparison.md` (Implementation Scope
   actual column, Effort, Verdict) and the Decision Log of legacy-design.md (the calibration mode was added after
   `/speckit-analyze`)
-- [ ] T029 Set the status of spec.md and legacy-design.md to Implemented, and add a `docs/SESSION_LOG.md` note
+- [X] T029 Set the status of spec.md and legacy-design.md to Implemented, and add a `docs/SESSION_LOG.md` note
   (Done / Status / Next) on this branch
-- [ ] T030 Run `scripts/check.sh`
+- [X] T030 Run `scripts/check.sh`
 
 ---
 

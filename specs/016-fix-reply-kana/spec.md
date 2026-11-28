@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "fix reply language hooks" — the gap recorded on 2026-11-27: a message to the owner came
 out in Japanese and no hook stopped it, because a text with any Han ideograph counts as Chinese, and Japanese text
@@ -18,6 +18,9 @@ or two Chinese words, which passes for the same reason, is fixed too.
 - Q: Should this fix also catch a mostly English message that contains only one or two Chinese words, or stay limited
   to Japanese? → A: Also catch it (option B): sent back when Latin letters far outnumber Han ideographs, with the
   proportion calibrated so that no recorded Traditional Chinese reply is sent back (US2, FR-008, SC-005, SC-006).
+- Q (during implementation): three existing tests use two Han ideographs before a whole English sentence as a
+  "Chinese reply", which US2 sends back; how to resolve the conflict with SC-003? → A: make the Chinese part of those
+  three sample inputs realistic (for example 18 instead of 2 Han ideographs), assertions unchanged (SC-003 amended).
 
 ## Background
 
@@ -157,7 +160,10 @@ Han ideographs, and passes every Traditional Chinese reply recorded in the proje
 - **SC-001**: Both recorded Japanese sentences (originally visible thinking, written as escapes in the tests) are sent
   back by every guard they are given to: 2 of 2 samples, 4 of 4 entry points.
 - **SC-002**: Every Traditional Chinese reply sample already in the tests still passes (0 new false send-backs).
-- **SC-003**: The existing tests of the reply-language tool pass unchanged, apart from tests added for this fix.
+- **SC-003**: The existing tests of the reply-language tool pass unchanged, apart from tests added for this fix and
+  three sample inputs of 004 / 006 whose "Chinese" was two Han ideographs before a whole English sentence: by US2 such
+  a text is mostly English, so their Chinese part was made realistic (assertions unchanged; owner's approval of
+  2026-11-28, see Clarifications).
 - **SC-004**: A Japanese message is reported or sent back at most once per text, as English messages are today.
 - **SC-005**: English paragraphs of 30 or more Latin letters with one or two Chinese words are sent back: every such
   sample in the tests (at least 5, including one with two separate Chinese words).

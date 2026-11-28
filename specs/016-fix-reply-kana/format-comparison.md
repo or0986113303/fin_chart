@@ -39,9 +39,9 @@ sentence judging).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `tool/reply_language.dart` (`ReplyReason`, `ReplyVerdict`, texts, manual output) | yes | yes | |
-| `test/tool/reply_language_test.dart` | yes | yes | |
-| `specs/architecture.md`, `CLAUDE.md`, `specs/README.md` | yes | yes | |
+| `tool/reply_language.dart` (`ReplyReason`, `ReplyVerdict`, texts, manual output) | yes | yes | yes (plus `--calibrate`, `_toolTexts()`, `_questionText()` shared with the pre-tool hook) |
+| `test/tool/reply_language_test.dart` | yes | yes | yes (8 groups added, 58 → 88 tests; 3 existing sample inputs given realistic Chinese, owner-approved) |
+| `specs/architecture.md`, `CLAUDE.md`, `specs/README.md` | yes | yes | yes |
 
 Diagrams: the legacy flow diagram shows the rule order in one picture; the Spec Kit contract adds the exact
 conditions and texts.
@@ -59,6 +59,15 @@ conditions and texts.
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
-- What the other format caught that this one missed: (after implementation)
-- Recommendation: (after implementation)
+- Which document predicted the implementation better, and why: the Spec Kit documents. The contract's rule table and
+  text table map one to one onto `replyVerdict()` and the reason texts, and the calibration in research.md fixed the
+  thresholds before any code; the implementation did not change a threshold. Neither format predicted the conflict
+  found while implementing: three existing 004 / 006 tests used two Han ideographs before an English sentence as a
+  "Chinese reply", which US2 sends back by design (resolved with the owner: realistic Chinese in those inputs,
+  assertions unchanged).
+- What the other format caught that this one missed: the legacy flow diagram shows the rule order in one picture,
+  which made the precedence (kana first) easy to review; it caught nothing the Spec Kit documents missed. Neither
+  planned a repeatable measurement until `/speckit-analyze` C1.
+- Recommendation: keep both (no amendment). For a rule change with thresholds, measuring on real data first was worth
+  more than either document; consider adding to the plan template a prompt "do existing tests encode the old rule?"
+  so such conflicts are found during planning.
