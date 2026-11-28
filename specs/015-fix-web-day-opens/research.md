@@ -25,7 +25,10 @@ error it receives does not change its retries.
 - **Rationale**: one request answers the question that a single failed request cannot (spec Assumptions). `ping` is the
   cheapest endpoint (weight 1, 2-byte body), carries the cross-origin header and has no parameters that could be
   rejected. In an outage the fetch costs two requests instead of one; with only known symbols it costs none extra
-  (FR-003), because the ping is only sent after a failure.
+  (FR-003), because the ping is only sent after a failure. Accepted cost: when the connection is lost in the middle
+  of a fetch (after a chunk or the ping succeeded), the failing chunk is asked symbol by symbol without a ping, up to
+  1 + 100 failing requests once per fetch; this is rare, the opens already fetched are kept, and the next fetch
+  (`PriceFeed`'s retries) starts from "not reached" again, so a lasting outage costs two requests per fetch.
 - **Alternatives considered**:
   - Always fall back symbol by symbol on a network error, throwing a network error when every symbol fails: in an
     outage that is up to 100 failing requests per chunk, repeated by every retry (2, 4, 8 s).
@@ -77,4 +80,6 @@ error it receives does not change its retries.
   the real browser client: both are covered by the 014 web integration test "day opens skip an unknown symbol and start
   at 00:00 UTC" (`integration_test/src/market_groups.dart`, `BinanceRepository()` with its defaults in Chrome), which
   passes after both branches are merged (SC-004). Until then the transition clause of the constitution applies: no
-  wrapper is added, so nothing new lacks an integration test.
+  wrapper is added, so nothing new lacks an integration test. Known gap: the web part of 014's script
+  (`scripts/integration_chrome.sh`, 014 tasks T032–T034) is not finished, so until it is, the `kIsWeb` default path has
+  no automated run in a browser; the unit tests cover the same logic with the flag set explicitly.

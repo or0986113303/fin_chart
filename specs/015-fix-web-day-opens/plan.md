@@ -69,7 +69,7 @@ that found the bug)
 | Area | Current design | This plan | Implementation impact |
 | --- | --- | --- | --- |
 | Components | `BinanceRepository` asks `ticker/tradingDay` in chunks of 100; a chunk rejected with a status error is asked symbol by symbol | the same, plus: with `opaqueRejections`, a chunk's network error before anything succeeded is checked with `/api/v3/ping` | `lib/data/binance_repository.dart` changed |
-| Flows | day-open sequence: `fetchDayOpens` → map or `MarketDataException`; `PriceFeed` retries after 2, 4, 8 s | unchanged for `PriceFeed`; inside the repository a ping may follow a failed chunk on the web | none outside the repository |
+| Flows | day-open sequence: `fetchDayOpens` → map or `MarketDataException`; `PriceFeed` retries after 2, 4, 8 s | unchanged for `PriceFeed` (its retries, midnight refetch and the not-live indication, which comes from the live stream, keep their existing tests); inside the repository a ping may follow a failed chunk on the web | none outside the repository |
 | Classes | `BinanceRepository({client, baseUrl, streamBaseUrl, connect})` | new named parameter and final field `opaqueRejections` (default `kIsWeb`); private helper for the ping | `BinanceRepository` constructor, `fetchDayOpens()`, a private `_reachable()` |
 | Stored data | — | — | none |
 

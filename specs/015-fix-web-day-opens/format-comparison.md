@@ -51,7 +51,10 @@ contract spreads over two tables; the contract instead gives exact request count
 ## Effort
 
 - Time or size of each format: Spec Kit about 4 short files (~200 lines); legacy one file (~150 lines).
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` (round 1, 2026-11-28: 4 MEDIUM, 2 LOW, all fixed) that the legacy document
+  also / did not catch: the cost of a connection lost in the middle of a fetch (U1) is missing in both; the legacy
+  flow diagram shows the path but not its request count. The others (a guard test that passes before the fix, SC-004
+  tracking, the browser-script gap, the not-live wording, the spec status) concern Spec Kit artifacts only.
 
 ## Verdict
 

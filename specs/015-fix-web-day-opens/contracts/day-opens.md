@@ -45,3 +45,4 @@ Symbol by symbol: `GET /api/v3/ticker/tradingDay?symbol=<S>&type=MINI`.
 | Unreachable, web | 2 (chunk + ping) |
 | One unknown among n ≤ 100, Android | 1 + n |
 | One unknown among n ≤ 100, web, first chunk | 2 + n (chunk + ping + n); without the ping when an earlier request succeeded |
+| Connection lost in the middle of a fetch, web (a chunk failed after an earlier request succeeded) | up to 1 + n for that chunk (no ping: the service was already reached); its symbols are left out, the opens fetched before are kept |
