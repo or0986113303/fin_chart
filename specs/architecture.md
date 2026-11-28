@@ -119,7 +119,7 @@ flowchart TB
     check["scripts/check.sh<br/>analyzer + tests + language check"]
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
-    replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?"]
+    replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?<br/>English / Japanese / mostly English sent back; --calibrate (016)"]
     transcriptTool["tool/transcript.dart<br/>assistant text / thinking blocks, current turn"]
     guardTool["tool/edit_guard.dart<br/>same-message Dart edits; analyzer verdict"]
     lockSh["scripts/lock_report.sh<br/>report only, never fails"]
@@ -1581,3 +1581,11 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   (which carries the header) does, the chunk is asked symbol by symbol and every symbol that still fails is left out;
   when the ping fails too, the network error is thrown as before. Android keeps the 008 behaviour; with known symbols
   only no request is added. See [015-fix-web-day-opens](015-fix-web-day-opens/plan.md).
+- 2026-11-28: reply-language hooks catch Japanese and mostly English text (`016-fix-reply-kana`, bug fix): any Han
+  ideograph used to make prose Chinese, so Japanese (kanji with kana, three times in visible thinking) and English
+  sentences with one or two Chinese words passed. `replyVerdict()` now sends back prose with a kana letter
+  (`japanese`, checked first) and prose with Han ideographs whose Latin letters reach the minimum, are at least 5 times
+  the Han ideographs and include at least 3 English function words (`mostlyEnglish`); both rules were calibrated on
+  the local session transcripts (every recorded drift caught, 0 false send-backs). All four guards use the verdict, so
+  only their texts gained the cause; English cases keep their texts. `--calibrate <transcript>...` repeats the
+  measurement (counts and block ids only, never text). See [016-fix-reply-kana](016-fix-reply-kana/plan.md).

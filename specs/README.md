@@ -28,6 +28,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | [012-mvrv-zscore](012-mvrv-zscore/spec.md) | MVRV Z-Score sub-pane per symbol for every base asset with on-chain data (Coin Metrics Community API, app-wide `MvrvFeed`), on every interval (UTC day, weekly by the latest published day), zones below 0 and above 7 (BTC only), latest published day in the legend | Implemented |
 | [014-integration-tests](014-integration-tests/spec.md) | Automated integration tests on the Android emulator and in headless Chrome (`scripts/integration_test.sh`): the notification wrapper, the real Binance and Coin Metrics services and the app against them, with negative controls, an owner-data guard and a time budget; run by the merge hook before every merge into `develop` and `main` | Implemented |
 | [015-fix-web-day-opens](015-fix-web-day-opens/spec.md) | Bug fix: day opens on the web despite an unknown symbol (a rejection without the cross-origin header told from an outage by `/api/v3/ping`) | Implemented |
+| [016-fix-reply-kana](016-fix-reply-kana/spec.md) | Bug fix: the reply-language hooks send back Japanese (any kana) and mostly English text with a few Chinese words, calibrated on the session transcripts; `--calibrate` mode | Implemented |
 
 ## Legacy (before Spec Kit)
 
