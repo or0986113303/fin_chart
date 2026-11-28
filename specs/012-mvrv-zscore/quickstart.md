@@ -23,6 +23,11 @@ the lock file report shows no change (no new package).
 
 ## Manual validation
 
+Supplement only (Constitution II): every step is covered by automated tests: `test/indicators/mvrv_test.dart`
+(Z-Score, alignment, recorded BTC days), `test/state/mvrv_feed_test.dart`, `test/data/coin_metrics_repository_test.dart`
+and `test/widget/app_flow_test.dart`; the real Coin Metrics service (catalog, BTC history and plausible recent
+Z-Scores, step 3) runs in the `onchain` group of `scripts/integration_test.sh` (014).
+
 Run on the web and on Android.
 
 1. Open BTCUSDT 1d, open the indicator settings: an "MVRV Z" switch (Traditional Chinese texts around it; English after

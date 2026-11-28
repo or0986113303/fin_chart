@@ -10,8 +10,9 @@ description: "Task list template for feature implementation (fin_chart override)
 **Prerequisites**: plan.md (required), spec.md (required for user stories), research.md, data-model.md, contracts/
 
 **Tests**: REQUIRED (Constitution II, Testability First). Every phase that adds or changes logic
-starts with its test tasks. A change that cannot be tested automatically gets a task stating how
-it is verified instead.
+starts with its test tasks. Code that `flutter test` cannot reach goes into a thin wrapper whose
+integration test (a group under `integration_test/`) is a task of the same phase; a manual check
+is never the only verification of a task.
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
@@ -35,6 +36,8 @@ changes by hand after a Spec Kit upgrade.
 - The last task of every phase is: "Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`,
   explain the root cause and fix until the analyzer reports zero issues and all tests and the
   language check pass."
+- A phase that adds or changes a wrapper also ends with `scripts/integration_test.sh` (emulator and
+  headless Chrome); the merge hook runs it again before every merge into `develop` and `main`.
 - Three failed rounds on the same problem: stop and report to the user.
 
 <!--

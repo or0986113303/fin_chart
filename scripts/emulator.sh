@@ -14,7 +14,7 @@
 #   FIN_CHART_WINDOWS_SDK    Windows SDK as a Linux path (--windows)
 #   FIN_CHART_KVM_DEVICE     KVM device to check (default: /dev/kvm)
 #   FIN_CHART_LDD            ldd used for the system library check (default: ldd)
-#   FIN_CHART_EMULATOR_ARGS  extra emulator options (default under WSL: -gpu swiftshader_indirect)
+#   FIN_CHART_EMULATOR_ARGS  extra emulator options (default under WSL: -gpu host)
 #   FIN_CHART_BOOT_TIMEOUT   seconds --wait waits for the boot (default: 300)
 #   FIN_CHART_POLL_SECONDS   seconds between --wait polls (default: 2)
 set -uo pipefail
@@ -152,7 +152,9 @@ else
   avd_fix='sdkmanager "system-images;android-36;google_apis;x86_64" && avdmanager create avd -n Pixel_API_36 -k "system-images;android-36;google_apis;x86_64" -d pixel_7'
   # WSLg offers no GPU the emulator can use directly; render in software.
   default_args=""
-  [ "$platform" = "wsl" ] && default_args="-gpu swiftshader_indirect"
+  # -gpu host (WSLg's llvmpipe): swiftshader_indirect crashed the API 36 emulator while
+  # drawing charts (014 research.md D14).
+  [ "$platform" = "wsl" ] && default_args="-gpu host"
 fi
 extra_args="${FIN_CHART_EMULATOR_ARGS-$default_args}"
 

@@ -39,11 +39,14 @@ details and the architecture conventions; it does not repeat the principles.
 | Tests of the emulator script (fake SDKs) | `scripts/test_emulator.sh` |
 | Physical Android device for debugging (list, check, wireless pair / connect, USB attach to WSL through usbipd) | `scripts/android_device.sh --list`, `--check [ID]`, `pair HOST:PORT [CODE]`, `connect HOST:PORT`, `usb [BUSID]` |
 | Tests of the device script (fake adb / usbipd) | `scripts/test_android_device.sh` |
+| Integration tests on the Android emulator and in headless Chrome (real services; boots the emulator if needed; never uninstalls the app; exit 3 missing parts, 6 over budget, 7 owner data changed) | `scripts/integration_test.sh`, `--device-only`, `--web-only`, `--check`, `--list` |
+| Tests of the integration script (fake flutter / adb / emulator / Chrome / chromedriver) and of the git hooks (throwaway repositories) | `scripts/test_integration_test.sh`, `scripts/test_git_hooks.sh` |
 | Unit tests of the language scanner | `scripts/test.sh test/tool` |
 | Classify CJK in Dart files by hand | `dart tool/language_scan.dart [--text-resource <path>]... <file>...` |
 | Assertion report only (changed / removed assertions and added `skip:` since `develop`; always exits 0) | `scripts/assertion_report.sh` |
 | Lock file report only (package versions in `pubspec.lock` vs `HEAD`, whether `pubspec.yaml` changed; always exits 0) | `scripts/lock_report.sh` |
 | Judge a reply text like the Stop hook (`pass` or `send back`); `--min 10` judges like a command description | `dart tool/reply_language.dart --file <path> [--min <letters>]` |
+| Measure the language rules on session transcripts (counts per kind and reason, block ids of send-backs with Han; never text) | `dart tool/reply_language.dart --calibrate ~/.claude/projects/<project>/*.jsonl` |
 | Run a language hook by hand (hook JSON on stdin; prints the hook decision or nothing) | `dart tool/reply_language.dart --hook pre-tool` / `--hook post-tool`; no arguments = Stop hook |
 | Run the edit order guard by hand (hook JSON on stdin; prints the deny JSON or nothing) / classify saved `dart analyze` output (exit 0 clean, 10 information only, 2 blocking) | `dart tool/edit_guard.dart --hook pre-edit` / `dart tool/edit_guard.dart --analyzer-verdict <file>` |
 | Run on Web | `flutter run -d web-server --web-port 8080`, then open http://localhost:8080 in a Windows browser (VS Code: see below) |
@@ -76,7 +79,9 @@ details and the architecture conventions; it does not repeat the principles.
 All test, analyzer and language check output is saved in `.dev/logs/`:
 `test-latest.log`, `analyze-latest.log`, `language-latest.log`, `language-check-tests-latest.log`, `emulator-tests-latest.log`,
 `android-device-tests-latest.log`,
-`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`), plus
+`assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`),
+`integration-script-tests-latest.log`, `git-hooks-tests-latest.log`, `integration-latest.log` (both runs of `scripts/integration_test.sh`,
+with `integration-latest.status` and a timestamped copy), `integration-chromedriver.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer.
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
@@ -166,8 +171,11 @@ of item 6 come back as information (`tool/edit_guard.dart --analyzer-verdict`).
 
 Four hooks guard the reply language (`004-dev-guardrails` and `006-reply-language-guards`, contracts
 `specs/004-dev-guardrails/contracts/guardrails.md` and `specs/006-reply-language-guards/contracts/guardrails.md`). All judge
-prose the same way (code, paths and identifiers removed: English when it has no Han ideograph and at least 30 Latin letters,
-10 for a command description) through `tool/reply_language.dart`:
+prose the same way (code, paths and identifiers removed) through `tool/reply_language.dart`: sent back as Japanese when it has
+any kana letter (016); as English when it has no Han ideograph and at least 30 Latin letters, 10 for a command description; as
+mostly English when it has Han ideographs but its Latin letters reach that minimum, are at least 5 times the Han ideographs and
+include at least 3 English function words (016, calibrated on the session transcripts; quote Chinese or Japanese words inside
+an English-looking sentence in backticks). The texts name Japanese or mostly English; English cases keep the 004 / 006 texts:
 - `UserPromptSubmit` (`prompt_language_reminder.sh`) adds a one-line reminder of "Response Language" to every turn.
 - `PreToolUse` for `AskUserQuestion|Bash` (`pre_tool_language.sh`, `--hook pre-tool`): an English question with choices or Bash
   `description` is denied once, so it is asked or run again in Traditional Chinese; the same input again passes.
@@ -209,6 +217,9 @@ content. It is for review only and never changes the result; whether an item wea
   before every `git commit` and cancels the commit when it fails; `pre-merge-commit` does the same for merge commits.
   Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`).
   It checks the working tree, not only the index.
+  A merge commit on `develop` or `main` then also runs `scripts/integration_test.sh` (emulator and headless Chrome, real
+  services, a few minutes) and is cancelled when it fails (014); merges into other branches and normal commits do not.
+  There is no variable that skips it.
 - **Never skip the checks with `git commit --no-verify` or `-n`** (Constitution III); ask the user first if truly necessary.
 
 ## Session Log (continue from the previous session every time)
@@ -283,7 +294,9 @@ lib/
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
   data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() / parseDayOpens() are testable top-level functions; watch* build a
                                  LiveConnection over binanceStreamUri(); fetchDayOpens(): ticker/tradingDay in chunks of 100, a rejected chunk asked
-                                 again symbol by symbol; optional streamBaseUrl and connect (tests)
+                                 again symbol by symbol; opaqueRejections (default kIsWeb, 015): a chunk's network error
+                                 counts as a rejection once a request succeeded or /api/v3/ping does; optional streamBaseUrl
+                                 and connect (tests)
   data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
   data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
                                  after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
@@ -294,7 +307,8 @@ lib/
   data/alert_notifier.dart       NotificationPermission, AlertNotifier (permission / requestPermission / show(title, body, channelName)),
                                  UnsupportedAlertNotifier, platformAlertNotifier() via the _io / _web selectors (conditional import)
   data/alert_notifier_plugin.dart  PluginAlertNotifier: flutter_local_notifications on Android (channel `price_alerts`) and the web (its service
-                                 worker); not reachable by flutter test (checked by hand)
+                                 worker), channelId (default `price_alerts`); not reachable by flutter test, covered by the
+                                 integration groups notifier-device / notifier-web (014)
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key);
@@ -378,10 +392,20 @@ test/
   support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
   support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
                                  (dayRequests(), assetRequests); mvrvDays() builds a series
+  tool/integration_manifest_test.dart  the integration manifest against the wrapper table of 014 data-model.md; no lib/ file or
+                                 quickstart says "verified / checked by hand"
+integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
+                                 web_test.dart (headless Chrome) run the groups of src/ (notifier-device / notifier-web, market,
+                                 onchain, app; each with negative controls); src/manifest.dart lists groups, platforms and the
+                                 wrappers they cover; src/integration_case.dart (every case a testWidgets: the browser binding
+                                 records only widget tests); src/report.dart (web summary as report data); preferences use the
+                                 itest. prefix so the owner's flutter. entries are never touched
+test_driver/integration_test.dart  host side of the web run: prints the summary lines the web entry reports
 tool/
   language_scan.dart             development check, not part of the app: CJK in Dart sources as comment / text / code, used by check_language.sh
   reply_language.dart            language hook logic: questions / command descriptions (pre-tool, deny once), messages since the last step
-                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use
+                                 (post-tool), the whole turn (Stop, send back once); state in .dev/hooks/; `--file [--min]` for manual use;
+                                 verdicts chinese / tooShort / english / japanese / mostlyEnglish (016); `--calibrate` (counts only)
   transcript.dart                reads assistant text / thinking blocks of a Claude Code transcript from a byte offset; current turn
   edit_guard.dart                Dart edit order guard (010): `--hook pre-edit` refuses a second Edit / Write of one .dart file in one
                                  assistant message (tool_use lines of the transcript tail, same message.id); `--analyzer-verdict <file>`
@@ -514,7 +538,8 @@ Principles (architecture conventions; the general principles are in the constitu
   - Candles: `GET /api/v3/klines?symbol=BTCUSDT&interval=1d&limit=1000`
   - Prices and symbol list: `GET /api/v3/ticker/price`
   - Day opens (00:00 UTC): `GET /api/v3/ticker/tradingDay?symbols=["BTCUSDT",...]&type=MINI` (at most 100 symbols; one unknown symbol
-    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol)
+    rejects the whole request with 400, so the chunk is asked again with `symbol=` per symbol). The 400 lacks the cross-origin
+    header, so a browser sees a failed fetch; `GET /api/v3/ping` (with the header) tells it from an outage (015)
 - Live streams (`lib/data/binance_stream.dart`): `wss://data-stream.binance.vision/stream?streams=<name>[/<name>...]` (combined form,
   symbol part lower case): `<symbol>@kline_<interval>` for the chart, `<symbol>@miniTicker` per watchlist symbol
 - On-chain values (012, `lib/data/coin_metrics_repository.dart`): `https://community-api.coinmetrics.io/v4` (Community API, no key,
