@@ -541,3 +541,85 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 
 **Next**
 1. Roadmap item 1 or 2 (more indicators; rays, channels, alert conditions beyond lines).
+
+## 2026-11-27 Constitution 2.0.0, integration tests (014, paused), web day-opens bug (015, spec only)
+
+**Done**
+- 012 `mvrv-zscore` finished: FR-011 (latest published day in the legend; owner report on 15m), Phase 4 (weekly),
+  Phase 5 (other assets; the chart now loads the catalog before the values), Phase 6 documents; merged into `develop`
+  (`0d46069`) and `main` (`2bc4a65`) after the owner's manual validation.
+- 013 `drawing-color-size`: spec only (colour and size for all four drawing kinds, remembered per kind, waiting alerts
+  dashed in the drawing's own colour), committed on its branch (`6e7fa7d`); paused before `/speckit-plan`.
+- Constitution 2.0.0 (owner's rule "every test automated", committed on `develop`, `a0c6317`): Principle II requires an
+  automated test for every requirement; unreachable code in thin wrappers covered by integration tests; manual checks
+  only supplement; a transition clause until the integration script exists.
+- 014 `integration-tests` (branch, last commit `29a0725`, WIP): spec, plan (D1–D14), tasks (45 + T029a), dual design
+  documents, `/speckit-analyze` round 1 fixed. Implemented Phases 1–5 and part of 6: `scripts/integration_test.sh`
+  (device run, owner-data guard, lock, time budget; 40 fake-tool cases), merge hook step in `pre-commit` (17
+  throwaway-repository cases), `integration_test/` groups with negative controls, `emulator.sh` uses `-gpu host` under
+  WSL (owner approved the test change). On the emulator 17 of 17 device tests pass (64–85 s).
+- Incidents and findings of 014 (all recorded in its research.md):
+  - The first spike deleted the owner's app data on the emulator (`flutter test` uninstalls by default); restored
+    from a backup; the script now always passes `--no-uninstall` and guards the owner's `flutter.` entries (exit 7).
+  - `swiftshader_indirect` crashed the API 36 emulator while drawing charts → `-gpu host`.
+  - In the browser only widget tests are reported, so a failing `test()` passed silently → every case is a
+    `testWidgets` (`integrationTest()`), the web summary travels as report data through the driver.
+  - `flutter drive` hard-codes `--disable-notifications` → `--chrome-binary` wrapper (to be added as
+    `scripts/integration_chrome.sh`, T032); with it web notifications pass (policy works headless).
+  - Real app bug on the web: day opens missing when the watchlist has an unknown symbol (400 without CORS headers).
+- 015 `fix-web-day-opens` (this branch): bug-fix spec with reproduction and acceptance criteria; checklist passes.
+- A message drifted into Japanese; the reply-language hooks let it through (any Han ideograph passes). Recorded in
+  memory; owner's decision: fix as its own bug-fix spec after 014.
+
+**Status**
+- Branch `015-fix-web-day-opens`: spec and this note committed; next step `/speckit-plan`.
+- Branch `014-integration-tests`: WIP committed (`29a0725`); `scripts/check.sh` passed at that commit (835 tests,
+  added checks 9 s of 20 s). The merge hook on that branch runs integration tests on merges into `develop` / `main`.
+- Branch `013-drawing-color-size`: spec only.
+- `develop` = `main` + constitution 2.0.0 (`a0c6317`).
+- Emulator: the owner's app and data are as before 014 (byte-identical to the backup in `.dev/emulator-backup/`);
+  Chrome 158 and chromedriver 158 installed, localhost notification policy in place.
+
+**Next**
+1. 015: `/speckit-plan` (how to tell a rejected symbol from a lost connection in the browser; fake client that turns a
+   400 into a network failure), dual design documents, owner's confirmation, tasks, analyze, implement, merge into
+   `develop`.
+2. 014: rebase or merge `develop` in, finish T029a, T028, T032–T034 (web part of the script with
+   `scripts/integration_chrome.sh`), Phase 7 documents (constitution clause closed by `/speckit-constitution`,
+   templates, `CLAUDE.md`, architecture), handoff note on that branch, merge (its own hook runs the integration tests).
+3. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
+4. 013: resume at `/speckit-plan`.
+
+## 2026-11-28 Day opens on the web with an unknown symbol (015, bug fix)
+
+**Done**
+- 015 `fix-web-day-opens`: plan (research D1–D5, `contracts/day-opens.md`), dual design documents, tasks (18),
+  `/speckit-analyze` round 1 (4 MEDIUM, 2 LOW, all fixed), implementation of all tasks.
+- Measured on 2026-11-28: `/api/v3/ping` and successful `ticker/tradingDay` answers carry
+  `access-control-allow-origin: *`, the 400 for an unknown symbol does not.
+- `BinanceRepository(opaqueRejections:)` (default `kIsWeb`): with it, a chunk's network error before anything
+  succeeded is followed by `GET /api/v3/ping`; a failing ping rethrows the network error (outage), a successful one
+  falls back to symbol by symbol and leaves out every symbol that still fails. Android unchanged; with known symbols
+  only no request is added.
+- 9 new tests in `test/data/binance_repository_test.dart` with a browser-like `MockClient` (non-200 →
+  `ClientException('Failed to fetch')`); before the fix 5 failed and 4 passed (the two guards named in T009, the
+  known-symbols-only chunk test and the default test), as `/speckit-analyze` F1 predicted. Existing tests unchanged.
+- Documents: `specs/architecture.md` (sequence note, Decision Log), `CLAUDE.md` (Architecture line, Market Data),
+  `specs/README.md`, format comparison verdict (keep both; documents were not independent).
+- Owner's standing rule recorded in memory: plain file work and `.md` design documents need no confirmation; ask only
+  for system-root changes, keys / secrets, external connections and other security concerns.
+
+**Status**
+- Branch `015-fix-web-day-opens`: all 18 tasks done and committed (plan `fd78ba1`, tasks `cbe6ae9`, implementation
+  and documents in the last commit of the branch); merged into `develop` on the owner's request (2026-11-28).
+- `scripts/check.sh` passes: zero analyzer issues, 838 tests pass, language check and script tests pass; assertion
+  report: none changed, removed or skipped; lock file: no change.
+- SC-004 (014's web integration test in Chrome) not run here: it exists only on `014-integration-tests`.
+
+**Next**
+1. Commit 015 and merge it into `develop` (owner's request), before 014.
+2. After that merge: merge `develop` into `014-integration-tests`, rerun its web integration test "day opens skip an
+   unknown symbol and start at 00:00 UTC" in Chrome and record SC-004 in 014's tasks / notes; then continue 014
+   (T029a, T028, T032–T034, Phase 7, merge).
+3. Bug-fix spec for the reply-language hooks (kana counts as not Chinese).
+4. 013: resume at `/speckit-plan`.
