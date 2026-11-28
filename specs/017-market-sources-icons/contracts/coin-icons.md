@@ -1,0 +1,38 @@
+# Contract: Coin Icons and the Source Display (017)
+
+## External service (the only new network access)
+
+| Item | Value |
+| --- | --- |
+| Request | `GET https://cdn.jsdelivr.net/npm/@web3icons/core@<pinned>/dist/svgs/tokens/branded/<COIN>.svg` |
+| Auth | none |
+| Success | 200 with SVG text (`<svg` root) ≤ 32 KB → stored as `coinIcon.<COIN>` |
+| No icon | 404 → miss (retry after 24 h) |
+| Other errors | network error, other status, not SVG, > 32 KB → miss (retry after 24 h) |
+| Parallel requests | at most 4; at most one per coin |
+| Web | must load from the browser (cross-origin access); verified by integration group `icons` on the web |
+
+## UI
+
+| Place | Widget | Size | Keys / semantics |
+| --- | --- | --- | --- |
+| Watchlist row | `CoinAvatar` as `leading` | 40 px | `avatar-<SYMBOL>`; semantics `"<SYMBOL>, Binance"` |
+| Search result | `CoinAvatar` as `leading` | 32 px | `search-avatar-<SYMBOL>` |
+| Chart page title | `CoinAvatar` + symbol + `chart-source` text | 28 px | `chart-source` text = `sourceAndKind("Binance", marketKind(spot))`; semantics `"<SYMBOL>, Binance, <kind>"` |
+
+`CoinAvatar` = the coin icon (`CoinIconReady`) or the fallback badge (any other state), clipped to a circle, plus the
+source icon overlaid at the bottom-right corner at 40 % of the size with a ring of the scaffold background colour
+(about 8 % of the size). Its size never changes when the state changes.
+
+Fallback badge: circle in `badgeColor(key)`, `badgeLetters(symbol)` in black or white by luminance, font scaled to the
+size (3 letters fit).
+
+## Texts
+
+| Member | zh-Hant | en |
+| --- | --- | --- |
+| `marketKindSpot` | Traditional Chinese for "spot" | `Spot` |
+| `marketKindPerpetual` | Traditional Chinese for "perpetual futures" | `Perpetual` |
+| `sourceAndKind(source, kind)` | `<source> · <kind>` | `<source> · <kind>` |
+
+Source names (`Binance`) and symbols are never translated.
