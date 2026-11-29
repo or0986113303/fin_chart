@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../models/market_source.dart';
 
 import '../data/market_repository.dart';
 import '../indicators/bollinger.dart';
@@ -431,6 +434,69 @@ class _ChartScreenState extends State<ChartScreen> {
     );
   }
 
+  /// The size of the source icon on the title's source line.
+  static const double _sourceIconSize = 14;
+
+  /// The page title (017 research D9, D13): the coin avatar, the symbol and
+  /// the source line (`chart-source`: the source's icon, its name as is and
+  /// the translated market kind), read by a screen reader as one label.
+  Widget _title(BuildContext context, AppStrings strings) {
+    final listing = listingOf(widget.symbol);
+    final source = listing.source.displayName;
+    final kind = strings.marketKind(listing.kind);
+    final small = Theme.of(context).textTheme.labelSmall;
+    return Semantics(
+      key: const Key('chart-title'),
+      container: true,
+      label: strings.chartTitleSemantics(widget.symbol, source, kind),
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CoinAvatar(
+              key: const Key('chart-avatar'),
+              symbol: widget.symbol,
+              size: ChartScreen.avatarSize,
+              feed: widget.icons,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.symbol, overflow: TextOverflow.ellipsis),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipOval(
+                        child: SvgPicture.asset(
+                          listing.source.iconAsset,
+                          key: const Key('chart-source-icon'),
+                          width: _sourceIconSize,
+                          height: _sourceIconSize,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          strings.sourceAndKind(source, kind),
+                          key: const Key('chart-source'),
+                          style: small,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -439,19 +505,7 @@ class _ChartScreenState extends State<ChartScreen> {
         final strings = AppStrings.of(context);
         return Scaffold(
           appBar: AppBar(
-            title: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                CoinAvatar(
-                  key: const Key('chart-avatar'),
-                  symbol: widget.symbol,
-                  size: ChartScreen.avatarSize,
-                  feed: widget.icons,
-                ),
-                const SizedBox(width: 10),
-                Flexible(child: Text(widget.symbol)),
-              ],
-            ),
+            title: _title(context, strings),
             actions: [
               if (_feed.status == LiveStatus.reconnecting)
                 Tooltip(

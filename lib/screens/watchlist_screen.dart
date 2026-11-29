@@ -479,6 +479,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             symbol: symbol,
             size: WatchlistScreen.avatarSize,
             feed: widget.icons,
+            showSource: true,
           ),
           title: Text(symbol),
           // Wraps the change below the price on narrow screens.

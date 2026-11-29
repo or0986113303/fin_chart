@@ -733,3 +733,42 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Merge `develop` into `main` when the owner asks.
 2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines.
+
+## 2026-11-29 Coin and source icons (017)
+
+**Done**
+- 017 `market-sources-icons` (first part of the request for more sources; Bybit, Hyperliquid and Coinbase follow in 018,
+  their clarified requirements kept in the spec): the legacy design's three gaps folded in (research D11–D14: an icon
+  is stored only when it renders, a failing storage write keeps it for the run, screen readers read each part once;
+  the alerts screen unchanged); tasks (36); `/speckit-analyze` round 1 (1 HIGH, 4 MEDIUM, 7 LOW) and round 2 (1 LOW),
+  all fixed; implementation of all 36 tasks in 6 phases.
+- Coin icons: web3icons 4.0.61 (MIT, accepted by the owner with `flutter_svg`) from jsDelivr. T001 found that the npm
+  package ships ES modules, not SVG files, so `svgFromModule()` takes the SVG out (nothing else accepted); the
+  "background" variant replaced "branded" to match the owner's example (white B on an orange circle). One app-wide
+  `CoinIconFeed` (store first, one download per coin, 4 at once, a miss asked again after 24 h, `renders()` check, full
+  storage tolerated); `CoinAvatar` (icon or letter badge at a fixed size, source mark in lists and search, outside
+  semantics) in the watchlist, search and chart title; the chart title reads "Binance · Spot" (kind translated) and is
+  one semantics node (`chartTitleSemantics()`).
+- SC-001 timing: the relative 10 % for building and scrolling failed beside the other test files (after three rounds:
+  avatars rebuild only for their own coin, the compiled SVG cache raised to 256, steadier measurement); the cost is
+  `flutter_svg` drawing, the feed adds nothing measurable. With the owner's approval the budget is now 1 ms per row
+  built or scrolled (measured about 0.3–0.6 ms), live updates within 10 % (0.96–1.03).
+- New integration group `icons` (device and web): BTC downloads and renders, an unknown ticker has no icon, negative
+  control; the web run proves the cross-origin access.
+- Documents: `specs/architecture.md` (components, flow "Showing a coin icon", classes, Stored Data, Decision Log),
+  `specs/README.md`, `CLAUDE.md`, the 014 wrapper table, dual design documents (actual scope, Verdict, Decision Log).
+
+**Status**
+- Branch `017-market-sources-icons`: all 36 tasks done and committed (US1 in `e4ec6f1`, US2 / US3 and the documents
+  after it); merged into `develop` on the owner's request (2026-11-29; the merge hook runs the integration tests).
+- `scripts/check.sh` passes: zero analyzer issues, all tests (1010), language check and script tests; assertion report:
+  3 changed lines in `test/tool/integration_manifest_test.dart` (five groups → six, six wrappers → seven, for the new
+  group `icons`); lock file: `flutter_svg` and five dependencies added, `xml` 7.1.0 → 7.0.1 (committed with US1).
+- `scripts/integration_test.sh` passed after US1 (both platforms, 157 s, owner data unchanged); it runs again in the
+  merge hook.
+- VS Code may still show "flutter_svg not found" until "Dart: Restart Analysis Server" (pubspec changed through Bash).
+
+**Next**
+1. Merge `develop` into `main` when the owner asks.
+2. 018: market sources (Bybit, Hyperliquid, Coinbase) through `MarketSource` / `listingOf()` and a symbol identity with
+   source and market.

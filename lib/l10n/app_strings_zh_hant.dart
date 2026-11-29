@@ -91,6 +91,10 @@ final class AppStringsZhHant extends AppStrings {
   String sourceAndKind(String source, String kind) => '$source · $kind';
 
   @override
+  String chartTitleSemantics(String symbol, String source, String kind) =>
+      '$symbol，$source，$kind';
+
+  @override
   String paneOff(String pane) => '$pane（未開啟）';
   @override
   String get moveUp => '上移';

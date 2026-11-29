@@ -36,6 +36,7 @@ void main() {
     CoinIconFeed? withFeed,
     bool noFeed = false,
     double size = 40,
+    bool showSource = false,
   }) =>
       tester.pumpWidget(
         MaterialApp(
@@ -46,6 +47,7 @@ void main() {
                 symbol: symbol,
                 size: size,
                 feed: noFeed ? null : (withFeed ?? feed),
+                showSource: showSource,
               ),
             ),
           ),
@@ -141,5 +143,75 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel(RegExp('BTC')), findsNothing);
     semantics.dispose();
+  });
+
+  group('the source overlay (017 US3)', () {
+    Finder ring() => find.byKey(const Key('coin-source'));
+    Finder sourceIcon() => find.byKey(const Key('coin-source-icon'));
+
+    testWidgets('40 % of the avatar, at its bottom-right, inside its box',
+        (tester) async {
+      await pumpAvatar(tester, 'BTCUSDT', showSource: true);
+      await tester.pumpAndSettle();
+      final avatar = find.byKey(_avatarKey);
+      expect(tester.getSize(avatar), const Size(40, 40));
+      final icon = tester.getSize(sourceIcon());
+      expect(icon.width, moreOrLessEquals(16));
+      expect(icon.height, moreOrLessEquals(16));
+      final ringSize = tester.getSize(ring());
+      expect(ringSize.width, moreOrLessEquals(40 * 0.48));
+      expect(ringSize.height, moreOrLessEquals(40 * 0.48));
+      expect(
+        tester.getBottomRight(ring()),
+        offsetMoreOrLessEquals(tester.getBottomRight(avatar)),
+      );
+      expect(
+        tester.getRect(ring()).center,
+        offsetMoreOrLessEquals(tester.getRect(sourceIcon()).center),
+      );
+    });
+
+    testWidgets('the ring is in the scaffold background colour',
+        (tester) async {
+      await pumpAvatar(tester, 'BTCUSDT', showSource: true);
+      await tester.pumpAndSettle();
+      final background =
+          Theme.of(tester.element(ring())).scaffoldBackgroundColor;
+      final box = tester.widget<DecoratedBox>(
+        find.descendant(of: ring(), matching: find.byType(DecoratedBox)).first,
+      );
+      expect(
+        box.decoration,
+        isA<BoxDecoration>()
+            .having((d) => d.color, 'color', background)
+            .having((d) => d.shape, 'shape', BoxShape.circle),
+      );
+    });
+
+    testWidgets('the badge carries the overlay too, at the same place',
+        (tester) async {
+      await pumpAvatar(tester, 'KASUSDT', showSource: true);
+      await tester.pumpAndSettle();
+      expect(badge(), findsOneWidget);
+      expect(sourceIcon(), findsOneWidget);
+      expect(tester.getBottomRight(ring()),
+          tester.getBottomRight(find.byKey(_avatarKey)));
+    });
+
+    testWidgets('only the source name is read', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpAvatar(tester, 'KASUSDT', showSource: true);
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('Binance'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('KAS')), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('no overlay unless asked', (tester) async {
+      await pumpAvatar(tester, 'BTCUSDT');
+      await tester.pumpAndSettle();
+      expect(ring(), findsNothing);
+      expect(sourceIcon(), findsNothing);
+    });
   });
 }

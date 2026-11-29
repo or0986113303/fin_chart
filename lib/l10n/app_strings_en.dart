@@ -92,6 +92,10 @@ final class AppStringsEn extends AppStrings {
   String sourceAndKind(String source, String kind) => '$source · $kind';
 
   @override
+  String chartTitleSemantics(String symbol, String source, String kind) =>
+      '$symbol, $source, $kind';
+
+  @override
   String paneOff(String pane) => '$pane (off)';
   @override
   String get moveUp => 'Move up';

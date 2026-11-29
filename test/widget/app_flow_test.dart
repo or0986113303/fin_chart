@@ -3810,4 +3810,147 @@ void main() {
       expect(text, contains('0xa3k5'));
     });
   });
+
+  group('chart source (017 US2)', () {
+    Future<void> openBtc(WidgetTester tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+    }
+
+    String sourceLine(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('chart-source'))).data!;
+
+    testWidgets('Traditional Chinese: the source as is, the kind translated',
+        (tester) async {
+      await openBtc(tester);
+      expect(
+          sourceLine(tester), zh.sourceAndKind('Binance', zh.marketKindSpot));
+      expect(sourceLine(tester), startsWith('Binance · '));
+      expect(find.byKey(const Key('chart-source-icon')), findsOneWidget);
+    });
+
+    testWidgets('English, and a language change changes only the kind',
+        (tester) async {
+      await openBtc(tester);
+      final zhLine = sourceLine(tester);
+      await state.setLanguage(AppLanguage.en);
+      await tester.pumpAndSettle();
+      expect(sourceLine(tester), 'Binance · Spot');
+      expect(zhLine.split(' · ').first, 'Binance');
+      expect(find.byKey(const Key('chart-source-icon')), findsOneWidget);
+    });
+
+    testWidgets('the source icon sits on the source line, after the symbol',
+        (tester) async {
+      await openBtc(tester);
+      final icon = find.byKey(const Key('chart-source-icon'));
+      final line = find.byKey(const Key('chart-source'));
+      final symbol = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('BTCUSDT'),
+      );
+      expect(tester.getTopLeft(icon).dy,
+          greaterThan(tester.getTopLeft(symbol).dy));
+      expect(tester.getTopRight(icon).dx,
+          lessThanOrEqualTo(tester.getTopLeft(line).dx));
+      expect(tester.getSize(icon).height, lessThanOrEqualTo(16));
+    });
+
+    testWidgets('a screen reader reads symbol, source and kind once',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await state.setLanguage(AppLanguage.en);
+      await openBtc(tester);
+      final data = tester
+          .getSemantics(find.byKey(const Key('chart-title')))
+          .getSemanticsData();
+      expect(data.label, 'BTCUSDT, Binance, Spot');
+      expect(find.bySemanticsLabel('Binance · Spot'), findsNothing);
+      expect(find.bySemanticsLabel('BTCUSDT'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('the Traditional Chinese reading uses its own placement',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await openBtc(tester);
+      final label = tester
+          .getSemantics(find.byKey(const Key('chart-title')))
+          .getSemanticsData()
+          .label;
+      expect(label,
+          zh.chartTitleSemantics('BTCUSDT', 'Binance', zh.marketKindSpot));
+      semantics.dispose();
+    });
+  });
+
+  group('source with every symbol (017 US3)', () {
+    Finder sourceIn(Finder avatar) => find.descendant(
+          of: avatar,
+          matching: find.byKey(const Key('coin-source-icon')),
+        );
+
+    testWidgets('rows carry the source mark inside the avatar box',
+        (tester) async {
+      await pumpApp(tester);
+      for (final symbol in ['BTCUSDT', 'ETHUSDT']) {
+        final avatar = find.byKey(ValueKey('avatar-$symbol'));
+        expect(sourceIn(avatar), findsOneWidget, reason: symbol);
+        final box = tester.getRect(avatar);
+        final mark = tester.getRect(
+          find.descendant(
+            of: avatar,
+            matching: find.byKey(const Key('coin-source')),
+          ),
+        );
+        expect(box.size, const Size(40, 40));
+        expect(box.contains(mark.topLeft), isTrue, reason: symbol);
+        expect(mark.right, moreOrLessEquals(box.right), reason: symbol);
+        expect(mark.bottom, moreOrLessEquals(box.bottom), reason: symbol);
+        // The title starts after the avatar box alone.
+        final title = tester.getTopLeft(find.text(symbol));
+        expect(title.dx, greaterThan(box.right), reason: symbol);
+      }
+    });
+
+    testWidgets('search results carry the source mark', (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.byKey(const Key('add-symbol')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('symbol-search-field')),
+        'sol',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        sourceIn(find.byKey(const ValueKey('search-avatar-SOLUSDT'))),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('the chart title shows the source on its own line only',
+        (tester) async {
+      await pumpApp(tester);
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      expect(sourceIn(find.byKey(const Key('chart-avatar'))), findsNothing);
+      expect(find.byKey(const Key('chart-source-icon')), findsOneWidget);
+    });
+
+    testWidgets('a screen reader reads the source name with each row',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpApp(tester);
+      for (final symbol in ['BTCUSDT', 'ETHUSDT']) {
+        final label = tester
+            .getSemantics(find.byKey(ValueKey('row-$symbol')))
+            .getSemanticsData()
+            .label;
+        expect(label, contains('Binance'), reason: label);
+        expect(RegExp(symbol).allMatches(label), hasLength(1), reason: label);
+      }
+      semantics.dispose();
+    });
+  });
 }

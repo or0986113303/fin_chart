@@ -45,17 +45,18 @@ shape, suffix table) vs Legacy: 3 delivery options plus bundled vs downloaded so
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/market_source.dart` (new) | yes | yes | |
-| `lib/data/coin_icon_repository.dart` (new) | yes | yes | |
-| `lib/data/settings_store.dart` | yes | yes | |
-| `lib/state/coin_icon_feed.dart` (new) | yes | yes | |
-| `lib/widgets/coin_avatar.dart` (new) | yes | yes | |
-| `lib/app.dart` | yes | yes | |
-| `lib/screens/watchlist_screen.dart`, `symbol_search_screen.dart`, `chart_screen.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `pubspec.yaml`, `assets/sources/` | yes | yes | |
-| `lib/screens/alerts_screen.dart` | no | no (open item) | |
-| `integration_test/src/` (group `icons`) | yes | yes | |
+| `lib/models/market_source.dart` (new) | yes | yes | yes |
+| `lib/data/coin_icon_repository.dart` (new) | yes | yes | yes, with `svgFromModule()` (neither predicted the module format) |
+| `lib/data/settings_store.dart` | yes | yes | yes, plus an injectable preferences function for the failing-storage test |
+| `lib/state/coin_icon_feed.dart` (new) | yes | yes | yes, plus the compiled SVG cache size |
+| `lib/widgets/coin_avatar.dart` (new) | yes | yes | yes |
+| `lib/app.dart`, `lib/main.dart` | `app.dart` only | `FinChartApp` only | both (`main.dart` passes the real repository, as for on-chain values) |
+| `lib/screens/watchlist_screen.dart`, `symbol_search_screen.dart`, `chart_screen.dart` | yes | yes | yes |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes, plus `chartTitleSemantics()` (neither predicted it) |
+| `lib/util/contrast.dart` (new), `lib/widgets/candle_chart.dart` | yes (after analysis F1) | no | yes |
+| `pubspec.yaml`, `pubspec.lock`, `assets/sources/`, `assets/licenses/` | yes | yes (no licence file) | yes; `xml` moved down to 7.0.1 |
+| `lib/screens/alerts_screen.dart` | no | no (open item) | no |
+| `integration_test/src/` (group `icons`), `specs/014-integration-tests/data-model.md`, `test/tool/integration_manifest_test.dart` | group only | group only | all three (the manifest test counts the groups and wrappers) |
 
 Diagrams: the legacy flow diagram made the steps after a download explicit (validate → store → may fail), which is
 where the two gaps (an SVG that does not parse, a full web storage) surfaced; the Spec Kit data model described the
@@ -74,9 +75,16 @@ states but not the storage outcome. The Spec Kit contract is more precise on key
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
+- Which document predicted the implementation better, and why: the Spec Kit documents, by a small margin: their
+  file list (after the analysis fixed F1) matched the changed files except `main.dart`, the manifest test and the
+  014 table, while the legacy document missed the contrast helper and the licence file. Neither predicted the two
+  largest surprises, both found only against the real service and the real renderer: the ES module format of the
+  icons and the cost of drawing SVGs in a 200-row list.
 - What the other format caught that this one missed: before implementation, the legacy document caught two failure
   paths the Spec Kit design missed (an SVG that does not render, a full web storage) and a screen reader duplication;
   folded into research D11–D13, the data model and the contract before `/speckit-tasks` (the alerts screen open item:
   D14, out of 017).
-- Recommendation: (after implementation)
+- Recommendation: keep both; the legacy document's flow diagram found failure paths (render check, full storage)
+  before any code, the Spec Kit documents carried the precise keys, sizes and texts. For a feature behind a new
+  external service, the setup task that checks the real service (T001 here) should come before the dual design
+  documents are compared, since it changed the design more than either document did.

@@ -197,4 +197,20 @@ classDiagram
 
 ## Decision Log
 
-Where the implementation differs from this design, and why. (Filled in after implementation.)
+Where the implementation differs from this design, and why.
+
+- Names follow the Spec Kit documents: `CoinIconFeed` (here `IconLoader`), `CoinIconRepository` /
+  `JsDelivrCoinIconRepository` (`IconService` / `CdnIconService`), `MarketSource` (`Source`), `coinIconMisses`
+  (`coinIconFailures`).
+- The icon service answers with ES modules, not SVG files (this design and the plan both assumed `.svg`): a pure
+  `svgFromModule()` takes the SVG out and accepts no other shape.
+- The "background" variant replaced "branded": the owner's example is Bitcoin's white "B" on an orange circle.
+- The SVG check "parses with the renderer" became `CoinIconFeed.renders()`, injectable for tests.
+- The avatar rebuilds only when its own coin's state changes and the compiled SVG cache was raised to 256 entries,
+  both found while measuring the 200-row list; neither was in this design.
+- The performance check of the test plan ("scroll timing within 10 %") became 1 ms per row for building and scrolling,
+  with the owner's approval, because the relative check was not stable beside the other test files; live updates keep
+  10 %.
+- The chart title's screen reader text has its own `AppStrings` member (`chartTitleSemantics()`), because the
+  Traditional Chinese placement uses a full-width comma.
+- The alerts screen open item: left out (research D14), as recommended here.

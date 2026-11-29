@@ -181,16 +181,16 @@ language switch changes only the kind; the screen reader reads symbol, source an
 
 ### Tests for User Story 2
 
-- [ ] T025 [US2] Flow tests in test/widget/app_flow_test.dart: `chart-source` text in Traditional Chinese
+- [X] T025 [US2] Flow tests in test/widget/app_flow_test.dart: `chart-source` text in Traditional Chinese
   (`AppStringsZhHant()`) and English (`Binance · Spot`), language switch, the Binance source icon in the title, one
   merged semantics label `"<SYMBOL>, Binance, <kind>"` (contract "UI"; spec US2 scenarios 1–3)
 
 ### Implementation for User Story 2
 
-- [ ] T026 [US2] lib/screens/chart_screen.dart: title = avatar + column (symbol `Text`, `chart-source` line with the
+- [X] T026 [US2] lib/screens/chart_screen.dart: title = avatar + column (symbol `Text`, `chart-source` line with the
   source icon from `listingOf(symbol).source.iconAsset` via `SvgPicture.asset`), wrapped in `MergeSemantics` /
   `Semantics(label: ...)` (research D9, D13)
-- [ ] T027 [US2] Run `scripts/check.sh`
+- [X] T027 [US2] Run `scripts/check.sh`
 
 **Checkpoint**: User Stories 1 and 2 work independently
 
@@ -205,18 +205,18 @@ scaffold background colour; the row text starts where it did; the screen reader 
 
 ### Tests for User Story 3
 
-- [ ] T028 [P] [US3] Widget tests in test/widget/coin_avatar_test.dart: the overlay's size (40 % of the avatar) and
+- [X] T028 [P] [US3] Widget tests in test/widget/coin_avatar_test.dart: the overlay's size (40 % of the avatar) and
   position (bottom-right inside the avatar box), the ring colour = scaffold background, present on the badge and the
   icon alike, avatar semantics label `Binance` only (contract "UI"; spec US3 scenario 1)
-- [ ] T029 [US3] Flow tests in test/widget/app_flow_test.dart: rows and search results carry the overlay; the row
+- [X] T029 [US3] Flow tests in test/widget/app_flow_test.dart: rows and search results carry the overlay; the row
   title's left edge is the same with and without the overlay (spec US3 scenarios 1–2)
 
 ### Implementation for User Story 3
 
-- [ ] T030 [US3] lib/widgets/coin_avatar.dart: `showSource` overlay (`Stack`, ring, `SvgPicture.asset` of
+- [X] T030 [US3] lib/widgets/coin_avatar.dart: `showSource` overlay (`Stack`, ring, `SvgPicture.asset` of
   `listingOf(symbol).source.iconAsset`), `Semantics(label: source.displayName)`; enabled in the watchlist and search,
   off in the chart title (which shows the source in its own line)
-- [ ] T031 [US3] Run `scripts/check.sh`
+- [X] T031 [US3] Run `scripts/check.sh`
 
 **Checkpoint**: all user stories independently functional
 
@@ -226,15 +226,15 @@ scaffold background colour; the row text starts where it did; the screen reader 
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T032 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, flow "Showing a coin
+- [X] T032 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, flow "Showing a coin
   icon", class diagrams, Stored Data, Decision Log 017) and add 017 to `specs/README.md`
-- [ ] T033 Dual design documents: update `format-comparison.md` with what the implementation actually changed
+- [X] T033 Dual design documents: update `format-comparison.md` with what the implementation actually changed
   (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`
-- [ ] T034 Update `CLAUDE.md`: Architecture lines (market_source, coin_icon_repository, coin_icon_feed, coin_avatar,
+- [X] T034 Update `CLAUDE.md`: Architecture lines (market_source, coin_icon_repository, coin_icon_feed, coin_avatar,
   util/contrast, tests), Market Data (the icon CDN and pinned version), Implementation Conventions (icons never
   awaited, feed passed through constructors), integration group `icons`, Roadmap
-- [ ] T035 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T036 Run `scripts/check.sh`
+- [X] T035 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T036 Run `scripts/check.sh`
 
 ---
 

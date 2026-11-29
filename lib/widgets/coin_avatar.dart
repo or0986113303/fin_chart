@@ -15,9 +15,22 @@ class CoinAvatar extends StatefulWidget {
     required this.symbol,
     required this.size,
     this.feed,
+    this.showSource = false,
   });
 
+  /// The source icon's diameter as a share of [size] (spec FR-006: about
+  /// 40 %).
+  static const double sourceShare = 0.4;
+
+  /// The ring around the source icon, in the scaffold background colour, as
+  /// a share of [size] on each side.
+  static const double ringShare = 0.04;
+
   final String symbol;
+
+  /// Whether the source icon is overlaid on the bottom-right corner (lists
+  /// and search, 017 US3); the chart title names the source on its own line.
+  final bool showSource;
 
   /// Width and height; never changes with the icon's state.
   final double size;
@@ -92,8 +105,49 @@ class _CoinAvatarState extends State<CoinAvatar> {
   @override
   Widget build(BuildContext context) => SizedBox.square(
         dimension: widget.size,
-        child: ExcludeSemantics(child: _picture()),
+        child: widget.showSource
+            ? Stack(
+                children: [
+                  Positioned.fill(child: ExcludeSemantics(child: _picture())),
+                  Positioned(right: 0, bottom: 0, child: _sourceMark(context)),
+                ],
+              )
+            : ExcludeSemantics(child: _picture()),
       );
+
+  /// The source icon in a ring of the scaffold background colour (spec
+  /// FR-006); a screen reader reads the source name only.
+  Widget _sourceMark(BuildContext context) {
+    final source = listingOf(widget.symbol).source;
+    final icon = widget.size * CoinAvatar.sourceShare;
+    final ring = widget.size * CoinAvatar.ringShare;
+    return Semantics(
+      label: source.displayName,
+      child: ExcludeSemantics(
+        child: SizedBox.square(
+          key: const Key('coin-source'),
+          dimension: icon + 2 * ring,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              shape: BoxShape.circle,
+            ),
+            child: Padding(
+              padding: EdgeInsets.all(ring),
+              child: ClipOval(
+                child: SvgPicture.asset(
+                  source.iconAsset,
+                  key: const Key('coin-source-icon'),
+                  width: icon,
+                  height: icon,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Widget _picture() {
     return switch (_state) {

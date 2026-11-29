@@ -78,6 +78,7 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
                     symbol: symbol,
                     size: _avatarSize,
                     feed: widget.icons,
+                    showSource: true,
                   ),
                   title: Text(symbol),
                   onTap: () => Navigator.of(context).pop(symbol),

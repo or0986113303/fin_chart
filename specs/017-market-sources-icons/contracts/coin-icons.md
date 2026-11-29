@@ -26,7 +26,9 @@ Badge letters and the coin picture are never in semantics (`ExcludeSemantics`); 
 
 `CoinAvatar` = the coin icon (`CoinIconReady`) or the fallback badge (any other state), clipped to a circle, plus the
 source icon overlaid at the bottom-right corner at 40 % of the size with a ring of the scaffold background colour
-(about 8 % of the size). Its size never changes when the state changes.
+(4 % of the size on each side, so the mark with its ring is 48 %, inside the avatar box; `showSource: true` in the
+watchlist and search, off in the chart title; keys `coin-source`, `coin-source-icon`). Its size never changes when
+the state changes.
 
 Fallback badge: circle in `badgeColor(key)`, `badgeLetters(symbol)` in black or white by luminance, font scaled to the
 size (3 letters fit).
@@ -38,5 +40,9 @@ size (3 letters fit).
 | `marketKindSpot` | Traditional Chinese for "spot" | `Spot` |
 | `marketKindPerpetual` | Traditional Chinese for "perpetual futures" | `Perpetual` |
 | `sourceAndKind(source, kind)` | `<source> · <kind>` | `<source> · <kind>` |
+| `chartTitleSemantics(symbol, source, kind)` (added in T026: the title's one semantics label) | `<symbol>`, `<source>`, `<kind>` joined by the full-width comma | `<symbol>, <source>, <kind>` |
+
+The chart title keys: `chart-title` (the merged semantics node), `chart-avatar`, `chart-source` (the source line text),
+`chart-source-icon` (14 px, clipped to a circle).
 
 Source names (`Binance`) and symbols are never translated.

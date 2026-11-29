@@ -117,6 +117,10 @@ abstract class AppStrings {
   /// name as is and the translated market [kind].
   String sourceAndKind(String source, String kind);
 
+  /// What a screen reader reads for the chart page title: the [symbol], the
+  /// [source] name as is and the translated market [kind], once each.
+  String chartTitleSemantics(String symbol, String source, String kind);
+
   // Indicator sheet.
 
   /// A pane name marked as not shown on the chart.
