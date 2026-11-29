@@ -2,8 +2,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../models/market_source.dart';
+import '../models/listing.dart';
 
+import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../indicators/bollinger.dart';
 import '../indicators/macd.dart';
@@ -40,7 +41,7 @@ class ChartScreen extends StatefulWidget {
     required this.symbol,
     this.initialInterval = ChartRoute.defaultInterval,
     required this.state,
-    required this.repository,
+    required this.hub,
     this.monitor,
     this.mvrv,
     this.icons,
@@ -68,17 +69,28 @@ class ChartScreen extends StatefulWidget {
   /// Interval shown first, e.g. restored from the URL after a page reload.
   final String initialInterval;
   final AppState state;
-  final MarketRepository repository;
+
+  /// The repositories of the offered markets (018).
+  final MarketHub hub;
+
+  /// The listing of [symbol] (a listing key), or null for a key that does not
+  /// parse (an unusual entry stored by an earlier version).
+  Listing? get listing => Listing.parse(symbol);
 
   @override
   State<ChartScreen> createState() => _ChartScreenState();
 }
 
 class _ChartScreenState extends State<ChartScreen> {
-  /// Loading, live updates and catching up of the shown candles.
+  /// Loading, live updates and catching up of the shown candles: the
+  /// listing's market and the symbol as its source names it; a key that does
+  /// not parse loads nothing and shows the load error.
   late final CandleFeed _feed = CandleFeed(
-    repository: widget.repository,
-    symbol: widget.symbol,
+    repository: switch (widget.listing) {
+      final listing? => widget.hub.repositoryOf(listing.market),
+      null => const UnavailableMarketRepository(),
+    },
+    symbol: widget.listing?.symbol ?? widget.symbol,
     interval: ChartScreen.intervals.contains(widget.initialInterval)
         ? widget.initialInterval
         : ChartRoute.defaultInterval,
@@ -134,7 +146,7 @@ class _ChartScreenState extends State<ChartScreen> {
   /// do not wait for on-chain values (SC-003).
   void _ensureMvrv() {
     final feed = widget.mvrv;
-    final asset = baseAssetOf(widget.symbol);
+    final asset = mvrvAssetOf(widget.symbol);
     bool skip() =>
         !mounted ||
         feed == null ||
@@ -441,14 +453,17 @@ class _ChartScreenState extends State<ChartScreen> {
   /// the source line (`chart-source`: the source's icon, its name as is and
   /// the translated market kind), read by a screen reader as one label.
   Widget _title(BuildContext context, AppStrings strings) {
-    final listing = listingOf(widget.symbol);
-    final source = listing.source.displayName;
-    final kind = strings.marketKind(listing.kind);
+    final listing = widget.listing;
+    final market = listing?.market ?? Market.binanceSpot;
+    // The symbol as its source names it; the source line names the source.
+    final symbol = listing?.symbol ?? widget.symbol;
+    final source = market.source.displayName;
+    final kind = strings.marketKind(market.kind);
     final small = Theme.of(context).textTheme.labelSmall;
     return Semantics(
       key: const Key('chart-title'),
       container: true,
-      label: strings.chartTitleSemantics(widget.symbol, source, kind),
+      label: strings.chartTitleSemantics(symbol, source, kind),
       child: ExcludeSemantics(
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -465,13 +480,13 @@ class _ChartScreenState extends State<ChartScreen> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(widget.symbol, overflow: TextOverflow.ellipsis),
+                  Text(symbol, overflow: TextOverflow.ellipsis),
                   Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       ClipOval(
                         child: SvgPicture.asset(
-                          listing.source.iconAsset,
+                          market.source.iconAsset,
                           key: const Key('chart-source-icon'),
                           width: _sourceIconSize,
                           height: _sourceIconSize,
@@ -582,7 +597,7 @@ class _ChartScreenState extends State<ChartScreen> {
           return null;
         }
         final feed = widget.mvrv;
-        final asset = baseAssetOf(widget.symbol);
+        final asset = mvrvAssetOf(widget.symbol);
         if (feed == null ||
             asset == null ||
             feed.support(widget.symbol) == MvrvSupport.unsupported) {

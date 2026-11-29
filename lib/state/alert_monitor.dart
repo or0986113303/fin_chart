@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/alert_notifier.dart';
+import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/drawing.dart';
+import '../models/listing.dart';
 import '../util/format.dart';
 import 'app_state.dart';
 
@@ -50,7 +52,7 @@ class AlertFiring {
 class AlertMonitor extends ChangeNotifier {
   AlertMonitor({
     required this.state,
-    required this.repository,
+    required this.hub,
     required this.notifier,
     DateTime Function()? now,
   }) : _now = now ?? (() => DateTime.now().toUtc()) {
@@ -60,7 +62,13 @@ class AlertMonitor extends ChangeNotifier {
   }
 
   final AppState state;
-  final MarketRepository repository;
+
+  /// The repositories of the offered markets (018).
+  final MarketHub hub;
+
+  /// The Binance spot repository: until the monitor works per market (018
+  /// T044), only alerts of Binance spot keys are watched.
+  MarketRepository get repository => hub.repositoryOf(Market.binanceSpot);
   final AlertNotifier notifier;
   final DateTime Function() _now;
 
@@ -138,7 +146,10 @@ class AlertMonitor extends ChangeNotifier {
 
   /// Keeps one subscription for [symbols], replaced when the set changes.
   void _follow() {
-    final next = symbols;
+    final next = {
+      for (final key in symbols)
+        if (Listing.parse(key)?.market == Market.binanceSpot) key,
+    };
     if (setEquals(next, _watched)) {
       return;
     }

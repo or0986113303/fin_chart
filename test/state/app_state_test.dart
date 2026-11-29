@@ -614,6 +614,46 @@ void main() {
     expect(reloaded.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
   });
 
+  test('addSymbol takes listing keys of every market (018)', () async {
+    final state = await loadState();
+    for (final key in [
+      'bybit-spot:KASUSDT',
+      'bybit-perpetual:BTCUSDT',
+      'hyperliquid-spot:HYPE/USDC',
+      'hyperliquid-perpetual:kPEPE',
+      'coinbase-spot:BTC-USD',
+    ]) {
+      expect(await state.addSymbol(key), isTrue, reason: key);
+      expect(await state.addSymbol(key), isFalse, reason: '$key twice');
+    }
+    expect(state.watchlist, [
+      'BTCUSDT',
+      'ETHUSDT',
+      'bybit-spot:KASUSDT',
+      'bybit-perpetual:BTCUSDT',
+      'hyperliquid-spot:HYPE/USDC',
+      'hyperliquid-perpetual:kPEPE',
+      'coinbase-spot:BTC-USD',
+    ]);
+    final reloaded = await loadState();
+    expect(reloaded.watchlist, state.watchlist);
+  });
+
+  test('addSymbol rejects invalid listing keys and keeps the list', () async {
+    final state = await loadState();
+    for (final key in [
+      'nope:BTCUSDT',
+      'binance-spot:BTCUSDT',
+      'bybit-spot:kasusdt',
+      'coinbase-spot:BTCUSD',
+      'hyperliquid-spot:HYPE',
+      'BTC USDT',
+    ]) {
+      expect(await state.addSymbol(key), isFalse, reason: key);
+    }
+    expect(state.watchlist, ['BTCUSDT', 'ETHUSDT']);
+  });
+
   test('removing a symbol is persisted', () async {
     final state = await loadState();
     await state.removeSymbol('BTCUSDT');

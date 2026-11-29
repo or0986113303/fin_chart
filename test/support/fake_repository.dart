@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:fin_chart/data/market_hub.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/day_open.dart';
+import 'package:fin_chart/models/listing.dart';
+
+/// A hub that offers only Binance spot, served by [repository] (018: the
+/// feeds take a [MarketHub]; tests of one market use this).
+MarketHub binanceHub(MarketRepository repository) =>
+    MarketHub({Market.binanceSpot: repository});
 
 /// Market data source for tests: sine-wave candles (one per day from
 /// 2024-01-01 UTC), fixed prices, and, after [enableLive], live streams the

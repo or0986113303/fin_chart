@@ -95,6 +95,25 @@ final class AppStringsZhHant extends AppStrings {
       '$symbol，$source，$kind';
 
   @override
+  String get perpetualMark => '永續';
+
+  @override
+  String get searchAll => '全部';
+
+  @override
+  String searchFailed(String source) => '無法搜尋 $source';
+
+  @override
+  String get searchRetry => '重試';
+
+  @override
+  String get rowNotLive => '未即時更新';
+
+  @override
+  String listingTitle(String symbol, String source, String? kind) =>
+      kind == null ? '$symbol · $source' : '$symbol · $source · $kind';
+
+  @override
   String paneOff(String pane) => '$pane（未開啟）';
   @override
   String get moveUp => '上移';

@@ -537,6 +537,12 @@ class _TestSocket implements LiveSocket {
   @override
   final Stream<String> messages;
 
+  /// Messages the repository sent; Binance sends none (018).
+  final List<String> sent = [];
+
+  @override
+  void send(String message) => sent.add(message);
+
   @override
   Future<void> close() async {}
 }

@@ -311,3 +311,24 @@ These come from reading the current code against the spec; they are checked agai
 ## Decision Log
 
 Where the implementation differs from this design, and why. (Filled in during and after implementation.)
+
+- 2026-11-29 (T003): `scripts/test.sh` without arguments runs the timing tests (`*_perf_test.dart`) after the other
+  tests with `--concurrency=1` (owner choice): the 017 icons timing test failed twice under the load of parallel
+  test isolates while passing alone; no budget or measurement changed.
+- 2026-11-29 (T004 / T013): a bare (Binance spot) key accepts any non-empty upper-cased text without `:` or white
+  space, not only `[A-Z0-9]{1,20}`: earlier versions stored whatever `addSymbol()` upper-cased, so this keeps FR-003
+  for every stored entry (data-model.md updated).
+- 2026-11-29 (T018 / T020 / T021): `ChartRoute.symbol`, `CoinAvatar.symbol` and `MvrvFeed.support(symbol)` keep their
+  names and now hold listing keys, as `AppState`'s `String symbol` parameters do, instead of the `ChartRoute(key)` /
+  `CoinAvatar(listing:)` / `support(asset)` of data-model.md: no caller changes. `mvrvAssetOf(key)` (Coin Metrics
+  asset) and `iconCoinOf(key)` (icon and badge coin) derive the coin from `Listing.coin`; `badgeLetters()` takes a
+  listing key and gives the same letters for a bare symbol. The Binance chart URL keeps its earlier pattern
+  (`[A-Z0-9]{1,20}`), so the 017 route tests hold unchanged.
+- 2026-11-29 (T023 / T024): Phase 2 gives `PriceFeed` and `AlertMonitor` the hub but hands only Binance spot keys to the
+  Binance repository (other keys would reach the Binance stream and could get the whole connection rejected); the
+  per-market work and key translation follow test-first in T034 / T044. `MarketHub.repositoryOf()` returns an
+  `UnavailableMarketRepository` (every fetch a network error, empty streams) for a market not offered, and
+  `ChartScreen` uses it for a key that does not parse, so no listing ever reads another market's data. Tests of one
+  market use `binanceHub(repository)` from `test/support/fake_repository.dart`; the multi-market `FinChartApp` helper
+  of T024 is added with its first use in T030. The `listingOf()` test of 017 became the equivalent `Listing.parse`
+  test (the empty symbol, never storable, is now an invalid key).

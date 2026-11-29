@@ -96,6 +96,25 @@ final class AppStringsEn extends AppStrings {
       '$symbol, $source, $kind';
 
   @override
+  String get perpetualMark => 'Perp';
+
+  @override
+  String get searchAll => 'All';
+
+  @override
+  String searchFailed(String source) => 'Could not search $source';
+
+  @override
+  String get searchRetry => 'Retry';
+
+  @override
+  String get rowNotLive => 'Not live';
+
+  @override
+  String listingTitle(String symbol, String source, String? kind) =>
+      kind == null ? '$symbol · $source' : '$symbol · $source · $kind';
+
+  @override
   String paneOff(String pane) => '$pane (off)';
   @override
   String get moveUp => 'Move up';

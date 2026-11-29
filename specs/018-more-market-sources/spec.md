@@ -35,6 +35,10 @@ they decide this feature:
   candles (working, not documented). What should Coinbase offer? → A: all five intervals (15 minutes, 1 hour, 4 hours,
   1 day, 1 week). No source lacks an interval, so the disabled-interval story of the first draft is dropped; a later
   source that lacks one brings that behaviour back with its own spec.
+- Q (2026-11-29, found by the integration run): the Advanced Trade REST API answers browsers of a few origins only, so
+  the web app cannot load Coinbase from it; the Exchange API allows every origin but has no 4-hour or weekly candles.
+  How should Coinbase work? → A: the Exchange API on both platforms; 4-hour candles are built from hours and weekly
+  candles from days, so all five intervals stay (research D5 revision).
 
 ## User Scenarios & Testing *(mandatory)*
 

@@ -65,6 +65,26 @@ void main() {
       expect(sorted(ListSort.manual), manual);
     });
 
+    test('listing keys sort by the shown symbol, not the key (018)', () {
+      expect(
+        sorted(
+          const ListSort(SortKey.name),
+          list: [
+            'bybit-spot:KASUSDT',
+            'ETHUSDT',
+            'coinbase-spot:BTC-USD',
+            'hyperliquid-perpetual:kPEPE',
+          ],
+        ),
+        [
+          'coinbase-spot:BTC-USD',
+          'ETHUSDT',
+          'bybit-spot:KASUSDT',
+          'hyperliquid-perpetual:kPEPE',
+        ],
+      );
+    });
+
     test('names are compared ignoring case', () {
       expect(sorted(const ListSort(SortKey.name)), [
         'ADAUSDT',

@@ -1,0 +1,330 @@
+import 'package:fin_chart/app.dart';
+import 'package:fin_chart/data/market_repository.dart';
+import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/l10n/app_strings_en.dart';
+import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
+import 'package:fin_chart/util/format.dart';
+import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/listing.dart';
+import 'package:fin_chart/models/market_source.dart';
+import 'package:fin_chart/screens/symbol_search_screen.dart';
+import 'package:fin_chart/state/app_state.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_repository.dart';
+
+/// Widget flows of 018 (more market sources) with one fake per market.
+void main() {
+  const en = AppStringsEn();
+  late AppState state;
+  late Map<Market, FakeRepository> fakes;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    state = AppState(SettingsStore());
+    await state.load();
+    await state.setLanguage(AppLanguage.en);
+    fakes = {
+      Market.binanceSpot: FakeRepository()..enableLive(),
+      Market.bybitSpot: FakeRepository()
+        ..enableLive()
+        ..prices = {'KASUSDT': 0.1, 'BTCUSDT': 50010},
+      Market.bybitPerpetual: FakeRepository()
+        ..enableLive()
+        ..prices = {'KASUSDT': 0.1001, 'BTCUSDT': 50020},
+      Market.hyperliquidPerpetual: FakeRepository()
+        ..enableLive()
+        ..prices = {'kPEPE': 0.0033, 'BTC': 50030},
+      Market.hyperliquidSpot: FakeRepository()
+        ..enableLive()
+        ..prices = {'HYPE/USDC': 30},
+      Market.coinbaseSpot: FakeRepository()
+        ..enableLive()
+        ..prices = {'BTC-USD': 50040},
+    };
+  });
+
+  /// The app with a fake for each of the six markets.
+  Future<void> pumpMarkets(WidgetTester tester) async {
+    await tester.pumpWidget(FinChartApp(
+      state: state,
+      repository: fakes[Market.binanceSpot]!,
+      markets: {
+        for (final e in fakes.entries)
+          if (e.key != Market.binanceSpot) e.key: e.value,
+      },
+    ));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(WidgetTester tester, String key) async {
+    await tester.tap(find.byKey(Key(key)));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> openSearch(WidgetTester tester, String query) async {
+    await tapKey(tester, 'add-symbol');
+    await tester.enterText(find.byKey(const Key('symbol-search-field')), query);
+    await tester.pumpAndSettle();
+  }
+
+  Finder result(String key) => find.byKey(ValueKey('search-result-$key'));
+
+  group('search across markets (018 US1)', () {
+    testWidgets(
+        '"KAS" lists Bybit spot and perpetual with avatars, source marks and '
+        'the perpetual mark', (tester) async {
+      await pumpMarkets(tester);
+      await openSearch(tester, 'KAS');
+      for (final key in ['bybit-spot:KASUSDT', 'bybit-perpetual:KASUSDT']) {
+        expect(result(key), findsOneWidget, reason: key);
+        expect(find.byKey(ValueKey('search-avatar-$key')), findsOneWidget);
+        expect(
+            find.descendant(
+              of: find.byKey(ValueKey('search-avatar-$key')),
+              matching: find.byKey(const Key('coin-source')),
+            ),
+            findsOneWidget);
+      }
+      expect(find.byKey(const ValueKey('search-perp-bybit-perpetual:KASUSDT')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('search-perp-bybit-spot:KASUSDT')),
+          findsNothing);
+      expect(
+          find.descendant(
+            of: result('bybit-spot:KASUSDT'),
+            matching: find.text(en.sourceAndKind('Bybit', en.marketKindSpot)),
+          ),
+          findsOneWidget);
+      expect(find.text(en.perpetualMark), findsOneWidget);
+    });
+
+    testWidgets('source and kind chips narrow the results', (tester) async {
+      await pumpMarkets(tester);
+      await openSearch(tester, 'btc');
+      const all = [
+        'BTCUSDT',
+        'bybit-spot:BTCUSDT',
+        'bybit-perpetual:BTCUSDT',
+        'hyperliquid-perpetual:BTC',
+        'coinbase-spot:BTC-USD',
+      ];
+      for (final key in all) {
+        expect(result(key), findsOneWidget, reason: key);
+      }
+      for (final id in ['all', 'binance', 'bybit', 'hyperliquid', 'coinbase']) {
+        expect(find.byKey(ValueKey('search-source-$id')), findsOneWidget);
+      }
+
+      await tapKey(tester, 'search-source-bybit');
+      expect(result('bybit-spot:BTCUSDT'), findsOneWidget);
+      expect(result('bybit-perpetual:BTCUSDT'), findsOneWidget);
+      expect(result('BTCUSDT'), findsNothing);
+      expect(result('coinbase-spot:BTC-USD'), findsNothing);
+
+      await tapKey(tester, 'search-kind-perpetual');
+      expect(result('bybit-perpetual:BTCUSDT'), findsOneWidget);
+      expect(result('bybit-spot:BTCUSDT'), findsNothing);
+
+      await tapKey(tester, 'search-source-all');
+      expect(result('bybit-perpetual:BTCUSDT'), findsOneWidget);
+      expect(result('hyperliquid-perpetual:BTC'), findsOneWidget);
+      expect(result('BTCUSDT'), findsNothing);
+
+      await tapKey(tester, 'search-kind-spot');
+      expect(result('BTCUSDT'), findsOneWidget);
+      expect(result('coinbase-spot:BTC-USD'), findsOneWidget);
+      expect(result('hyperliquid-perpetual:BTC'), findsNothing);
+    });
+
+    testWidgets('kpepe and KPEPE both find Hyperliquid kPEPE', (tester) async {
+      await pumpMarkets(tester);
+      await openSearch(tester, 'kpepe');
+      expect(result('hyperliquid-perpetual:kPEPE'), findsOneWidget);
+      await tester.enterText(
+          find.byKey(const Key('symbol-search-field')), 'KPEPE');
+      await tester.pumpAndSettle();
+      expect(result('hyperliquid-perpetual:kPEPE'), findsOneWidget);
+    });
+
+    testWidgets('choosing a result adds its listing key', (tester) async {
+      await pumpMarkets(tester);
+      await openSearch(tester, 'KAS');
+      await tester.tap(result('bybit-spot:KASUSDT'));
+      await tester.pumpAndSettle();
+      expect(state.watchlist, contains('bybit-spot:KASUSDT'));
+    });
+
+    testWidgets('a typed symbol confirmed without a result is Binance spot',
+        (tester) async {
+      await pumpMarkets(tester);
+      await openSearch(tester, 'xyzusdt');
+      expect(find.text(en.searchNoMatch), findsOneWidget);
+      await tester.testTextInput.receiveAction(TextInputAction.done);
+      await tester.pumpAndSettle();
+      expect(state.watchlist, contains('XYZUSDT'));
+    });
+  });
+
+  group('search when a market fails (018 US4)', () {
+    testWidgets(
+        'the failed market is named with a retry; the others still list',
+        (tester) async {
+      fakes[Market.bybitSpot]!.pricesError =
+          const MarketDataException.network('offline');
+      await pumpMarkets(tester);
+      await openSearch(tester, 'KAS');
+      expect(find.byKey(const ValueKey('search-failed-bybit-spot')),
+          findsOneWidget);
+      expect(
+          find.text(
+              en.searchFailed(en.sourceAndKind('Bybit', en.marketKindSpot))),
+          findsOneWidget);
+      expect(result('bybit-perpetual:KASUSDT'), findsOneWidget);
+      expect(result('bybit-spot:KASUSDT'), findsNothing);
+
+      fakes[Market.bybitSpot]!.pricesError = null;
+      await tapKey(tester, 'search-retry-bybit-spot');
+      expect(
+          find.byKey(const ValueKey('search-failed-bybit-spot')), findsNothing);
+      expect(result('bybit-spot:KASUSDT'), findsOneWidget);
+    });
+  });
+
+  group('rows and charts of other markets (018 US1)', () {
+    const perp = 'bybit-perpetual:KASUSDT';
+    const spot = 'bybit-spot:KASUSDT';
+
+    Finder inRow(String key, Finder matching) => find.descendant(
+          of: find.byKey(ValueKey('row-$key')),
+          matching: matching,
+        );
+
+    String priceLegend(WidgetTester tester) =>
+        tester.widget<Text>(find.byKey(const Key('price-legend'))).data!;
+
+    testWidgets(
+        'a row shows the source symbol, price, change, avatar and, for '
+        'perpetuals, the perpetual mark', (tester) async {
+      await state.addSymbol(perp);
+      await state.addSymbol(spot);
+      await pumpMarkets(tester);
+      expect(inRow(perp, find.text('KASUSDT')), findsOneWidget);
+      expect(find.text(perp), findsNothing, reason: 'the key is not shown');
+      expect(inRow(perp, find.text(formatPrice(0.1001))), findsOneWidget);
+      expect(
+          inRow(perp, find.byKey(const Key('change-$perp'))), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('change-$perp'))).data,
+          formatPercent(2));
+      expect(find.byKey(const ValueKey('avatar-$perp')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-perp-$perp')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-perp-$spot')), findsNothing);
+      expect(
+          tester
+              .widget<Text>(find.byKey(const ValueKey('row-perp-$perp')))
+              .data,
+          en.perpetualMark);
+      // The repositories got source symbols.
+      expect(fakes[Market.bybitPerpetual]!.priceWatchArgs.last, {'KASUSDT'});
+    });
+
+    testWidgets(
+        'the chart loads the market\'s candles on all five intervals and '
+        'names the source and kind in both languages', (tester) async {
+      await state.addSymbol(perp);
+      await pumpMarkets(tester);
+      await tester.tap(inRow(perp, find.text('KASUSDT')));
+      await tester.pumpAndSettle();
+      final fake = fakes[Market.bybitPerpetual]!;
+      expect(fake.candleFetchArgs.last, ('KASUSDT', '1d'));
+      expect(fakes[Market.binanceSpot]!.candleFetches, 0);
+      expect(
+          find.descendant(
+              of: find.byKey(const Key('chart-title')),
+              matching: find.text('KASUSDT')),
+          findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const Key('chart-source'))).data,
+          en.sourceAndKind('Bybit', en.marketKindPerpetual));
+
+      for (final interval in ['15m', '1h', '4h', '1w', '1d']) {
+        await tester.tap(find.widgetWithText(ChoiceChip, interval));
+        await tester.pumpAndSettle();
+        expect(fake.candleFetchArgs.last, ('KASUSDT', interval));
+      }
+
+      await state.setLanguage(AppLanguage.zhHant);
+      await tester.pumpAndSettle();
+      const zh = AppStringsZhHant();
+      expect(tester.widget<Text>(find.byKey(const Key('chart-source'))).data,
+          zh.sourceAndKind('Bybit', zh.marketKindPerpetual));
+    });
+
+    testWidgets('a live price and a live candle update the row and the chart',
+        (tester) async {
+      await state.addSymbol(perp);
+      await pumpMarkets(tester);
+      final fake = fakes[Market.bybitPerpetual]!;
+      fake.pushPrice('KASUSDT', 0.25);
+      await tester.pumpAndSettle();
+      expect(inRow(perp, find.text(formatPrice(0.25))), findsOneWidget);
+
+      await tester.tap(inRow(perp, find.text('KASUSDT')));
+      await tester.pumpAndSettle();
+      fake.pushCandle(FakeRepository.candleAt(299, close: 0.3125),
+          symbol: 'KASUSDT');
+      await tester.pumpAndSettle();
+      expect(priceLegend(tester), contains(formatPrice(0.3125)));
+    });
+
+    testWidgets('a reconnect of the market shows live-offline and catches up',
+        (tester) async {
+      await state.addSymbol(perp);
+      await pumpMarkets(tester);
+      final fake = fakes[Market.bybitPerpetual]!;
+      final fetches = fake.priceFetches;
+      fake.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('live-offline')), findsOneWidget);
+
+      fake
+        ..pushPriceStatus(LiveStatus.live)
+        ..pushPriceResumed();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('live-offline')), findsNothing);
+      expect(fake.priceFetches, fetches + 1);
+    });
+  });
+
+  group('searchListings', () {
+    final catalogs = {
+      Market.binanceSpot: [for (var i = 0; i < 150; i++) 'C${i}USDT'],
+      Market.hyperliquidPerpetual: ['kPEPE', 'BTC'],
+      Market.coinbaseSpot: ['BTC-USD'],
+    };
+
+    test('at most 100 results', () {
+      expect(searchListings(catalogs, ''), hasLength(100));
+      expect(searchListings(catalogs, 'C1'), hasLength(61));
+    });
+
+    test('the symbol or the coin matches, ignoring case on both sides', () {
+      expect(searchListings(catalogs, 'kpepe').map((l) => l.key),
+          ['hyperliquid-perpetual:kPEPE']);
+      expect(searchListings(catalogs, 'btc').map((l) => l.key),
+          ['hyperliquid-perpetual:BTC', 'coinbase-spot:BTC-USD']);
+    });
+
+    test('source and kind narrow the results', () {
+      expect(
+          searchListings(catalogs, 'btc', source: MarketSource.coinbase)
+              .map((l) => l.key),
+          ['coinbase-spot:BTC-USD']);
+      expect(
+          searchListings(catalogs, 'btc', kind: MarketKind.perpetual)
+              .map((l) => l.key),
+          ['hyperliquid-perpetual:BTC']);
+    });
+  });
+}

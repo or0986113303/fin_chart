@@ -6,10 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import 'data/alert_notifier.dart';
 import 'data/coin_icon_repository.dart';
+import 'data/market_hub.dart';
 import 'data/market_repository.dart';
 import 'data/onchain_repository.dart';
 import 'l10n/app_strings.dart';
 import 'models/app_language.dart';
+import 'models/listing.dart';
 import 'routing/app_routes.dart';
 import 'screens/alerts_screen.dart';
 import 'screens/chart_screen.dart';
@@ -45,13 +47,20 @@ class FinChartApp extends StatefulWidget {
     super.key,
     required this.state,
     required this.repository,
+    this.markets,
     this.notifier,
     this.onChain,
     this.coinIcons,
   });
 
   final AppState state;
+
+  /// The Binance spot market (as before 018).
   final MarketRepository repository;
+
+  /// Further markets (018): they are added to, or replace, the Binance spot
+  /// [repository] in the app's [MarketHub]; none means Binance spot only.
+  final Map<Market, MarketRepository>? markets;
 
   /// On-chain values for the MVRV Z-Score sub-pane; none means no asset is
   /// supported (tests that do not pass a fake never reach the network).
@@ -70,10 +79,16 @@ class FinChartApp extends StatefulWidget {
 }
 
 class _FinChartAppState extends State<FinChartApp> {
+  /// The repositories of the offered markets (018 research D2).
+  late final MarketHub _hub = MarketHub({
+    Market.binanceSpot: widget.repository,
+    ...?widget.markets,
+  });
+
   /// Watches the alerts of every symbol while the app runs, also hidden.
   late final AlertMonitor _monitor = AlertMonitor(
     state: widget.state,
-    repository: widget.repository,
+    hub: _hub,
     notifier: widget.notifier ?? platformAlertNotifier(),
   );
 
@@ -146,14 +161,14 @@ class _FinChartAppState extends State<FinChartApp> {
       builder: (_) => switch (route) {
         HomeRoute() => WatchlistScreen(
             state: _state,
-            repository: widget.repository,
+            hub: _hub,
             icons: _icons,
           ),
         ChartRoute(:final symbol, :final interval) => ChartScreen(
             symbol: symbol,
             initialInterval: interval,
             state: _state,
-            repository: widget.repository,
+            hub: _hub,
             monitor: _monitor,
             mvrv: _mvrv,
             icons: _icons,

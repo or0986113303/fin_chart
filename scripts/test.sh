@@ -1,6 +1,12 @@
 #!/usr/bin/env bash
 # Run the unit and widget tests and save the full output in .dev/logs/.
 # Usage: scripts/test.sh [extra flutter test arguments, e.g. test/indicators]
+#
+# Without arguments (as scripts/check.sh calls it) the timing tests
+# (test/**/*_perf_test.dart) run after all other tests, on their own and one
+# file at a time, so the load of parallel test isolates never decides a timing
+# budget (owner decision 2026-11-29, 018). With arguments, flutter test gets
+# them unchanged.
 set -uo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/_env.sh"
 cd "$PROJECT_DIR"
@@ -8,8 +14,23 @@ cd "$PROJECT_DIR"
 stamp="$(date +%Y%m%d-%H%M%S)"
 log="$LOG_DIR/test-$stamp.log"
 
-flutter test --reporter expanded "$@" 2>&1 | strip_ansi | tee "$log"
-status=${PIPESTATUS[0]}
+if [ "$#" -gt 0 ]; then
+  flutter test --reporter expanded "$@" 2>&1 | strip_ansi | tee "$log"
+  status=${PIPESTATUS[0]}
+else
+  mapfile -t perf < <(find test -name '*_perf_test.dart' | sort)
+  mapfile -t rest < <(find test -name '*_test.dart' ! -name '*_perf_test.dart' | sort)
+  flutter test --reporter expanded "${rest[@]}" 2>&1 | strip_ansi | tee "$log"
+  status=${PIPESTATUS[0]}
+  if [ "${#perf[@]}" -gt 0 ]; then
+    echo "[test] Timing tests on their own: ${perf[*]}" | tee -a "$log"
+    flutter test --reporter expanded --concurrency=1 "${perf[@]}" 2>&1 | strip_ansi | tee -a "$log"
+    perf_status=${PIPESTATUS[0]}
+    if [ "$status" -eq 0 ]; then
+      status=$perf_status
+    fi
+  fi
+fi
 
 cp "$log" "$LOG_DIR/test-latest.log"
 {

@@ -2,31 +2,42 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 
+import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../models/day_open.dart';
+import '../models/listing.dart';
 
-/// Prices for the watchlist page: the fetched prices of every symbol,
-/// overlaid with live prices of the watchlist symbols, and the change of
-/// each watchlist symbol since 00:00 UTC.
+/// Prices for the watchlist page: the price of every watched listing and its
+/// change since 00:00 UTC, keyed by listing key, per market (018 research
+/// D9, D10).
 ///
-/// Like `CandleFeed`, the live stream is opened before every fetch and the
-/// prices that arrive during the fetch are applied after it, so a buffered
-/// (newer) price wins over the fetched one.
+/// Per market in use there is one live stream, one price fetch and one
+/// day-open loop. Repositories speak source symbols, this feed speaks
+/// listing keys: keys are turned into `Listing.symbol` for the repository and
+/// its answers back into keys of that market; a source symbol not watched is
+/// dropped.
 ///
-/// The day opens are fetched after every price fetch (whatever its result),
-/// retried after [dayOpenRetryDelays] when the fetch fails, and fetched
-/// again shortly after every 00:00 UTC.
+/// Like `CandleFeed`, a market's live stream is opened before every fetch
+/// and the prices that arrive during the fetch are applied after it, so a
+/// buffered (newer) price wins over the fetched one.
+///
+/// Day opens are fetched after every price fetch of a market (whatever its
+/// result), only for rows without an open of the current UTC day, and merged;
+/// a failed fetch, or rows still missing after a successful one, are retried
+/// after [dayOpenRetryDelays]; every row is fetched again shortly after
+/// every 00:00 UTC.
 class PriceFeed extends ChangeNotifier {
-  PriceFeed({required this.repository, DateTime Function()? now})
+  PriceFeed({required this.hub, DateTime Function()? now})
       : now = now ?? DateTime.now;
 
-  final MarketRepository repository;
+  /// The repositories of the offered markets.
+  final MarketHub hub;
 
   /// The clock (replaced in tests); used in UTC.
   final DateTime Function() now;
 
-  /// Waits before the retries of a failed day-open fetch; after the last one
-  /// fails, day opens of an earlier day are dropped.
+  /// Waits before the retries of a day-open fetch that failed or left rows
+  /// missing; after the last one, day opens of an earlier day are dropped.
   static const List<Duration> dayOpenRetryDelays = [
     Duration(seconds: 2),
     Duration(seconds: 4),
@@ -37,78 +48,85 @@ class PriceFeed extends ChangeNotifier {
   static const Duration afterMidnight = Duration(seconds: 1);
 
   Map<String, double> _prices = const {};
-  Object? _error;
-  LiveStatus? _status;
+  Map<String, DayOpen> _dayOpens = const {};
 
   Set<String>? _symbols;
-  StreamSubscription<LiveEvent<PriceUpdate>>? _subscription;
-  int _requestId = 0;
-  bool _fetching = false;
-  final Map<String, double> _buffer = {};
+  final Map<Market, _MarketFeed> _markets = {};
   bool _disposed = false;
   bool _paused = false;
 
-  Map<String, DayOpen> _dayOpens = const {};
-  int _dayRequestId = 0;
-  int _dayRetries = 0;
-  Timer? _dayRetryTimer;
-  Timer? _midnightTimer;
-
-  /// All prices from the last fetch, overlaid with live prices (the symbol
-  /// search reads the keys).
+  /// The prices of the watched listings, overlaid with live prices.
   Map<String, double> get prices => _prices;
 
-  /// Error of the last price fetch; day-open failures never set it.
-  Object? get error => _error;
+  /// The first error of the last price fetch of a market in use, in [Market]
+  /// order; day-open failures never set it.
+  Object? get error => [
+        for (final m in _inUse)
+          if (m.error case final error?) error,
+      ].firstOrNull;
 
-  /// `null` when the source has no live data or nothing is subscribed.
-  LiveStatus? get status => _status;
+  /// The worst status of the markets in use (`reconnecting` if any is);
+  /// `null` when nothing is subscribed.
+  LiveStatus? get status {
+    final statuses = {for (final m in _inUse) m.status};
+    for (final s in const [
+      LiveStatus.reconnecting,
+      LiveStatus.connecting,
+      LiveStatus.live,
+    ]) {
+      if (statuses.contains(s)) {
+        return s;
+      }
+    }
+    return null;
+  }
 
-  /// The day opens of the current symbols. Kept while a failed fetch is
-  /// retried; those of an earlier UTC day are dropped once the retries gave
-  /// up.
+  /// The day opens of the watched listings. Kept while a fetch is retried;
+  /// those of an earlier UTC day are dropped once the retries gave up.
   Map<String, DayOpen> get dayOpens => _dayOpens;
 
-  /// The change in percent since 00:00 UTC of every symbol with a price and
+  /// The change in percent since 00:00 UTC of every listing with a price and
   /// a day open.
   Map<String, double> get changes => {
-        for (final MapEntry(key: symbol, value: open) in _dayOpens.entries)
-          if (dayChangePercent(_prices[symbol], open) case final change?)
-            symbol: change,
+        for (final MapEntry(key: key, value: open) in _dayOpens.entries)
+          if (dayChangePercent(_prices[key], open) case final change?)
+            key: change,
       };
 
-  /// Follows [symbols] live; resubscribes and fetches when the set differs.
-  /// While paused the set is only remembered for [resume].
-  void setSymbols(Set<String> symbols) {
+  Iterable<_MarketFeed> get _inUse => [
+        for (final market in Market.values)
+          if (_markets[market] case final m?) m,
+      ];
+
+  /// Follows the listing [keys] live; per market whose listings changed it
+  /// resubscribes and fetches. While paused the set is only remembered for
+  /// [resume].
+  void setSymbols(Set<String> keys) {
     final current = _symbols;
-    if (current != null && setEquals(current, symbols)) {
+    if (current != null && setEquals(current, keys)) {
       return;
     }
-    _symbols = Set.of(symbols);
+    _symbols = Set.of(keys);
     if (_paused) {
       return;
     }
-    _subscribe();
-    unawaited(_fetch());
+    _apply(restartAll: false);
   }
 
-  /// Fetches again (pull to refresh); keeps the subscription.
-  Future<void> refresh() => _fetch();
+  /// Fetches every market in use again (pull to refresh); keeps the
+  /// subscriptions.
+  Future<void> refresh() => Future.wait([for (final m in _inUse) _fetch(m)]);
 
-  /// Stops live updates (page not visible): cancels the subscription, the
+  /// Stops live updates (page not visible): cancels the subscriptions, the
   /// day-open timers and discards fetches that are still running.
   void pause() {
     if (_paused || _disposed) {
       return;
     }
     _paused = true;
-    unawaited(_subscription?.cancel());
-    _subscription = null;
-    _requestId++;
-    _fetching = false;
-    _buffer.clear();
-    _status = null;
-    _stopDayOpens();
+    for (final m in _markets.values) {
+      m.stop();
+    }
     notifyListeners();
   }
 
@@ -118,160 +136,291 @@ class PriceFeed extends ChangeNotifier {
       return;
     }
     _paused = false;
-    _subscribe();
-    unawaited(_fetch());
+    _apply(restartAll: true);
   }
 
-  void _subscribe() {
-    unawaited(_subscription?.cancel());
-    _subscription = null;
-    _status = null;
-    final symbols = _symbols;
-    if (symbols == null || symbols.isEmpty) {
+  /// Brings the market feeds in line with the current keys: markets no longer
+  /// used are stopped and their rows dropped; markets whose listings changed
+  /// (all of them with [restartAll]) resubscribe and fetch.
+  void _apply({required bool restartAll}) {
+    final byMarket = <Market, Set<Listing>>{};
+    for (final key in _symbols ?? const <String>{}) {
+      if (Listing.parse(key) case final listing?) {
+        (byMarket[listing.market] ??= {}).add(listing);
+      }
+    }
+    for (final market in [..._markets.keys]) {
+      if (!byMarket.containsKey(market)) {
+        _markets.remove(market)!.stop();
+      }
+    }
+    final watched = {
+      for (final listings in byMarket.values)
+        for (final l in listings) l.key,
+    };
+    _prices = {
+      for (final e in _prices.entries)
+        if (watched.contains(e.key)) e.key: e.value,
+    };
+    _dayOpens = {
+      for (final e in _dayOpens.entries)
+        if (watched.contains(e.key)) e.key: e.value,
+    };
+    for (final MapEntry(key: market, value: listings) in byMarket.entries) {
+      final existing = _markets[market];
+      if (existing != null &&
+          !restartAll &&
+          setEquals(existing.listings, listings)) {
+        continue;
+      }
+      existing?.stop();
+      final m = _markets[market] = _MarketFeed(
+        market,
+        hub.repositoryOf(market),
+        listings,
+      );
+      _subscribe(m);
+      unawaited(_fetch(m));
+    }
+    notifyListeners();
+  }
+
+  void _subscribe(_MarketFeed m) {
+    m.subscription = m.repository
+        .watchPrices({for (final l in m.listings) l.symbol}).listen(
+            (event) => _onEvent(m, event));
+  }
+
+  void _onEvent(_MarketFeed m, LiveEvent<PriceUpdate> event) {
+    if (m.stopped) {
       return;
     }
-    _subscription = repository.watchPrices(symbols).listen(_onEvent);
-  }
-
-  void _onEvent(LiveEvent<PriceUpdate> event) {
     switch (event) {
       case LiveUpdate(:final value):
-        _onUpdate(value);
+        _onUpdate(m, value);
       case LiveStatusChanged(:final status):
-        _status = status;
+        m.status = status;
         notifyListeners();
       case LiveResumed():
         // A new connection may have missed prices: catch up.
-        unawaited(_fetch());
+        unawaited(_fetch(m));
     }
   }
 
-  void _onUpdate(PriceUpdate update) {
-    final symbol = update.symbol.toUpperCase();
-    if (!(_symbols?.contains(symbol) ?? false)) {
+  void _onUpdate(_MarketFeed m, PriceUpdate update) {
+    final key = m.keyOf(update.symbol);
+    if (key == null) {
       return;
     }
-    if (_fetching) {
-      _buffer[symbol] = update.price;
+    if (m.fetching) {
+      m.buffer[key] = update.price;
       return;
     }
-    _prices = {..._prices, symbol: update.price};
+    _prices = {..._prices, key: update.price};
     notifyListeners();
   }
 
-  Future<void> _fetch() async {
-    final id = ++_requestId;
-    _fetching = true;
-    final Map<String, double> result;
+  Future<void> _fetch(_MarketFeed m) async {
+    if (m.stopped) {
+      return;
+    }
+    final id = ++m.requestId;
+    m.fetching = true;
+    Map<String, double>? fetched;
+    Object? error;
     try {
-      result = await repository.fetchPrices();
+      final result = await m.repository.fetchPrices();
+      fetched = {
+        for (final MapEntry(key: symbol, value: price) in result.entries)
+          if (m.keyOf(symbol) case final key?) key: price,
+      };
     } catch (e) {
-      if (_disposed || id != _requestId) {
-        return;
-      }
-      _applyBuffer(_prices);
-      _error = e;
-      notifyListeners();
-      _startDayOpens();
+      error = e;
+    }
+    if (_disposed || m.stopped || id != m.requestId) {
       return;
     }
-    if (_disposed || id != _requestId) {
-      return;
-    }
-    _applyBuffer(result);
-    _error = null;
+    // A successful fetch replaces the market's prices; a failed one keeps
+    // them. Buffered live prices win either way.
+    final base = fetched ??
+        {
+          for (final key in m.keys)
+            if (_prices[key] case final price?) key: price,
+        };
+    _prices = {
+      for (final e in _prices.entries)
+        if (!m.keys.contains(e.key)) e.key: e.value,
+      ...base,
+      ...m.buffer,
+    };
+    m.buffer.clear();
+    m.fetching = false;
+    m.error = error;
     notifyListeners();
-    _startDayOpens();
-  }
-
-  /// [base] overlaid with the buffered live prices; ends the buffering.
-  void _applyBuffer(Map<String, double> base) {
-    _prices = {...base, ..._buffer};
-    _buffer.clear();
-    _fetching = false;
+    _startDayOpens(m);
   }
 
   /// A fresh day-open fetch with a full set of retries; cancels pending
   /// retries and the midnight timer.
-  void _startDayOpens() {
-    _stopDayOpens();
-    _dayRetries = 0;
-    unawaited(_fetchDayOpens());
+  void _startDayOpens(_MarketFeed m) {
+    m.stopDayOpens();
+    m.dayRetries = 0;
+    unawaited(_fetchDayOpens(m, everyRow: false));
   }
 
-  /// Cancels the day-open timers and discards a running day-open fetch.
-  void _stopDayOpens() {
-    _dayRequestId++;
-    _dayRetryTimer?.cancel();
-    _dayRetryTimer = null;
-    _midnightTimer?.cancel();
-    _midnightTimer = null;
-  }
-
-  Future<void> _fetchDayOpens() async {
-    final id = ++_dayRequestId;
-    final symbols = _symbols ?? const <String>{};
-    final Map<String, DayOpen> result;
+  /// Fetches the day opens of the market's rows without an open of the
+  /// current UTC day ([everyRow]: of every row) and merges the answer.
+  Future<void> _fetchDayOpens(_MarketFeed m, {required bool everyRow}) async {
+    final id = ++m.dayRequestId;
+    final today = now();
+    final wanted = {
+      for (final key in m.keys)
+        if (everyRow || !(_dayOpens[key]?.isFor(today) ?? false)) key,
+    };
+    if (wanted.isEmpty) {
+      m.dayRetries = 0;
+      _armMidnight(m);
+      return;
+    }
+    final Map<String, DayOpen> answer;
     try {
-      result = await repository.fetchDayOpens(symbols);
+      answer = await m.repository.fetchDayOpens({
+        for (final l in m.listings)
+          if (wanted.contains(l.key)) l.symbol,
+      });
     } catch (_) {
-      if (_disposed || id != _dayRequestId) {
+      if (_disposed || m.stopped || id != m.dayRequestId) {
         return;
       }
-      _onDayOpensFailed();
+      _onDayOpensMissing(m);
       return;
     }
-    if (_disposed || id != _dayRequestId) {
+    if (_disposed || m.stopped || id != m.dayRequestId) {
       return;
     }
-    _dayOpens = result;
-    _dayRetries = 0;
-    _armMidnight();
-    notifyListeners();
+    final merged = {
+      for (final MapEntry(key: symbol, value: open) in answer.entries)
+        if (m.keyOf(symbol) case final key? when wanted.contains(key))
+          key: open,
+    };
+    if (merged.isNotEmpty) {
+      _dayOpens = {..._dayOpens, ...merged};
+      notifyListeners();
+    }
+    // An answer with an open of an earlier day counts as missing too.
+    if (merged.values.where((open) => open.isFor(today)).length <
+        wanted.length) {
+      _onDayOpensMissing(m);
+      return;
+    }
+    m.dayRetries = 0;
+    _armMidnight(m);
   }
 
-  void _onDayOpensFailed() {
-    if (_dayRetries < dayOpenRetryDelays.length) {
-      final delay = dayOpenRetryDelays[_dayRetries++];
-      _dayRetryTimer = Timer(delay, () {
-        _dayRetryTimer = null;
-        unawaited(_fetchDayOpens());
+  /// A day-open fetch failed or left rows missing: retried after the next
+  /// delay of [dayOpenRetryDelays]; after the last, opens of an earlier day
+  /// are dropped and only the midnight fetch remains.
+  void _onDayOpensMissing(_MarketFeed m) {
+    if (m.dayRetries < dayOpenRetryDelays.length) {
+      final delay = dayOpenRetryDelays[m.dayRetries++];
+      m.dayRetryTimer = Timer(delay, () {
+        m.dayRetryTimer = null;
+        unawaited(_fetchDayOpens(m, everyRow: false));
       });
       return;
     }
     // Given up: an open of an earlier day would show a wrong change.
     final today = now();
-    final kept = {
-      for (final entry in _dayOpens.entries)
-        if (entry.value.isFor(today)) entry.key: entry.value,
+    final stale = {
+      for (final key in m.keys)
+        if (_dayOpens[key] case final open? when !open.isFor(today)) key,
     };
-    _armMidnight();
-    if (kept.length != _dayOpens.length) {
-      _dayOpens = kept;
+    _armMidnight(m);
+    if (stale.isNotEmpty) {
+      _dayOpens = {
+        for (final e in _dayOpens.entries)
+          if (!stale.contains(e.key)) e.key: e.value,
+      };
       notifyListeners();
     }
   }
 
-  /// Schedules a fresh day-open fetch for [afterMidnight] past the next
+  /// Schedules a fetch of every row for [afterMidnight] past the next
   /// 00:00 UTC.
-  void _armMidnight() {
-    _midnightTimer?.cancel();
+  void _armMidnight(_MarketFeed m) {
+    m.midnightTimer?.cancel();
     final utc = now().toUtc();
     final next = DateTime.utc(utc.year, utc.month, utc.day + 1);
-    _midnightTimer = Timer(next.difference(utc) + afterMidnight, () {
-      _midnightTimer = null;
-      _dayRetries = 0;
-      unawaited(_fetchDayOpens());
+    m.midnightTimer = Timer(next.difference(utc) + afterMidnight, () {
+      m.midnightTimer = null;
+      m.dayRetries = 0;
+      unawaited(_fetchDayOpens(m, everyRow: true));
     });
   }
 
   @override
   void dispose() {
     _disposed = true;
-    _requestId++;
-    unawaited(_subscription?.cancel());
-    _subscription = null;
-    _stopDayOpens();
+    for (final m in _markets.values) {
+      m.stop();
+    }
     super.dispose();
+  }
+}
+
+/// The state of one market in use: its watched listings, live subscription,
+/// fetch bookkeeping and day-open timers.
+class _MarketFeed {
+  _MarketFeed(this.market, this.repository, Set<Listing> listings)
+      : listings = Set.unmodifiable(listings),
+        keys = {for (final l in listings) l.key},
+        _keyOf = {for (final l in listings) l.symbol: l.key};
+
+  final Market market;
+  final MarketRepository repository;
+  final Set<Listing> listings;
+  final Set<String> keys;
+
+  /// Source symbol → listing key of the watched listings.
+  final Map<String, String> _keyOf;
+
+  StreamSubscription<LiveEvent<PriceUpdate>>? subscription;
+  LiveStatus? status;
+  Object? error;
+  bool stopped = false;
+
+  int requestId = 0;
+  bool fetching = false;
+  final Map<String, double> buffer = {};
+
+  int dayRequestId = 0;
+  int dayRetries = 0;
+  Timer? dayRetryTimer;
+  Timer? midnightTimer;
+
+  /// The listing key of a source [symbol] of this market, or null when it is
+  /// not watched.
+  String? keyOf(String symbol) {
+    final key = Listing.of(market, symbol)?.key;
+    return key != null && keys.contains(key) ? key : _keyOf[symbol];
+  }
+
+  void stopDayOpens() {
+    dayRequestId++;
+    dayRetryTimer?.cancel();
+    dayRetryTimer = null;
+    midnightTimer?.cancel();
+    midnightTimer = null;
+  }
+
+  /// Cancels everything and discards running fetches; the feed is replaced
+  /// by a new one when the market is used again.
+  void stop() {
+    stopped = true;
+    requestId++;
+    unawaited(subscription?.cancel());
+    subscription = null;
+    status = null;
+    stopDayOpens();
   }
 }

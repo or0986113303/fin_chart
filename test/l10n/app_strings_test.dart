@@ -140,6 +140,54 @@ void main() {
     });
   });
 
+  // 018 research D14.
+  group('market source texts', () {
+    test('English texts', () {
+      expect(en.perpetualMark, 'Perp');
+      expect(en.searchAll, 'All');
+      expect(en.searchFailed('Bybit'), 'Could not search Bybit');
+      expect(en.searchRetry, 'Retry');
+      expect(en.rowNotLive, 'Not live');
+    });
+
+    test('Traditional Chinese texts exist, differ and place the source', () {
+      for (final text in [
+        zh.perpetualMark,
+        zh.searchAll,
+        zh.searchRetry,
+        zh.rowNotLive,
+      ]) {
+        expect(text, isNotEmpty);
+      }
+      expect(zh.perpetualMark, isNot(en.perpetualMark));
+      expect(zh.searchAll, isNot(en.searchAll));
+      expect(zh.searchFailed('Bybit'), contains('Bybit'));
+      expect(zh.searchFailed('Bybit'), isNot(en.searchFailed('Bybit')));
+      expect(occurrences(zh.searchFailed('Coinbase'), 'Coinbase'), 1);
+    });
+
+    test('listingTitle adds the kind only when given', () {
+      expect(en.listingTitle('BTCUSDT', 'Bybit', null), 'BTCUSDT · Bybit');
+      expect(en.listingTitle('BTCUSDT', 'Bybit', 'Perpetual'),
+          'BTCUSDT · Bybit · Perpetual');
+      expect(zh.listingTitle('BTCUSDT', 'Bybit', null), 'BTCUSDT · Bybit');
+      expect(zh.listingTitle('BTCUSDT', 'Bybit', zh.marketKindPerpetual),
+          'BTCUSDT · Bybit · ${zh.marketKindPerpetual}');
+    });
+
+    test('titleOf names the source of a key and the kind of a perpetual', () {
+      expect(en.titleOf('BTCUSDT'), 'BTCUSDT · Binance');
+      expect(en.titleOf('bybit-spot:KASUSDT'), 'KASUSDT · Bybit');
+      expect(
+          en.titleOf('bybit-perpetual:BTCUSDT'), 'BTCUSDT · Bybit · Perpetual');
+      expect(
+          en.titleOf('hyperliquid-spot:HYPE/USDC'), 'HYPE/USDC · Hyperliquid');
+      expect(zh.titleOf('hyperliquid-perpetual:BTC'),
+          'BTC · Hyperliquid · ${zh.marketKindPerpetual}');
+      expect(en.titleOf('nope:X'), 'nope:X');
+    });
+  });
+
   group('errorText', () {
     test('network errors show the library message', () {
       const error = MarketDataException.network('Connection refused');

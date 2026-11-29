@@ -38,6 +38,22 @@ class MarketDataException implements Exception {
         MarketDataErrorKind.status =>
           'MarketDataException: status $statusCode: $detail',
       };
+
+  /// Whether the service rejected the request itself (400, 404, or a 200
+  /// whose body says so), as it does for an unknown symbol.
+  bool get isRejection =>
+      kind == MarketDataErrorKind.status &&
+      (statusCode == 200 || statusCode == 400 || statusCode == 404);
+
+  /// Of two errors of one batch, the one that tells why the batch failed: a
+  /// failure that is not a rejection (an unreachable service, a 5xx, a rate
+  /// limit) wins over a rejection, so an unknown symbol never hides an
+  /// outage (018); otherwise the first stays.
+  static MarketDataException telling(
+    MarketDataException? first,
+    MarketDataException next,
+  ) =>
+      first == null || (first.isRejection && !next.isRejection) ? next : first;
 }
 
 /// State of a live connection as seen by a page.

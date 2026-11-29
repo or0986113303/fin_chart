@@ -84,24 +84,38 @@ there into `test/data/fixtures/` during implementation. Cross-origin access was 
   closes after 60 s without traffic; its `pong` also feeds `LiveConnection`'s silence timer).
 - **Base coin**: the perpetual name; the spot base token name.
 
-## D5. Coinbase (spot, Advanced Trade public market data)
+## D5. Coinbase (spot: Exchange API REST, Advanced Trade WebSocket)
 
-- **REST** `https://api.coinbase.com/api/v3/brokerage/market/` (CORS: origin echoed; GET):
-  - Prices and catalog: `products?product_type=SPOT`: 903 products (1.1 MB) with `price` (last trade). Left out:
-    `alias` entries (401, e.g. `BTC-USDC` is an alias of `BTC-USD`, the same order book) and products that are not
-    `online` or are `trading_disabled`. `product_id == base_currency_id + "-" + quote_currency_id` for all 903.
-  - Candles: `products/<ID>/candles?granularity=FIFTEEN_MINUTE|ONE_HOUR|FOUR_HOUR|ONE_DAY|ONE_WEEK&start=<s>&end=<s>`
-    → `candles[] {start, low, high, open, close, volume}` strings, newest first, **at most 350 per request** (a longer
-    range is rejected with `INVALID_ARGUMENT`). 1 000 candles = 3 consecutive windows requested at once and joined.
-    `FOUR_HOUR` is documented; `ONE_WEEK` works (weeks start on Monday 00:00 UTC, as Binance's) but is not documented:
-    used by the owner's decision of 2026-11-29; the integration group fails if Coinbase removes it.
-  - Day opens: `ONE_DAY` candles from today 00:00 UTC per product, at most 4 at once. An unknown product answers 400.
+- **Revised during implementation (T041, owner decision of 2026-11-29)**: the first plan used the Advanced Trade REST
+  API (`https://api.coinbase.com/api/v3/brokerage/market/`). Its "origin echoed" CORS was measured from
+  `http://localhost:8080` only; the integration run in headless Chrome (random port) showed that it sends
+  `access-control-allow-origin` to a few origins only (`localhost:8080` yes; other ports, `127.0.0.1`, `example.com`,
+  `*.github.io` no) and the preflight never has it, so the web app could not load Coinbase. The Exchange API answers
+  `access-control-allow-origin: *` on every endpoint used here and lists exactly the same 499 online, tradable
+  products (the Advanced Trade catalog without its 401 USDC aliases), so REST moved there on both platforms.
+- **REST** `https://api.exchange.coinbase.com/` (CORS `*`; GET; public limit 10 requests per second):
+  - Catalog: `products`: 847 products `{id, base_currency, quote_currency, status, trading_disabled, ...}`; kept:
+    `status == "online"` and not `trading_disabled` (499). `id == base_currency + "-" + quote_currency` for all.
+  - Prices: `products/stats`: `{<id>: {stats_24hour: {open, last, ...}}}` for every product at once; the price is
+    `last` (`open` is 24 h ago, not 00:00 UTC).
+  - Candles: `products/<ID>/candles?granularity=<s>&start=<unix s>&end=<unix s>` → rows `[time, low, high, open, close,
+    volume]`, newest first; granularities 60, 300, 900, 3600, 21600, 86400 only (`Unsupported granularity` otherwise);
+    a range of up to 300 steps (301 candles) is answered, a longer one is rejected (`exceeds 300`). The app asks windows
+    of 299 steps (300 candles) aligned to candle starts, newest first, at most 5 at once, and stops after a batch with
+    an empty window (the product's history starts there). `15m` / `1h` / `1d` are native; `4h` is built from hours and
+    `1w` from days (`aggregateCandles()`: periods by `periodStart`, weeks from Monday 00:00 UTC; an oldest period
+    missing its first candles is left out). 1 000 candles of 4 h = 14 windows of hours, of 1 w up to 24 windows of days
+    (fewer for a short history).
+  - Day opens: candles of 86400 from today 00:00 UTC per product, at most 4 at once. An unknown product answers 404
+    `{"message":"NotFound"}`.
+  - Errors: a status other than 200, or a 200 whose body is an object with `message`, is
+    `MarketDataException.status`.
 - **Live** `wss://advanced-trade-ws.coinbase.com` (no authentication for these channels): subscribe
   `{"type":"subscribe","product_ids":[…],"channel":"ticker"}` (prices: `events[].tickers[].price`),
   `"market_trades"` (trades: price, size, time) and `"heartbeats"` (once a second; without it the server closes channels
   after 60–90 s without updates). An unknown product is ignored without affecting the others.
-- **Rejected**: the older Exchange API (`api.exchange.coinbase.com`): no 4-hour granularity (`Unsupported
-  granularity`), 300 candles per request.
+- **Rejected**: the Advanced Trade REST API (see the revision above: no CORS for most origins); a proxy (a server the
+  project does not run); offering Coinbase on Android only (the owner chose the Exchange API).
 
 ## D6. Coinbase live candles from trades
 
@@ -110,6 +124,8 @@ there into `test/data/fixtures/` during implementation. Cross-origin access was 
   with the pure `foldTrade(candle, trade, interval)` (same period: high / low / close / volume + size; a later period:
   a new candle opened at the trade price; an earlier trade: ignored) and emits it as a `CandleUpdate`. When a period
   ends, the finished candle is fetched again once and emitted closed, so its volume is the exchange's own.
+  Since the D5 revision the seed and the finished candle come from the Exchange API's candles, built with
+  `aggregateCandles()` for `4h` (hours) and `1w` (days), one request each.
 - **Rationale**: keeps the `MarketRepository` contract (every `CandleUpdate` is a whole candle) and `CandleFeed`
   unchanged; high, low and close are exact from the first trade on; only the open candle's volume may count a trade
   twice around the REST answer, corrected when the period closes.

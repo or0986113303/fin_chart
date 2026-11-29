@@ -45,19 +45,19 @@ is never the only verification of a task.
 
 **Purpose**: Bundled source icons and the recorded fixtures every parser test reads
 
-- [ ] T001 Extract the three source icons from the saved web3icons 4.0.61 modules `.dev/018/src_bybit.svg.js`,
+- [X] T001 Extract the three source icons from the saved web3icons 4.0.61 modules `.dev/018/src_bybit.svg.js`,
   `.dev/018/src_coinbase.svg.js` and `.dev/018/src_hyper-evm.svg.js` with `svgFromModule()` (a throwaway Dart program
   under `.dev/018/`, not in `lib/` or `tool/`) into `assets/sources/bybit.svg`, `assets/sources/coinbase.svg` and
   `assets/sources/hyperliquid.svg` (research D13); confirm `pubspec.yaml` already declares `assets/sources/` and that
   each file passes `isSvg()`
-- [ ] T002 [P] Copy the recorded responses from `.dev/018/` into `test/data/fixtures/` (research D3–D5): Bybit
+- [X] T002 [P] Copy the recorded responses from `.dev/018/` into `test/data/fixtures/` (research D3–D5): Bybit
   `tickers` spot and linear, a linear `kline` (BTCUSDT 240) and a spot `kline` (KASUSDT D), the stream transcripts
   `bybit_ws_spot.txt` / `bybit_ws_linear.txt`; Hyperliquid `meta` / `spotMeta` (from the `*AndAssetCtxs` files),
   `allMids`, the BTC 15m and 1d candles, the unknown-coin answer and `hl_ws.txt`; Coinbase `products?product_type=SPOT`,
   the FOUR_HOUR candles, the limit and unknown-product errors and `cb_ws_at.txt`. Large catalogs may be reduced to the
   fields the parsers read, keeping every entry (the base-coin tests run on all of them); file names
   `<source>_<what>.json` / `.txt`
-- [ ] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T003 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass (lock report: no package change)
 
 ---
@@ -71,65 +71,65 @@ only Binance spot offered the app behaves exactly as before
 
 ### Tests
 
-- [ ] T004 [P] Unit tests for `Market` and `Listing` in test/models/listing_test.dart: every value of data-model.md
+- [X] T004 [P] Unit tests for `Market` and `Listing` in test/models/listing_test.dart: every value of data-model.md
   `Market.id` and `Market.fromId`; data-model.md `Listing.key` (bare symbol for Binance spot, `<market id>:<symbol>`
   otherwise) and `Listing.parse` round trips; the symbol patterns of data-model.md `Listing.symbol` per market (case kept
   for Hyperliquid, Binance upper-cased, `:` never accepted, invalid → null); every stored form of an earlier version is
   Binance spot; data-model.md `Listing.coin` (research D8) on every entry of every recorded catalog in
   `test/data/fixtures/` equals the source's own base coin
-- [ ] T005 [P] Unit tests for the new sources in test/models/market_source_test.dart: four `MarketSource` values with
+- [X] T005 [P] Unit tests for the new sources in test/models/market_source_test.dart: four `MarketSource` values with
   `id`, `displayName` and `iconAsset` of data-model.md "Market source"; the asset files exist and pass `isSvg()`;
   `listingOf()` gone (callers use `Listing.parse`)
-- [ ] T006 [P] Unit tests for `LiveConnection` in test/data/live_connection_test.dart (testWidgets clock): data-model.md
+- [X] T006 [P] Unit tests for `LiveConnection` in test/data/live_connection_test.dart (testWidgets clock): data-model.md
   `LiveConnection.subscribe` messages are sent after every connect, also after a reconnect, before the first message is
   read; data-model.md `LiveConnection.keepAlive` sends its message every interval while connected and stops on close
   and on disconnect; a connection without either behaves and sends exactly as before (Binance); `LiveSocket.send` on a
   closed socket does not throw
-- [ ] T007 [P] Unit tests for `foldTrade()` in test/data/trade_candle_test.dart: every case of data-model.md "Trade
+- [X] T007 [P] Unit tests for `foldTrade()` in test/data/trade_candle_test.dart: every case of data-model.md "Trade
   folding" (`Trade.time`, `Trade.price`, `Trade.size`), period starts for all five intervals including weekly periods
   from Monday 00:00 UTC
-- [ ] T008 [P] Unit tests for `MarketHub` in test/data/market_hub_test.dart: data-model.md `MarketHub.repositoryFor`
+- [X] T008 [P] Unit tests for `MarketHub` in test/data/market_hub_test.dart: data-model.md `MarketHub.repositoryFor`
   (null for a market not offered) and `MarketHub.markets` in `Market` order
-- [ ] T009 [P] Route tests in test/routing/app_routes_test.dart: data-model.md "Routes": `/chart/<SYMBOL>?interval=`
+- [X] T009 [P] Route tests in test/routing/app_routes_test.dart: data-model.md "Routes": `/chart/<SYMBOL>?interval=`
   is Binance spot, `/chart/<market id>/<encoded symbol>?interval=` for the others (`HYPE%2FUSDC`, `kPEPE`), an invalid
   market id or symbol → `HomeRoute`, an unknown interval → `1d`, `location` round trips for every market
-- [ ] T010 [P] State tests in test/state/app_state_test.dart: data-model.md "App state": `addSymbol()` accepts listing
+- [X] T010 [P] State tests in test/state/app_state_test.dart: data-model.md "App state": `addSymbol()` accepts listing
   keys of every market and stores `Listing.key`, upper-cases a bare symbol as today, rejects invalid keys; the existing
   tests pass unchanged
-- [ ] T011 [P] Widget tests in test/widget/coin_avatar_test.dart for data-model.md "Coin avatar": `CoinAvatar(listing:)`
+- [X] T011 [P] Widget tests in test/widget/coin_avatar_test.dart for data-model.md "Coin avatar": `CoinAvatar(listing:)`
   shows the coin from `Listing.coin` and the source mark of `Listing.market.source` for a key of every market; badge
   letters from the coin (or the symbol); the existing Binance cases keep their assertions with the new parameter
-- [ ] T012 [P] State tests in test/state/mvrv_feed_test.dart: data-model.md "MVRV feed": `support()` / `ensure()` /
+- [X] T012 [P] State tests in test/state/mvrv_feed_test.dart: data-model.md "MVRV feed": `support()` / `ensure()` /
   `stateOf()` by Coin Metrics asset; Bybit perpetual BTCUSDT and Coinbase BTC-USD map to `btc` and share one load with
   Binance BTCUSDT
 
 ### Implementation
 
-- [ ] T013 Create `Market` (data-model.md `Market.id`, `Market.source`, `Market.kind`, `Market.fromId`) and `Listing`
+- [X] T013 Create `Market` (data-model.md `Market.id`, `Market.source`, `Market.kind`, `Market.fromId`) and `Listing`
   (data-model.md `Listing.market`, `Listing.symbol`, `Listing.key`, `Listing.coin`, `Listing.parse`, `Listing.of`,
   `==` / `hashCode`) in lib/models/listing.dart (research D1, D8)
-- [ ] T014 Add the `bybit`, `hyperliquid`, `coinbase` values to `MarketSource` and remove `listingOf()` in
+- [X] T014 Add the `bybit`, `hyperliquid`, `coinbase` values to `MarketSource` and remove `listingOf()` in
   lib/models/market_source.dart, moving its callers to `Listing.parse` (data-model.md "Market source")
-- [ ] T015 [P] Add `LiveSocket.send` (`sendText` in `connectWebSocket()`) and the optional `subscribe` / `keepAlive` to
+- [X] T015 [P] Add `LiveSocket.send` (`sendText` in `connectWebSocket()`) and the optional `subscribe` / `keepAlive` to
   `LiveConnection` in lib/data/live_connection.dart (data-model.md `LiveSocket.send`, `LiveConnection.subscribe`,
   `LiveConnection.keepAlive`; research D7); update the fake sockets in test/data/ to record sent messages
-- [ ] T016 [P] Create `Trade` and `foldTrade()` in lib/data/trade_candle.dart (data-model.md `Trade.time`,
+- [X] T016 [P] Create `Trade` and `foldTrade()` in lib/data/trade_candle.dart (data-model.md `Trade.time`,
   `Trade.price`, `Trade.size` and the cases of "Trade folding"; research D6)
-- [ ] T017 [P] Create `MarketHub` in lib/data/market_hub.dart (data-model.md `MarketHub.repositoryFor`, `MarketHub.markets`)
-- [ ] T018 Change `ChartRoute` to hold a listing key with both URL forms in lib/routing/app_routes.dart (data-model.md
+- [X] T017 [P] Create `MarketHub` in lib/data/market_hub.dart (data-model.md `MarketHub.repositoryFor`, `MarketHub.markets`)
+- [X] T018 Change `ChartRoute` to hold a listing key with both URL forms in lib/routing/app_routes.dart (data-model.md
   "Routes"; research D12)
-- [ ] T019 Validate listing keys in `AppState.addSymbol()` in lib/state/app_state.dart (data-model.md "App state")
-- [ ] T020 Change `MvrvFeed` to work by asset in lib/state/mvrv_feed.dart, and its callers in
+- [X] T019 Validate listing keys in `AppState.addSymbol()` in lib/state/app_state.dart (data-model.md "App state")
+- [X] T020 Change `MvrvFeed` to work by asset in lib/state/mvrv_feed.dart, and its callers in
   lib/screens/chart_screen.dart and lib/widgets/indicator_sheet.dart to pass `Listing.coin` lower case (data-model.md
   "MVRV feed")
-- [ ] T021 Change `CoinAvatar` to `CoinAvatar(listing:)` in lib/widgets/coin_avatar.dart and its callers in
+- [X] T021 Change `CoinAvatar` to `CoinAvatar(listing:)` in lib/widgets/coin_avatar.dart and its callers in
   lib/screens/watchlist_screen.dart, lib/screens/symbol_search_screen.dart and lib/screens/chart_screen.dart
   (data-model.md "Coin avatar")
-- [ ] T022 Add the `AppStrings` members of data-model.md "Texts" (`perpetualMark`, `searchAll`, `searchFailed()`,
+- [X] T022 Add the `AppStrings` members of data-model.md "Texts" (`perpetualMark`, `searchAll`, `searchFailed()`,
   `searchRetry`, `listingTitle()`, `rowNotLive`) to lib/l10n/app_strings.dart, then implement them in
   lib/l10n/app_strings_zh_hant.dart and lib/l10n/app_strings_en.dart (research D14), with tests in
   test/l10n/app_strings_test.dart (both languages, `listingTitle()` with and without the kind)
-- [ ] T023 Build the `MarketHub` in `FinChartApp(repository:, markets:)` in lib/app.dart (data-model.md "Market hub":
+- [X] T023 Build the `MarketHub` in `FinChartApp(repository:, markets:)` in lib/app.dart (data-model.md "Market hub":
   `repository` serves Binance spot, `markets` adds or replaces) and pass it to the screens and feeds; `PriceFeed`
   (lib/state/price_feed.dart; data-model.md `PriceFeed(hub:)`, `PriceFeed.setSymbols`) and `AlertMonitor`
   (lib/state/alert_monitor.dart) take the hub and, for this phase, group their keys by market with the existing
@@ -138,10 +138,11 @@ only Binance spot offered the app behaves exactly as before
   `ChartScreen` gives `CandleFeed` the
   repository and `Listing.symbol` of its listing; tests that construct the feeds directly change only their constructor
   arguments
-- [ ] T024 Extend test/support/fake_repository.dart so one `FakeRepository` instance serves one market (same API; an
+- [X] T024 Extend test/support/fake_repository.dart so one `FakeRepository` instance serves one market (same API; an
   optional symbol list per instance for the catalog) and add a helper in test/widget/app_flow_test.dart that builds
-  `FinChartApp(markets: {...})` with fakes for several markets
-- [ ] T025 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+  `FinChartApp(markets: {...})` with fakes for several markets (implemented in T030 as `pumpMarkets()` in
+  test/widget/market_sources_flow_test.dart: the 018 flows live in their own file next to app_flow_test.dart)
+- [X] T025 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: the app runs on Binance spot exactly as before, every listing key parses, and further markets can be
@@ -161,33 +162,33 @@ follow live updates (fakes in widget tests; the real services in the integration
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T026 [P] [US1] Bybit tests in test/data/bybit_repository_test.dart on the fixtures (contract §2, §3 Bybit):
+- [X] T026 [P] [US1] Bybit tests in test/data/bybit_repository_test.dart on the fixtures (contract §2, §3 Bybit):
   `parseBybitTickers()` (dated futures with `-` left out), `parseBybitKlines()` (newest-first reversed, limit, intervals
   `15`/`60`/`240`/`D`/`W`), `parseBybitTickerMessage()` (linear deltas without `lastPrice` skipped) and
   `parseBybitKlineMessage()` (`confirm` → `closed`), acknowledgements and pongs skipped; `BybitRepository` with
   `MockClient` and a fake socket: one subscribe message per topic after every connect, ping every 20 s, `retCode` ≠ 0 →
   `MarketDataException.status`, day opens from the D kline with at most 4 requests at once, one rejected symbol left out
-- [ ] T027 [P] [US1] Hyperliquid tests in test/data/hyperliquid_repository_test.dart on the fixtures (contract §2, §3
+- [X] T027 [P] [US1] Hyperliquid tests in test/data/hyperliquid_repository_test.dart on the fixtures (contract §2, §3
   Hyperliquid): catalog parsing (delisted perpetuals left out, mixed case kept, spot `@<n>` ↔ `BASE/QUOTE`), `allMids`
   mid prices, `candleSnapshot` request bodies (`startTime`, `endTime`, intervals) and parsing, the unknown-coin answer
   (HTTP 500 `null`) as a rejection; streams: only catalog coins subscribed (an unknown symbol never sent), `allMids`
   filtered to the watched symbols, a later candle start emits the previous one `closed`, ping every 30 s; the catalog
   loaded before the first subscription and a failed catalog load reported as reconnecting with backoff (legacy gap 3,
   research D4); day opens with at most 2 requests at once
-- [ ] T028 [P] [US1] Coinbase tests in test/data/coinbase_repository_test.dart on the fixtures (contract §2, §3
+- [X] T028 [P] [US1] Coinbase tests in test/data/coinbase_repository_test.dart on the fixtures (contract §2, §3
   Coinbase): products parsing (aliases, not online and trading disabled left out), candles in three 350-candle windows
   requested at once, joined, duplicates removed, oldest first, all five granularities; `error` bodies →
   `MarketDataException.status`; streams: `ticker` / `market_trades` plus `heartbeats` after every connect, live candles
   by `foldTrade()` from a REST seed fetched after every connect (trades buffered until the seed arrives) and the finished
   candle fetched once more when its period ends (`closed`)
-- [ ] T029 [P] [US1] `PriceFeed` tests in test/state/price_feed_test.dart with two fake markets (data-model.md
+- [X] T029 [P] [US1] `PriceFeed` tests in test/state/price_feed_test.dart with two fake markets (data-model.md
   `PriceFeed.prices`, `PriceFeed.changes`, `PriceFeed.dayOpens`, and "day opens per market"): prices and changes keyed by
   listing key; "key translation": Binance `BTCUSDT` and Bybit perpetual `bybit-perpetual:BTCUSDT` (both `BTCUSDT` at
   their sources) keep separate prices, changes and day opens, and a source symbol not asked for is dropped; one fetch,
   one stream and one day-open loop per market in use; day opens of the current UTC day kept and
   not asked again, only missing rows requested and merged, rows still missing after a successful answer retried after
   2, 4, 8 s, every row asked again after 00:00 UTC (legacy gap 1, research D9)
-- [ ] T030 [P] [US1] Widget flows in test/widget/app_flow_test.dart with fakes for all six markets: search "KAS" shows
+- [X] T030 [P] [US1] Widget flows in test/widget/market_sources_flow_test.dart with fakes for all six markets: search "KAS" shows
   Bybit spot and Bybit perpetual with icons, source marks and `search-perp-<KEY>`; source chips `search-source-*` and
   kind chips `search-kind-*` narrow the results; `kpepe` and `KPEPE` find Hyperliquid `kPEPE` (legacy gap 2, research
   D11); at most 100 results; a typed symbol confirmed without a result is added as Binance spot; the added row
@@ -198,25 +199,25 @@ follow live updates (fakes in widget tests; the real services in the integration
 
 ### Implementation for User Story 1
 
-- [ ] T031 [P] [US1] Create the Bybit stream parsers in lib/data/bybit_stream.dart and `BybitRepository(category)` in
+- [X] T031 [P] [US1] Create the Bybit stream parsers in lib/data/bybit_stream.dart and `BybitRepository(category)` in
   lib/data/bybit_repository.dart (contract §3 Bybit; research D3)
-- [ ] T032 [P] [US1] Create the Hyperliquid stream parsers in lib/data/hyperliquid_stream.dart and
+- [X] T032 [P] [US1] Create the Hyperliquid stream parsers in lib/data/hyperliquid_stream.dart and
   `HyperliquidRepository(kind)` in lib/data/hyperliquid_repository.dart (contract §3 Hyperliquid; research D4)
-- [ ] T033 [P] [US1] Create the Coinbase stream parsers in lib/data/coinbase_stream.dart and `CoinbaseRepository()` in
+- [X] T033 [P] [US1] Create the Coinbase stream parsers in lib/data/coinbase_stream.dart and `CoinbaseRepository()` in
   lib/data/coinbase_repository.dart (contract §3 Coinbase; research D5, D6)
-- [ ] T034 [US1] Make `PriceFeed` fully per market in lib/state/price_feed.dart: data-model.md `PriceFeed.prices`,
+- [X] T034 [US1] Make `PriceFeed` fully per market in lib/state/price_feed.dart: data-model.md `PriceFeed.prices`,
   `PriceFeed.changes`, `PriceFeed.dayOpens` keyed by listing key through "key translation", one stream per market, and
   the day-open rules of data-model.md "day opens per market" (research D9, D10)
-- [ ] T035 [US1] Rebuild the search in lib/screens/symbol_search_screen.dart: catalogs of every market through the hub
+- [X] T035 [US1] Rebuild the search in lib/screens/symbol_search_screen.dart: catalogs of every market through the hub
   (`fetchPrices()` at once, kept for the screen's lifetime), source and kind chips, matching symbol or coin ignoring
   case, at most 100 results, result keys of contract §5, returns a listing key; typed fallback Binance spot (research D11)
-- [ ] T036 [US1] Watchlist rows in lib/screens/watchlist_screen.dart: listing keys, `row-perp-<KEY>` with
+- [X] T036 [US1] Watchlist rows in lib/screens/watchlist_screen.dart: listing keys, `row-perp-<KEY>` with
   `perpetualMark`, the search's listing key passed to `addSymbol()`, `Navigator.pushNamed(ChartRoute(key).location)`
-- [ ] T037 [US1] Chart page in lib/screens/chart_screen.dart: title and `chart-source` from the listing's market
+- [X] T037 [US1] Chart page in lib/screens/chart_screen.dart: title and `chart-source` from the listing's market
   (source as is, `marketKind()` translated)
-- [ ] T038 [US1] Pass the five new markets in lib/main.dart: `BybitRepository('spot')`, `BybitRepository('linear')`,
+- [X] T038 [US1] Pass the five new markets in lib/main.dart: `BybitRepository('spot')`, `BybitRepository('linear')`,
   `HyperliquidRepository(MarketKind.spot)`, `HyperliquidRepository(MarketKind.perpetual)`, `CoinbaseRepository()`
-- [ ] T039 [US1] Integration groups `bybit`, `hyperliquid`, `coinbase` in integration_test/src/source_groups.dart,
+- [X] T039 [US1] Integration groups `bybit`, `hyperliquid`, `coinbase` in integration_test/src/source_groups.dart,
   registered in integration_test/src/manifest.dart and run by integration_test/device_test.dart and
   integration_test/web_test.dart (research D15; quickstart "Automated" 2): per source catalog with prices (Bybit spot
   KASUSDT, Bybit perpetual BTCUSDT, Hyperliquid perpetual BTC, Hyperliquid spot HYPE/USDC, Coinbase BTC-USD), candles
@@ -225,9 +226,9 @@ follow live updates (fakes in widget tests; the real services in the integration
   symbol left out, the good symbols still arrive); add the wrapper rows (`BybitRepository HTTP / WebSocket`,
   `HyperliquidRepository HTTP / WebSocket`, `CoinbaseRepository HTTP / WebSocket`, `LiveSocket.send`) to
   specs/014-integration-tests/data-model.md and update test/tool/integration_manifest_test.dart for the new groups
-- [ ] T040 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T040 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
-- [ ] T041 [US1] Run `scripts/integration_test.sh` (emulator and headless Chrome); on failure read
+- [X] T041 [US1] Run `scripts/integration_test.sh` (emulator and headless Chrome); on failure read
   `.dev/logs/integration-latest.log`; if the added groups exceed the run's time budget (exit 6), report the measured
   times to the user before changing any budget
 
@@ -249,7 +250,7 @@ rows with their own prices; a drawing on one chart is absent on the others; old 
   memberships; removing one leaves the others; adding the same listing twice adds it once, the same symbol of another
   market is a new entry; a store written by the 017 version (watchlist, groups, sorts, setups, views, drawings with
   alerts) loads unchanged as Binance spot (SC-002)
-- [ ] T043 [P] [US2] Widget flows in test/widget/app_flow_test.dart: three BTCUSDT rows told apart by source and
+- [ ] T043 [P] [US2] Widget flows in test/widget/market_sources_flow_test.dart: three BTCUSDT rows told apart by source and
   perpetual marks with their own prices; a horizontal line drawn on the Bybit perpetual chart is absent on the Binance
   and Bybit spot charts; the old route `/chart/ETHUSDT?interval=4h` opens the Binance spot chart; with an alert on
   Binance `BTCUSDT`, a crossing price pushed to the Bybit perpetual fake (`BTCUSDT` at the source) fires nothing and the
@@ -281,7 +282,7 @@ BTC's values; a line alert fires while the app is hidden, judged on that market'
 
 ### Tests for User Story 3
 
-- [ ] T047 [P] [US3] Widget flows in test/widget/app_flow_test.dart: on a Hyperliquid perpetual BTC chart (fake
+- [ ] T047 [P] [US3] Widget flows in test/widget/market_sources_flow_test.dart: on a Hyperliquid perpetual BTC chart (fake
   candles without `takerBuyVolume`) RSI / MACD / Bollinger values appear, the Delta pane shows "—", MVRV Z shows the
   same values as Binance BTCUSDT (`FakeOnChainRepository`); a coin without MVRV values shows unsupported; drawing tools
   place and move drawings on a Coinbase chart; the alerts screen rows `alert-row-<KEY>-<id>` show `listingTitle()` for
@@ -321,7 +322,7 @@ or no price; the search names the source with a retry; the other markets keep up
   the other market's prices, changes and updates continue without delay (SC-003: on the fake clock each of its pushed
   updates is visible after the same pump as in a run without the failure); one rejected symbol leaves the rest of
   its market priced
-- [ ] T054 [P] [US4] Widget flows in test/widget/app_flow_test.dart: with one fake market failing (`pricesError`,
+- [ ] T054 [P] [US4] Widget flows in test/widget/market_sources_flow_test.dart: with one fake market failing (`pricesError`,
   reconnecting status) only its rows show `row-offline-<KEY>` (semantics `rowNotLive`) or no price, `live-offline`
   shows, the other rows update; the search shows results of the other markets and `search-failed-<market id>` naming
   the source, `search-retry-<market id>` reloads that market only; its chart shows the load error with retry; alerts of

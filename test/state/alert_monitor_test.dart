@@ -30,7 +30,7 @@ void main() {
 
   AlertMonitor monitorOf() => AlertMonitor(
         state: state,
-        repository: repo,
+        hub: binanceHub(repo),
         notifier: notifier,
         now: () => clock,
       );

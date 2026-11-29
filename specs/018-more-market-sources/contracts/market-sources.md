@@ -14,12 +14,12 @@ What every market repository, the listing key and the screens promise. Service f
 
 | Method | Promise |
 | --- | --- |
-| `fetchPrices()` | every tradable symbol of the market → price (Hyperliquid: mid price); symbols as the app names them (Hyperliquid spot `BASE/QUOTE`); left out: Bybit dated futures, Hyperliquid delisted perpetuals, Coinbase aliases and products not online or trading disabled |
+| `fetchPrices()` | every tradable symbol of the market → price (Hyperliquid: mid price); symbols as the app names them (Hyperliquid spot `BASE/QUOTE`); left out: Bybit dated futures, Hyperliquid delisted perpetuals, Coinbase products not online or trading disabled |
 | `fetchCandles(symbol, interval, limit: 1000)` | oldest first, at most `limit`, for `15m` / `1h` / `4h` / `1d` / `1w`; `takerBuyVolume` null outside Binance |
-| `fetchDayOpens(symbols)` | the open of the current UTC day per symbol, from the source's daily candle; unknown or rejected symbols left out; one symbol's failure never fails the others; at most 4 requests at once (Hyperliquid 2) |
+| `fetchDayOpens(symbols)` | the open of the current UTC day per symbol, from the source's daily candle; unknown or rejected symbols left out; one symbol's failure never fails the others; at most 4 requests at once (Hyperliquid 2); when every symbol fails, the error thrown is the most telling one (a failure that is not a rejection wins: `MarketDataException.telling`) |
 | `watchPrices(symbols)` | `LiveEvent<PriceUpdate>`, `PriceUpdate.symbol` as the app names it; never an error; reconnects as `LiveConnection` |
 | `watchCandles(symbol, interval)` | `LiveEvent<CandleUpdate>` with whole candles; `closed` when the period is finished |
-| errors | `MarketDataException.network(detail)` when the server cannot be reached; `.status(code, detail)` for an HTTP status other than 200, or a 200 whose body says it was rejected (Bybit `retCode` ≠ 0, Coinbase `error`) |
+| errors | `MarketDataException.network(detail)` when the server cannot be reached; `.status(code, detail)` for an HTTP status other than 200, or a 200 whose body says it was rejected (Bybit `retCode` ≠ 0, Coinbase `message`) |
 
 ## 3. Per source
 
@@ -45,13 +45,16 @@ What every market repository, the listing key and the screens promise. Service f
 
 ### Coinbase (`CoinbaseRepository()`)
 
-- REST base `https://api.coinbase.com/api/v3/brokerage/market`; `products?product_type=SPOT`;
-  `products/<ID>/candles?granularity=<g>&start=<s>&end=<s>` with at most 350 candles per request (1 000 = three windows
-  requested at once, joined, duplicates by start time removed); granularities `FIFTEEN_MINUTE`, `ONE_HOUR`, `FOUR_HOUR`,
-  `ONE_DAY`, `ONE_WEEK`.
+- REST base `https://api.exchange.coinbase.com` (the Exchange API, CORS `*`; research D5 revision): `products` (kept:
+  online and not trading disabled) with `products/stats` (`stats_24hour.last`) for the prices;
+  `products/<ID>/candles?granularity=<s>&start=<unix s>&end=<unix s>` with at most 300 candles per request, windows
+  aligned to candle starts, newest first, at most 5 at once, stopping after a batch with an empty window, joined and
+  duplicates by start time removed; granularities 900 (`15m`), 3600 (`1h`, and `4h` built from hours), 86400 (`1d`,
+  and `1w` built from days, weeks from Monday 00:00 UTC) with `aggregateCandles()`.
 - WebSocket `wss://advanced-trade-ws.coinbase.com`; after every connect `ticker` (prices) or `market_trades`
   (candles) for the product ids, plus `heartbeats`; live candles by `foldTrade()` from a REST seed fetched after every
-  connect, and the finished candle fetched once more when its period ends (emitted `closed`).
+  connect, and the finished candle fetched once more when its period ends (emitted `closed`), both built like
+  `fetchCandles()`.
 
 ## 4. Feeds
 

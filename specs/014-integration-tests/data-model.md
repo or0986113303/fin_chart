@@ -34,6 +34,13 @@ The run's exit code: 0 only when every applicable test passed on every platform 
 | `CoinMetricsRepository` HTTP | `lib/data/coin_metrics_repository.dart` | group `onchain` |
 | `JsDelivrCoinIconRepository` HTTP | `lib/data/coin_icon_repository.dart` | group `icons` (added by 017) |
 | `platformAlertNotifier()` selectors | `lib/data/alert_notifier_io.dart`, `alert_notifier_web.dart` | group `app` (both platforms) |
+| `BybitRepository` HTTP | `lib/data/bybit_repository.dart` | group `bybit` (added by 018) |
+| `BybitRepository` WebSocket | `lib/data/bybit_repository.dart`, `bybit_stream.dart` | group `bybit` (added by 018) |
+| `LiveSocket.send` | `lib/data/live_connection.dart` (`connectWebSocket()`) | group `bybit` (subscriptions and pings; added by 018) |
+| `HyperliquidRepository` HTTP | `lib/data/hyperliquid_repository.dart` | group `hyperliquid` (added by 018) |
+| `HyperliquidRepository` WebSocket | `lib/data/hyperliquid_repository.dart`, `hyperliquid_stream.dart` | group `hyperliquid` (added by 018) |
+| `CoinbaseRepository` HTTP | `lib/data/coinbase_repository.dart` | group `coinbase` (added by 018) |
+| `CoinbaseRepository` WebSocket | `lib/data/coinbase_repository.dart`, `coinbase_stream.dart` | group `coinbase` (added by 018) |
 
 ## PluginAlertNotifier (changed, `lib/data/alert_notifier_plugin.dart`)
 

@@ -9,6 +9,10 @@ abstract interface class LiveSocket {
   /// Text messages; done when the socket closes or fails.
   Stream<String> get messages;
 
+  /// Sends a text message (018: subscriptions and keep-alive pings); does
+  /// nothing once the connection is closed.
+  void send(String message);
+
   /// Closes the connection.
   Future<void> close();
 }
@@ -21,6 +25,15 @@ class _WebSocketLiveSocket implements LiveSocket {
   _WebSocketLiveSocket(this._socket);
 
   final WebSocket _socket;
+
+  @override
+  void send(String message) {
+    try {
+      _socket.sendText(message);
+    } on WebSocketConnectionClosed {
+      // Closed meanwhile; the reconnect sends the subscriptions again.
+    }
+  }
 
   @override
   Stream<String> get messages async* {
@@ -53,12 +66,19 @@ class _WebSocketLiveSocket implements LiveSocket {
 /// last value repeats, back to the first after a delivered message); replaces
 /// a connection silent for [silenceTimeout] without a status event; emits
 /// [LiveResumed] after every successful connect but the first.
+///
+/// After every connect, the messages of [subscribe] are sent before the
+/// connection counts as live (a [subscribe] that throws counts as a failed
+/// connect, 018 research D4 / D7), and [keepAlive]'s message is sent every
+/// interval while the connection is open. Without either nothing is sent.
 class LiveConnection<T> {
   LiveConnection({
     required this.connect,
     required this.parse,
     this.backoff = defaultBackoff,
     this.silenceTimeout = const Duration(seconds: 60),
+    this.subscribe,
+    this.keepAlive,
   });
 
   /// Default waits between connection attempts.
@@ -80,6 +100,12 @@ class LiveConnection<T> {
   final List<Duration> backoff;
   final Duration silenceTimeout;
 
+  /// The messages sent after every connect, in order; asked anew each time.
+  final FutureOr<List<String>> Function()? subscribe;
+
+  /// A message sent every [keepAlive.every] while connected.
+  final ({Duration every, String message})? keepAlive;
+
   StreamController<LiveEvent<T>>? _controller;
   LiveSocket? _socket;
   StreamSubscription<String>? _messages;
@@ -94,6 +120,7 @@ class LiveConnection<T> {
   int _attempt = 0;
   Timer? _retryTimer;
   Timer? _silenceTimer;
+  Timer? _keepAliveTimer;
 
   /// The live stream (single-subscription; connects when listened to).
   Stream<LiveEvent<T>> get stream => (_controller ??=
@@ -121,13 +148,38 @@ class LiveConnection<T> {
       await socket.close();
       return;
     }
+    var subscriptions = const <String>[];
+    final prepare = subscribe;
+    if (prepare != null) {
+      // Only awaited when given, so a connection without subscriptions keeps
+      // its timing (Binance).
+      try {
+        subscriptions = await prepare();
+      } on Object {
+        unawaited(socket.close());
+        if (!_cancelled) {
+          _lost();
+        }
+        return;
+      }
+      if (_cancelled) {
+        await socket.close();
+        return;
+      }
+    }
     _socket = socket;
+    subscriptions.forEach(socket.send);
     _emitStatus(LiveStatus.live);
     if (_connectedBefore) {
       _controller!.add(const LiveResumed());
     }
     _connectedBefore = true;
     _restartSilenceTimer();
+    final alive = keepAlive;
+    if (alive != null) {
+      _keepAliveTimer =
+          Timer.periodic(alive.every, (_) => socket.send(alive.message));
+    }
     _messages = socket.messages.listen(
       _onMessage,
       onError: (Object _) => _onClosed(socket),
@@ -169,6 +221,8 @@ class LiveConnection<T> {
   void _dropSocket() {
     _silenceTimer?.cancel();
     _silenceTimer = null;
+    _keepAliveTimer?.cancel();
+    _keepAliveTimer = null;
     unawaited(_messages?.cancel());
     _messages = null;
     _socket = null;

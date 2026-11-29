@@ -1,4 +1,8 @@
+import 'dart:io';
+
+import 'package:fin_chart/data/coin_icon_repository.dart';
 import 'package:fin_chart/models/indicator_config.dart';
+import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -14,11 +18,31 @@ void main() {
       expect(MarketKind.values, [MarketKind.spot, MarketKind.perpetual]);
     });
 
-    test('listingOf gives Binance spot for every symbol', () {
-      for (final symbol in ['BTCUSDT', 'ETHBTC', 'ABC', '']) {
-        final listing = listingOf(symbol);
-        expect(listing.source, MarketSource.binance, reason: symbol);
-        expect(listing.kind, MarketKind.spot, reason: symbol);
+    test('018 adds Bybit, Hyperliquid and Coinbase with their icons', () {
+      expect(MarketSource.values, [
+        MarketSource.binance,
+        MarketSource.bybit,
+        MarketSource.hyperliquid,
+        MarketSource.coinbase,
+      ]);
+      expect([for (final s in MarketSource.values) s.id],
+          ['binance', 'bybit', 'hyperliquid', 'coinbase']);
+      expect([for (final s in MarketSource.values) s.displayName],
+          ['Binance', 'Bybit', 'Hyperliquid', 'Coinbase']);
+      for (final s in MarketSource.values) {
+        expect(s.iconAsset, 'assets/sources/${s.id}.svg');
+        final file = File(s.iconAsset);
+        expect(file.existsSync(), isTrue, reason: s.iconAsset);
+        expect(isSvg(file.readAsStringSync()), isTrue, reason: s.iconAsset);
+      }
+    });
+
+    test('a bare symbol is Binance spot (Listing.parse replaces listingOf)',
+        () {
+      for (final symbol in ['BTCUSDT', 'ETHBTC', 'ABC']) {
+        final listing = Listing.parse(symbol)!;
+        expect(listing.market.source, MarketSource.binance, reason: symbol);
+        expect(listing.market.kind, MarketKind.spot, reason: symbol);
       }
     });
   });

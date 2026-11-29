@@ -21,8 +21,9 @@ keep-alive pings; Coinbase live candles are folded from trades. The search loads
 market filters. Research: [research.md](research.md) D1–D15; contract: [contracts/market-sources.md](contracts/market-sources.md).
 
 **Owner decisions** (2026-11-29): outbound research requests to the three services were approved, and the integration
-tests contact them; Coinbase offers all five intervals including the undocumented weekly granularity, so the
-disabled-interval story of the first draft was dropped (spec "Clarifications").
+tests contact them; Coinbase offers all five intervals, so the disabled-interval story of the first draft was
+dropped (spec "Clarifications"). Revised on 2026-11-29 after the integration run: Coinbase REST uses the Exchange API
+(CORS `*`) on both platforms, with 4-hour candles built from hours and weekly candles from days (research D5).
 
 ## Technical Context
 
@@ -47,8 +48,8 @@ the existing places, research D1)
 results); one market's failure adds no delay to the others (SC-003)
 
 **Constraints**: public data only, no key; per-service limits (Bybit one topic per subscribe message and pings every
-20 s; Hyperliquid only catalog coins subscribed, pings every 30 s, at most 2 day-open requests at once; Coinbase 350
-candles per request, heartbeats subscribed); old stored data and links untouched (FR-003)
+20 s; Hyperliquid only catalog coins subscribed, pings every 30 s, at most 2 day-open requests at once; Coinbase 300
+candles per request on the Exchange API, at most 5 requests at once, heartbeats subscribed); old stored data and links untouched (FR-003)
 
 **Scale/Scope**: models (`listing.dart` new, `market_source.dart`), data (three repositories with their stream parsers,
 `market_hub.dart`, `trade_candle.dart`, `live_connection.dart`), state (`price_feed.dart`, `alert_monitor.dart`,

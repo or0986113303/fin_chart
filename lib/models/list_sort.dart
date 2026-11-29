@@ -1,3 +1,5 @@
+import 'listing.dart';
+
 /// What a sorted list is ordered by.
 enum SortKey { name, price, change }
 
@@ -83,7 +85,10 @@ List<String> sortSymbols(
     final y = manual[b];
     final int compared;
     if (key == SortKey.name) {
-      compared = x.toLowerCase().compareTo(y.toLowerCase()) * direction;
+      // The shown name: a listing key's symbol (018).
+      final nx = (Listing.parse(x)?.symbol ?? x).toLowerCase();
+      final ny = (Listing.parse(y)?.symbol ?? y).toLowerCase();
+      compared = nx.compareTo(ny) * direction;
     } else {
       final vx = values[x];
       final vy = values[y];

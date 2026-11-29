@@ -40,7 +40,7 @@ Validation (`Listing.parse(key)` → `Listing?`; `Listing.of(market, symbol)` �
 
 | Market | Symbol pattern | Notes |
 | --- | --- | --- |
-| binanceSpot | `^[A-Z0-9]{1,20}$` | a key without `:` is Binance spot; parsing upper-cases it, as `AppState.addSymbol()` does today |
+| binanceSpot | `^[^\s:]{1,40}$` after upper-casing | a key without `:` is Binance spot; parsing upper-cases it, as `AppState.addSymbol()` does today. As wide as what earlier versions accepted (any non-empty upper-cased text), so every stored entry parses (FR-003; implementation decision 2026-11-29); an unknown symbol simply gets no price, as today |
 | bybitSpot, bybitPerpetual | `^[A-Z0-9]{1,30}$` | |
 | hyperliquidPerpetual | `^[A-Za-z0-9]{1,20}$` | case kept (`kPEPE`) |
 | hyperliquidSpot | `^[A-Za-z0-9]{1,20}/[A-Za-z0-9]{1,20}$` | case kept |
@@ -78,14 +78,15 @@ replaces markets. `main.dart` passes Bybit, Hyperliquid and Coinbase repositorie
 | trade in a later period | a new candle at the period start of the trade: open = high = low = close = price, volume = size |
 | trade before `newest`'s period | null (ignored) |
 
-Weekly periods start on Monday 00:00 UTC; the others are multiples of the interval since the epoch.
+Weekly periods start on Monday 00:00 UTC; the others are multiples of the interval since the epoch:
+`periodStart(time, interval)` (public, also used by the Coinbase stream to know when a period ends).
 
 ## Live connection (changed, `lib/data/live_connection.dart`; research D7)
 
 | Member | Change |
 | --- | --- |
 | `LiveSocket.send(String)` | new; `connectWebSocket()` calls `sendText` |
-| `LiveConnection.subscribe` | new, optional: `List<String> Function()`; sent after every connect |
+| `LiveConnection.subscribe` | new, optional: `FutureOr<List<String>> Function()`; asked and sent after every connect, before the connection counts as live; a throw counts as a failed connect (reconnecting, backoff; Hyperliquid's catalog, research D4) |
 | `LiveConnection.keepAlive` | new, optional: `({Duration every, String message})`; sent while connected |
 
 ## Price feed (changed, `lib/state/price_feed.dart`; research D10)
@@ -110,17 +111,17 @@ One `watchPrices()` per market with waiting alerts, given the `Listing.symbol` o
 
 ## MVRV feed (changed, `lib/state/mvrv_feed.dart`)
 
-`support(asset)`, `ensure(asset)`, `stateOf(asset)` take the Coin Metrics asset (`Listing.coin` lower case) instead of a
-symbol; `ChartScreen` and `IndicatorSheet` pass it.
+`ensure(asset)`, `stateOf(asset)`, `retry(asset)` take the Coin Metrics asset, `mvrvAssetOf(key)` = `Listing.coin` lower
+case; `support(key)` takes the listing key and uses `mvrvAssetOf()` (implementation decision, legacy-design Decision Log).
 
 ## Coin avatar (changed, `lib/widgets/coin_avatar.dart`)
 
-`CoinAvatar(listing: key, ...)`: the coin from `Listing.coin`, the source mark from `Listing.market.source`, badge
-letters from the coin or the symbol. `badgeLetters()` / `coinOf()` of 017 stay for Binance symbols.
+`CoinAvatar(symbol: key, ...)` (name kept, holds the listing key): the coin from `iconCoinOf(key)` (`Listing.coin` upper
+case), the source mark from `Listing.market.source`, badge letters by `badgeLetters(key)` from the coin or the symbol.
 
 ## Routes (changed, `lib/routing/app_routes.dart`; research D12)
 
-`ChartRoute(key, interval)`: `location` = `/chart/<SYMBOL>?interval=` for Binance spot, otherwise
+`ChartRoute(symbol: key, interval)` (name kept, holds the listing key): `location` = `/chart/<SYMBOL>?interval=` for Binance spot, otherwise
 `/chart/<market id>/<URI-encoded symbol>?interval=`; `parse()` accepts both, anything invalid → `HomeRoute`.
 
 ## App state (changed, `lib/state/app_state.dart`)

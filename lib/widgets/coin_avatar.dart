@@ -1,6 +1,7 @@
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/listing.dart';
 import '../models/market_source.dart';
 import '../state/coin_icon_feed.dart';
 import '../util/contrast.dart';
@@ -62,7 +63,7 @@ class _CoinAvatarState extends State<CoinAvatar> {
       oldWidget.feed?.removeListener(_feedChanged);
       _follow();
     } else if (oldWidget.symbol != widget.symbol) {
-      _coin = coinOf(widget.symbol);
+      _coin = iconCoinOf(widget.symbol);
       _ensureAndRead();
     }
   }
@@ -74,7 +75,7 @@ class _CoinAvatarState extends State<CoinAvatar> {
   }
 
   void _follow() {
-    _coin = coinOf(widget.symbol);
+    _coin = iconCoinOf(widget.symbol);
     widget.feed?.addListener(_feedChanged);
     _ensureAndRead();
   }
@@ -118,7 +119,8 @@ class _CoinAvatarState extends State<CoinAvatar> {
   /// The source icon in a ring of the scaffold background colour (spec
   /// FR-006); a screen reader reads the source name only.
   Widget _sourceMark(BuildContext context) {
-    final source = listingOf(widget.symbol).source;
+    final source =
+        (Listing.parse(widget.symbol)?.market ?? Market.binanceSpot).source;
     final icon = widget.size * CoinAvatar.sourceShare;
     final ring = widget.size * CoinAvatar.ringShare;
     return Semantics(
@@ -165,7 +167,7 @@ class _CoinAvatarState extends State<CoinAvatar> {
   }
 
   Widget _badge() {
-    final coin = coinOf(widget.symbol);
+    final coin = iconCoinOf(widget.symbol);
     final fill = Color(badgeColor(coin ?? widget.symbol.toUpperCase()));
     return DecoratedBox(
       key: const Key('coin-badge'),
