@@ -6,7 +6,8 @@ Validation guide; details are in [data-model.md](data-model.md) and [contracts/c
 
 1. `scripts/check.sh`: analyzer, all tests (feed, store, badge, widgets in both languages, 200-row timing), language
    check. Expected: exit 0, assertion report "none changed".
-2. `scripts/integration_test.sh` (asks the owner first: real services): group `icons` on the emulator and in headless
+2. `scripts/integration_test.sh` (real services; the owner accepted the icon service on 2026-11-28, research D1, so it
+   runs without asking again): group `icons` on the emulator and in headless
    Chrome. Expected: BTC downloads as SVG, an unknown ticker is a miss, the browser loads the icon cross-origin.
 
 ## By hand (supplement only)

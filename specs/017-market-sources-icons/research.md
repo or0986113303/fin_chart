@@ -72,7 +72,8 @@ sees which coins are requested and that the MIT licence notice ships with the ap
 
 - **Decision**: a filled circle with up to 3 upper-case letters of the coin (or symbol), its colour chosen from
   `IndicatorConfig.palette` by a stable FNV-1a hash of the coin, the text black or white by luminance (the 013
-  `labelTextOn()` rule moved to `lib/util/` or reused). The badge is the loading, missing and error state alike.
+  `labelTextOn()` rule moved to `textColorOn()` in `lib/util/contrast.dart`, which `labelTextOn()` then calls); the
+  colour is the palette's ARGB `int`, so the model stays pure Dart. The badge is the loading, missing and error state alike.
 - **Rationale**: FR-003 (same coin, same colour, readable on the dark theme); stable across runs, unlike
   `String.hashCode`.
 
@@ -107,6 +108,49 @@ sees which coins are requested and that the MIT licence notice ships with the ap
   `flutter test` cannot reach; it gets the integration group `icons` (device and web): BTC downloads and parses as
   SVG, an unknown ticker is a miss, the web run proves the cross-origin access. Everything else runs with
   `FakeCoinIconRepository` in unit and widget tests: feed (once per coin, 4 in parallel, 24 h retry, size limit,
-  store round trip, offline start), badge colour and letters, widget placement and semantics in both languages,
-  SC-001 (200 rows: every row has an avatar; build and scroll time with icons within 10 % of without, measured in a
-  widget test as 012 / 013 did for paint cost).
+  an SVG that does not render (D11), a failing store write (D12), store round trip, offline start), the default
+  `canRender` (`flutter_svg` is pure Dart, so `flutter test` reaches it: a valid SVG passes, a malformed one fails),
+  badge colour and letters, widget placement and semantics in both languages (each part read once, D13), the
+  licence notice in `LicenseRegistry`, and the timing in `test/widget/watchlist_icons_perf_test.dart` (as 012 / 013
+  did for paint cost): 200 rows, every row has an avatar; build and scroll with icons, build with stored icons and a
+  failing service (SC-002, offline) and a round of 200 live price updates, each within 10 % of the same list without
+  icons (SC-001, SC-002).
+
+## D11. An icon is stored only when it renders (from the legacy design)
+
+- **Decision**: a download is accepted only when it is SVG (`<svg` root), at most 32 KB **and** parses with the
+  renderer. `CoinIconFeed` takes an injectable `Future<bool> Function(String svg) canRender`; the default compiles the
+  text with `flutter_svg` (`vg.loadPicture(SvgStringLoader(svg), null)`, the picture disposed at once; any exception →
+  false; the exact call is confirmed against the pinned `flutter_svg` version in the setup task). A download that does
+  not render is a miss like any other failure (stored miss time, retried after 24 h). A stored icon that fails to draw
+  later (`SvgPicture.errorBuilder`) shows the badge for that row and is not removed.
+- **Rationale**: an SVG using features `flutter_svg` does not support would otherwise be stored and fail in every row on
+  every run, with no retry path.
+- **Alternatives considered**: checking element names against a hand-written allow list (drifts from the renderer);
+  rendering once in the widget and deleting the stored value on failure (the store would be written from a build).
+
+## D12. A storage write that fails (from the legacy design)
+
+- **Decision**: `SettingsStore.saveCoinIcon()` and `saveCoinIconMisses()` catch every exception and return `false`
+  (web localStorage is about 5 MB for the whole app and throws `QuotaExceededError` when full). The feed keeps the icon
+  `CoinIconReady` in memory for this run (a miss: `CoinIconMissing` in memory); it never retries the write in the
+  same run and never stops on it.
+- **Rationale**: the app must keep working when the browser storage is full; other settings writes are unaffected
+  because icons never replace them.
+- **Alternatives considered**: evicting old icons to make room (needs usage tracking; 200 coins of typical 1–5 KB fit
+  well below the limit); reporting the failure in the UI (nothing the user can act on).
+
+## D13. Screen readers read each part once (from the legacy design)
+
+- **Decision**: `CoinAvatar` excludes its picture and the badge letters from semantics (`ExcludeSemantics`) and
+  exposes only the source name (`Semantics(label: source.displayName)`), because the row title already reads the symbol.
+  In the chart page title, the avatar, the symbol and the `chart-source` line are merged into one node whose label is
+  `"<SYMBOL>, <source>, <market kind>"`. A widget test asserts that the badge letters (e.g. `BTC`) never appear as a
+  separate semantics label and that the symbol is read once per row.
+- **Rationale**: spec US1 / US2 ask for the source name and kind to be read, not the badge; reading `BTC` and `BTCUSDT`
+  one after the other is noise.
+
+## D14. The alerts screen keeps its rows unchanged
+
+- **Decision**: the alerts list (`AlertsScreen`) shows no avatar in 017.
+- **Rationale**: the spec does not ask for it (open item of the legacy design); it can follow later as a small change.

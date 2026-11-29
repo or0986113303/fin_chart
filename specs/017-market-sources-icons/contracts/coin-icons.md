@@ -6,9 +6,10 @@
 | --- | --- |
 | Request | `GET https://cdn.jsdelivr.net/npm/@web3icons/core@<pinned>/dist/svgs/tokens/branded/<COIN>.svg` |
 | Auth | none |
-| Success | 200 with SVG text (`<svg` root) ≤ 32 KB → stored as `coinIcon.<COIN>` |
+| Success | 200 with SVG text (`<svg` root) ≤ 32 KB that renders with `flutter_svg` → stored as `coinIcon.<COIN>` |
 | No icon | 404 → miss (retry after 24 h) |
-| Other errors | network error, other status, not SVG, > 32 KB → miss (retry after 24 h) |
+| Other errors | network error, other status, not SVG, > 32 KB, does not render → miss (retry after 24 h) |
+| Store write fails | (web storage full) icon or miss kept in memory for this run only; no error shown |
 | Parallel requests | at most 4; at most one per coin |
 | Web | must load from the browser (cross-origin access); verified by integration group `icons` on the web |
 
@@ -16,9 +17,11 @@
 
 | Place | Widget | Size | Keys / semantics |
 | --- | --- | --- | --- |
-| Watchlist row | `CoinAvatar` as `leading` | 40 px | `avatar-<SYMBOL>`; semantics `"<SYMBOL>, Binance"` |
-| Search result | `CoinAvatar` as `leading` | 32 px | `search-avatar-<SYMBOL>` |
-| Chart page title | `CoinAvatar` + symbol + `chart-source` text | 28 px | `chart-source` text = `sourceAndKind("Binance", marketKind(spot))`; semantics `"<SYMBOL>, Binance, <kind>"` |
+| Watchlist row | `CoinAvatar` as `leading` | 40 px | `avatar-<SYMBOL>`; avatar semantics `"Binance"` only (the row title reads the symbol) |
+| Search result | `CoinAvatar` as `leading` | 32 px | `search-avatar-<SYMBOL>`; avatar semantics `"Binance"` only |
+| Chart page title | `CoinAvatar` + symbol + `chart-source` text | 28 px | `chart-source` text = `sourceAndKind("Binance", marketKind(spot))`; one merged semantics node `"<SYMBOL>, Binance, <kind>"` |
+
+Badge letters and the coin picture are never in semantics (`ExcludeSemantics`); each row reads the symbol once.
 
 `CoinAvatar` = the coin icon (`CoinIconReady`) or the fallback badge (any other state), clipped to a circle, plus the
 source icon overlaid at the bottom-right corner at 40 % of the size with a ring of the scaffold background colour

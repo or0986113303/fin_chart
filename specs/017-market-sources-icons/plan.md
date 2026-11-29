@@ -16,7 +16,7 @@ SVG files of the MIT-licensed web3icons set, downloaded on demand from the jsDel
 `SharedPreferences` and drawn with the new package `flutter_svg`; a coin without an icon shows a coloured letter badge,
 and a failed coin is asked for again at most once a day. One app-wide `CoinIconFeed` owns the downloads, so each coin
 is requested once and nothing waits for icons. Binance is the only source (`MarketSource.binance`, spot); the new
-sources of 018 plug into `MarketSource` / `listingOf()`. Research: [research.md](research.md) D1–D10; contract:
+sources of 018 plug into `MarketSource` / `listingOf()`. Research: [research.md](research.md) D1–D14; contract:
 [contracts/coin-icons.md](contracts/coin-icons.md).
 
 **Owner confirmation** (2026-11-28): the owner accepted the new external service (jsDelivr serving web3icons, D1:
@@ -74,9 +74,11 @@ lesson)
 
 | Area | Current design | This plan | Implementation impact |
 | --- | --- | --- | --- |
-| Components | watchlist rows and search results show text only; the chart title is the symbol; two external services (Binance, Coin Metrics) | + `CoinIconFeed` (app-wide, owned by `FinChartApp`), `CoinIconRepository` / `JsDelivrCoinIconRepository` (third external service), `CoinAvatar` widget, `MarketSource` / `MarketKind` models | new `lib/models/market_source.dart`, `lib/data/coin_icon_repository.dart`, `lib/state/coin_icon_feed.dart`, `lib/widgets/coin_avatar.dart`, `assets/sources/binance.svg`; changed `lib/app.dart`, `lib/screens/watchlist_screen.dart`, `lib/screens/symbol_search_screen.dart`, `lib/screens/chart_screen.dart`, `lib/data/settings_store.dart`, `lib/l10n/app_strings*.dart`, `pubspec.yaml` |
+| Components | watchlist rows and search results show text only; the chart title is the symbol; two external services (Binance, Coin Metrics) | + `CoinIconFeed` (app-wide, owned by `FinChartApp`), `CoinIconRepository` / `JsDelivrCoinIconRepository` (third external service), `CoinAvatar` widget, `MarketSource` / `MarketKind` models | new `lib/models/market_source.dart`, `lib/data/coin_icon_repository.dart`, `lib/state/coin_icon_feed.dart`, `lib/widgets/coin_avatar.dart`, `assets/sources/binance.svg`, `assets/licenses/web3icons.txt`, `lib/util/contrast.dart` (`textColorOn()`, the
+contrast rule moved out of the painter); changed `lib/widgets/candle_chart.dart` (`labelTextOn()` delegates to
+`textColorOn()`), `lib/app.dart`, `lib/screens/watchlist_screen.dart`, `lib/screens/symbol_search_screen.dart`, `lib/screens/chart_screen.dart`, `lib/data/settings_store.dart`, `lib/l10n/app_strings*.dart`, `pubspec.yaml` |
 | Flows | — | new flow "Showing a coin icon": avatar → `ensure(coin)` → store or download (≤ 4, once per coin, miss retried after 24 h) → notify → icon replaces badge | `architecture.md`: new sequence diagram |
-| Classes | `baseAssetOf()` for MVRV only | + `coinOf()`, `badgeLetters()`, `badgeColor()`, `listingOf()`, `CoinIconState` (sealed), `AppStrings.marketKind()` / `sourceAndKind()`; `labelTextOn()` reused for the badge text | as listed |
+| Classes | `baseAssetOf()` for MVRV only; `CandleChartPainter.labelTextOn()` holds the contrast rule | + `coinOf()`, `badgeLetters()`, `badgeColor()` (ARGB `int`), `listingOf()`, `CoinIconState` (sealed), `AppStrings.marketKind()` / `sourceAndKind()`; the contrast rule moves to `textColorOn()` in `lib/util/contrast.dart`, used by the badge, and `labelTextOn()` delegates to it | as listed; existing `labelTextOn()` tests unchanged |
 | Stored data | no icon data | + `coinIcon.<COIN>`, `coinIconMisses` (versioned JSON) | additive; older builds ignore them |
 
 **Conflicts with the current design**: none. `FinChartApp` gains a third app-wide owned object (after `AlertMonitor`
@@ -114,18 +116,22 @@ lib/
 ├── data/settings_store.dart        # coin icon keys
 ├── state/coin_icon_feed.dart       # new
 ├── widgets/coin_avatar.dart        # new
+├── widgets/candle_chart.dart       # labelTextOn() delegates to textColorOn()
+├── util/contrast.dart              # new: textColorOn()
 ├── screens/watchlist_screen.dart   # leading avatar
 ├── screens/symbol_search_screen.dart
 ├── screens/chart_screen.dart       # title with avatar and source line
 └── l10n/app_strings*.dart          # market kinds, sourceAndKind
 assets/sources/binance.svg          # new (web3icons, MIT)
+assets/licenses/web3icons.txt       # new (MIT licence notice)
 
 test/
 ├── models/market_source_test.dart
+├── util/contrast_test.dart
 ├── data/coin_icon_repository_test.dart, settings_store_test.dart
 ├── state/coin_icon_feed_test.dart
 ├── support/fake_coin_icon_repository.dart
-└── widget/coin_avatar_test.dart, app_flow_test.dart
+└── widget/coin_avatar_test.dart, watchlist_icons_perf_test.dart, app_flow_test.dart
 integration_test/src/icon_groups.dart, manifest.dart
 ```
 

@@ -65,12 +65,18 @@ states but not the storage outcome. The Spec Kit contract is more precise on key
 
 - Time or size of each format: Spec Kit about 330 lines over 5 files; legacy about 230 lines in one file with 3
   diagrams. Written in one session each.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` that the legacy document also / did not catch: round 1 found 1 HIGH (implementing
+  tasks cited data-model sections instead of fields), 4 MEDIUM (SC-002 offline timing and SC-001 live updates not
+  measured, the default `canRender` tested only by the integration group, the contrast helper missing from the
+  Design Delta) and 7 LOW; round 2 found 1 LOW (D6 still undecided between moving and reusing the contrast rule). The
+  legacy document caught none of these (its own three gaps had already been folded in); it did not list the SC-001 /
+  SC-002 measurements either.
 
 ## Verdict
 
 - Which document predicted the implementation better, and why: (after implementation)
 - What the other format caught that this one missed: before implementation, the legacy document caught two failure
   paths the Spec Kit design missed (an SVG that does not render, a full web storage) and a screen reader duplication;
-  to be folded into research / data model / contract before `/speckit-tasks`.
+  folded into research D11–D13, the data model and the contract before `/speckit-tasks` (the alerts screen open item:
+  D14, out of 017).
 - Recommendation: (after implementation)

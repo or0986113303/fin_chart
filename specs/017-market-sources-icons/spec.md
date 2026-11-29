@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: Draft
+**Status**: Ready for implementation
 
 **Input**: User description: "other data source like hyperliquid, bybit, kaspa, and add icon for every coin and data
 source. for example : bitcoin like attachfile" (the attached file shows the Bitcoin logo: a white "B" on an orange

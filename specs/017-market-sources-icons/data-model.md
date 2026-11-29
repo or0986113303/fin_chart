@@ -15,7 +15,7 @@
   `1000PEPEUSDT` → `1000PEPE`, `ABC` (no quote suffix) → null.
 - `badgeLetters(String symbol)` → the coin, or the symbol when there is no coin, cut to its first 3 user-perceived
   characters, upper case.
-- `badgeColor(String key)` → `IndicatorConfig.palette[fnv1a32(key) % palette.length]`; `key` is the coin, or the
+- `int badgeColor(String key)` (ARGB) → `IndicatorConfig.palette[fnv1a32(key) % palette.length]`; `key` is the coin, or the
   symbol without a coin. Same key, same colour, on every run and platform.
 
 ## Coin icon state (new, `lib/state/coin_icon_feed.dart`)
@@ -27,9 +27,13 @@
     1. ready in memory → nothing;
     2. stored icon (`loadCoinIcon`) → ready, notify;
     3. stored miss younger than 24 h → missing, notify;
-    4. otherwise queue a download (at most 4 running; one per coin): success with a valid SVG ≤ 32 KB → store, ready;
-       not found, error, not SVG or too large → store the miss time, missing; notify once per change.
-  - Injectable `CoinIconRepository` and `DateTime Function() now`.
+    4. otherwise queue a download (at most 4 running; one per coin): success with an SVG ≤ 32 KB that renders
+       (`canRender`, research D11) → store, ready; not found, error, not SVG, too large or not rendering → store the
+       miss time, missing; notify once per change.
+    5. a store write that returns `false` (web storage full, research D12) leaves the in-memory state as decided in
+       step 4: the icon is ready (or the coin missing) for this run only.
+  - Injectable `CoinIconRepository`, `DateTime Function() now` and `Future<bool> Function(String svg) canRender`
+    (default: compile with `flutter_svg`, exception → false).
 - State transitions: Loading → Ready | Missing; Missing → Loading again only after 24 h (next `ensure`); Ready is
   final for the run.
 
@@ -47,6 +51,8 @@
 | --- | --- | --- |
 | `coinIcon.<COIN>` | JSON string `{"v":1,"svg":"<svg ...>"}` | written once per coin after a valid download; unreadable, wrong version or not SVG → treated as absent (downloaded again) |
 | `coinIconMisses` | JSON string `{"v":1,"<COIN>":<ms since epoch>}` | the last failure per coin; a success removes the coin; unreadable → empty |
+
+`saveCoinIcon()` / `saveCoinIconMisses()` return `Future<bool>`: `false` when the write throws (caught; research D12).
 
 Nothing else changes: watchlist, groups, setups, views and drawings stay keyed by symbol as before (identity changes
 belong to 018).
