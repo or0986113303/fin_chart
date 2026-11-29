@@ -16,9 +16,90 @@ import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
 import '../models/volume_config.dart';
 import '../models/watch_group.dart';
+import 'coin_icon_repository.dart';
 
 /// Saves the watchlist and indicator settings with SharedPreferences.
 class SettingsStore {
+  /// [preferences] replaces `SharedPreferences.getInstance` for the coin icon
+  /// keys (tests give one whose writes throw, as a full web storage does).
+  SettingsStore({Future<SharedPreferences> Function()? preferences})
+      : _preferences = preferences ?? SharedPreferences.getInstance;
+
+  final Future<SharedPreferences> Function() _preferences;
+
+  /// The stored icon of [coin] (`coinIcon.<COIN>`, 017); null when absent,
+  /// unreadable, of another version or not SVG.
+  Future<String?> loadCoinIcon(String coin) async {
+    try {
+      final prefs = await _preferences();
+      final json = _decode(prefs.get('$_coinIconPrefix$coin'));
+      if (json is! Map<String, dynamic> || json['v'] != 1) {
+        return null;
+      }
+      final svg = json['svg'];
+      return svg is String && isSvg(svg) ? svg : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Stores the icon of [coin]; false when the write fails (research D12).
+  Future<bool> saveCoinIcon(String coin, String svg) async {
+    try {
+      final prefs = await _preferences();
+      return await prefs.setString(
+        '$_coinIconPrefix$coin',
+        jsonEncode({'v': 1, 'svg': svg}),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The last failed download per coin (`coinIconMisses`), as UTC moments;
+  /// empty when absent or unreadable; an entry that is not a number is left
+  /// out.
+  Future<Map<String, DateTime>> loadCoinIconMisses() async {
+    try {
+      final prefs = await _preferences();
+      final json = _decode(prefs.get(_coinIconMissesKey));
+      if (json is! Map<String, dynamic> || json['v'] != 1) {
+        return {};
+      }
+      return {
+        for (final MapEntry(:key, :value) in json.entries)
+          if (key != 'v' && value is int)
+            key: DateTime.fromMillisecondsSinceEpoch(value, isUtc: true),
+      };
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Stores the misses; an empty map removes the key; false when the write
+  /// fails (research D12).
+  Future<bool> saveCoinIconMisses(Map<String, DateTime> misses) async {
+    try {
+      final prefs = await _preferences();
+      if (misses.isEmpty) {
+        return await prefs.remove(_coinIconMissesKey);
+      }
+      return await prefs.setString(
+        _coinIconMissesKey,
+        jsonEncode({
+          'v': 1,
+          for (final MapEntry(:key, :value) in misses.entries)
+            key: value.millisecondsSinceEpoch,
+        }),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
+  static const String _coinIconPrefix = 'coinIcon.';
+  static const String _coinIconMissesKey = 'coinIconMisses';
+
   /// Every symbol's readable drawings (`drawings.<SYMBOL>`); an unreadable
   /// key gives no entry, an unreadable drawing inside one is skipped.
   Future<Map<String, List<Drawing>>> loadDrawings() async {

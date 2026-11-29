@@ -40,7 +40,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor and MvrvFeed, SnackBar of firings, lifecycle"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor, MvrvFeed and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
   end
 
   subgraph routingLayer["routing"]
@@ -61,6 +61,7 @@ flowchart TB
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
     painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013)"]
     sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
+    avatar["CoinAvatar (017)<br/>coin icon or letter badge at a fixed size,<br/>source mark at the bottom-right (lists, search);<br/>rebuilds only for its own coin"]
   end
 
   subgraph l10nLayer["l10n (strings layer)"]
@@ -75,6 +76,7 @@ flowchart TB
     priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
     monitor["AlertMonitor<br/>live prices of symbols with waiting alerts,<br/>never paused; firings in front / notification / queue"]
     mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
+    iconFeed["CoinIconFeed (app-wide, 017)<br/>store first, else one download per coin, 4 at once,<br/>miss retried after 24 h, renders() check, never awaited"]
   end
 
   subgraph dataLayer["data"]
@@ -87,6 +89,7 @@ flowchart TB
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
     onChainRepo["OnChainRepository<br/>(interface)"]
     coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>next_page_url on its own service only"]
+    iconRepo["CoinIconRepository (interface) /<br/>JsDelivrCoinIconRepository (017)<br/>pinned web3icons module, svgFromModule(), 404 = none"]
   end
 
   subgraph indicatorLayer["indicators (pure functions)"]
@@ -111,6 +114,7 @@ flowchart TB
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
     drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
+    sourceM["MarketSource / MarketKind / listingOf() (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -130,13 +134,16 @@ flowchart TB
     devTest["scripts/test_android_device.sh<br/>fake adb / usbipd"]
     itSh["scripts/integration_test.sh<br/>emulator → device run → chromedriver → web run;<br/>owner-data guard, lock, time budget (014)"]
     itChrome["scripts/integration_chrome.sh<br/>Chrome without --disable-notifications"]
-    itEntries["integration_test/device_test.dart, web_test.dart<br/>groups notifier-device / notifier-web / market / onchain / app"]
+    itEntries["integration_test/device_test.dart, web_test.dart<br/>groups notifier-device / notifier-web / market / onchain / icons / app"]
     itTest["scripts/test_integration_test.sh<br/>fake flutter / adb / emulator / chrome / chromedriver"]
     hookTest["scripts/test_git_hooks.sh<br/>throwaway repositories, fake scripts"]
     preCommit[("git pre-commit / pre-merge-commit")]
   end
 
   util["util/format"]
+  contrast["util/contrast<br/>textColorOn() (badge text, axis price box)"]
+  jsdelivr[("jsDelivr CDN<br/>@web3icons/core@4.0.61 token modules")]
+  sourceAssets[("assets/sources/*.svg, assets/licenses/web3icons.txt")]
   binance[("Binance REST<br/>data-api.binance.vision")]
   binanceWs[("Binance WebSocket<br/>data-stream.binance.vision")]
   coinMetricsApi[("Coin Metrics Community API<br/>community-api.coinmetrics.io")]
@@ -234,6 +241,23 @@ flowchart TB
   coinMetrics -. implements .-> onChainRepo
   coinMetrics --> coinMetricsApi
   coinMetrics --> mvrvDayM
+  main -.-> iconRepo
+  app -.-> iconFeed
+  watch --> avatar
+  search --> avatar
+  chart --> avatar
+  chart -- "listingOf(): source line" --> sourceM
+  avatar -- "ensure(coin), stateOf(); never awaited" --> iconFeed
+  avatar --> sourceM
+  avatar --> contrast
+  avatar --> sourceAssets
+  chart --> sourceAssets
+  painter --> contrast
+  iconFeed --> iconRepo
+  iconFeed -- "coinIcon.COIN, coinIconMisses" --> store
+  iconRepo --> jsdelivr
+  sourceM --> mvrvDayM
+  itEntries -. "real services" .-> jsdelivr
   mvrvF --> mvrvDayM
   chart --> mvrvF
   ma --> configs
@@ -692,6 +716,45 @@ and the selection; choosing a tool also clears the selection (013). The selected
 (011): `drawing-alert` for a line only, `drawing-edit` for a note only, `drawing-style` (013) and `drawing-delete` for
 every kind.
 
+### Showing a coin icon (017)
+
+```mermaid
+sequenceDiagram
+  participant AV as CoinAvatar
+  participant F as CoinIconFeed
+  participant SS as SettingsStore
+  participant R as JsDelivrCoinIconRepository
+  participant SVG as flutter_svg
+
+  AV->>F: ensure(coinOf(symbol)) in initState / on a new symbol
+  AV->>AV: badge (letters on badgeColor()) while not ready, same size
+  alt first look this run
+    F->>SS: loadCoinIcon(coin)
+    alt stored
+      SS-->>F: SVG → CoinIconReady, notify
+    else stored miss younger than 24 h
+      F-->>AV: CoinIconMissing (badge stays), no request
+    end
+  end
+  F->>F: wait for a slot (at most 4 downloads)
+  F->>R: fetchIcon(coin)
+  R-->>F: svgFromModule(module) or null (404, other shape); errors caught
+  alt SVG, at most 32 KB, renders()
+    F->>F: CoinIconReady, notify
+    F->>SS: saveCoinIcon(); remove the coin's miss (a failed write keeps it for the run)
+  else anything else
+    F->>F: CoinIconMissing, notify
+    F->>SS: saveCoinIconMisses() with now (asked again after 24 h)
+  end
+  F-->>AV: listener: setState only when its own coin's state changed
+  AV->>SVG: SvgPicture.string (compiled once, cache of 256), errorBuilder → badge
+```
+
+The feed is never awaited: rows, prices and charts show at once with badges. A coin without a quote suffix
+(`coinOf()` null) shows the symbol's letters and asks for nothing. Neither the picture nor the letters are read by a
+screen reader; the source mark of a row is read as the source name, and the chart title is one semantics node
+(`chartTitleSemantics()`: symbol, source, market kind).
+
 ### An alert fires
 
 ```mermaid
@@ -932,6 +995,12 @@ classDiagram
   MvrvState <|-- MvrvLoading
   MvrvState <|-- MvrvReady
   MvrvState <|-- MvrvFailed
+  CoinIconRepository <|.. JsDelivrCoinIconRepository
+  ChangeNotifier <|-- CoinIconFeed
+  CoinIconState <|-- CoinIconLoading
+  CoinIconState <|-- CoinIconReady
+  CoinIconState <|-- CoinIconMissing
+  StatefulWidget <|-- CoinAvatar
 ```
 
 ### Dependencies (state, data, settings)
@@ -1213,6 +1282,22 @@ classDiagram
     +fetchMvrvAssets() Future
     +fetchMvrvDays(asset) Future
   }
+  class CoinIconFeed {
+    -CoinIconRepository _repository
+    -Map _states
+    -Map _misses
+    +maxParallel 4
+    +retryAfter 24 h
+    +maxBytes 32 KB
+    +stateOf(coin) CoinIconState
+    +ensure(coin) void
+    +renders(svg) Future~bool~
+  }
+  class JsDelivrCoinIconRepository {
+    +version 4.0.61
+    +iconUri(coin) Uri
+    +fetchIcon(coin) Future
+  }
 
   AppState --> SettingsStore : save and load
   AppState *-- IndicatorSetup : default + one per symbol
@@ -1243,6 +1328,10 @@ classDiagram
   MvrvFeed --> MvrvSupport
   MvrvFeed --> MvrvState : stateOf()
   CoinMetricsRepository ..> MvrvDay : parseMvrvDays()
+  CoinIconFeed --> CoinIconRepository : fetchIcon(coin)
+  CoinIconFeed --> SettingsStore : coinIcon.COIN, coinIconMisses
+  CoinIconFeed --> CoinIconState : stateOf()
+  JsDelivrCoinIconRepository ..> MarketDataException : network, status
   SettingsStore ..> AppLanguage : tag / fromTag()
   IndicatorConfig --> MaType
   CvdConfig --> CvdReset
@@ -1277,6 +1366,8 @@ classDiagram
     +MarketRepository repository
     +AlertMonitor monitor
     +MvrvFeed mvrv
+    +CoinIconFeed icons
+    -_title() avatar, symbol, source line
     -_ensureMvrv()
     -DrawingTool _tool
     -String _selectedDrawingId
@@ -1416,6 +1507,12 @@ classDiagram
   WatchlistScreen ..> ListSort : sortSymbols() of the shown list
   WatchlistScreen ..> WatchGroup : chips, name / delete / groups dialogs
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
+  WatchlistScreen --> CoinAvatar : leading, 40 px, showSource
+  SymbolSearchScreen --> CoinAvatar : leading, 32 px, showSource
+  ChartScreen --> CoinAvatar : title, 28 px
+  ChartScreen ..> MarketSource : listingOf(), sourceAndKind()
+  CoinAvatar --> CoinIconFeed : ensure(), stateOf(), addListener()
+  CoinAvatar ..> MarketSource : coinOf(), badgeLetters(), badgeColor()
   WatchlistScreen ..> ChartRoute : pushNamed(location)
   FinChartApp ..> AppRoute : parse()
   FinChartApp ..> WatchlistScreen : creates
@@ -1492,6 +1589,8 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
+| `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
+| `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
 ## Decision Log
 
@@ -1648,3 +1747,19 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   helper, `strokeOf()`: a waiting alert now dashes the line in its own colour instead of turning it amber (a deliberate
   change from 009); the amber axis mark stays, and a horizontal line's axis price box takes the line's colour with
   black or white text by `labelTextOn()`. See [013-drawing-color-size](013-drawing-color-size/plan.md).
+- 2026-11-29: coin and source icons (`017-market-sources-icons`, first part of more market sources; the sources follow
+  in 018): a third external service, accepted by the owner: the MIT-licensed web3icons set from the jsDelivr CDN at the
+  pinned npm version 4.0.61, "background" variant (the coin's mark on its brand colour, clipped to a circle). The npm
+  package ships each icon as an ES module, so `svgFromModule()` takes the single-quoted SVG literal out and accepts
+  nothing else (the GitHub mirror with plain SVGs exceeds jsDelivr's 50 MB limit). New package `flutter_svg` (it moves
+  the transitive `xml` to 7.0.1). An app-wide `CoinIconFeed` owned by `FinChartApp` (like `MvrvFeed`) reads
+  `coinIcon.<COIN>` first, else downloads once per coin (4 at once), stores only an SVG of at most 32 KB that
+  `flutter_svg` compiles (`renders()`), records misses in `coinIconMisses` and asks again only after 24 h; a failed
+  storage write keeps the icon for the run. `CoinAvatar` shows the icon or a letter badge (`badgeColor()`: FNV-1a over
+  `IndicatorConfig.palette`, `textColorOn()` moved out of the painter) at a fixed size, overlays the bundled source icon
+  in lists and search, rebuilds only for its own coin and keeps the picture and letters out of semantics; the chart
+  title names the source as is and the translated market kind (`MarketSource`, `MarketKind`, `listingOf()`: Binance
+  spot for every symbol until 018). The compiled SVG cache is raised to 256. SC-001 became an absolute budget per row
+  (1 ms to build or scroll a row with its icon instead of its badge; live updates within 10 %) after the relative 10 %
+  failed beside the other test files, with the owner's approval; the cost is `flutter_svg` drawing, the feed adds
+  nothing measurable. New integration group `icons`. See [017-market-sources-icons](017-market-sources-icons/plan.md).

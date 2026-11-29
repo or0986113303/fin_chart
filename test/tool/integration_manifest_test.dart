@@ -45,16 +45,23 @@ void main() {
       }
     });
 
-    test('the groups are the five of the design', () {
+    test('the groups are the six of the design (icons added by 017)', () {
       expect(
         {for (final g in integrationGroups) g.name},
-        {'notifier-device', 'notifier-web', 'market', 'onchain', 'app'},
+        {
+          'notifier-device',
+          'notifier-web',
+          'market',
+          'onchain',
+          'icons',
+          'app',
+        },
       );
     });
 
     test('the groups cover exactly the wrappers of the design', () {
       final table = wrapperTable();
-      expect(table, hasLength(6), reason: 'the wrapper table was read');
+      expect(table, hasLength(7), reason: 'the wrapper table was read');
       final covered = {for (final g in integrationGroups) ...g.covers};
       expect(covered, table.keys.toSet());
       for (final MapEntry(key: wrapper, value: groupName) in table.entries) {

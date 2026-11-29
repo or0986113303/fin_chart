@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/market_repository.dart';
 import '../indicators/volume_delta.dart';
 import '../models/app_language.dart';
+import '../models/market_source.dart';
 import '../models/pane_order.dart';
 import 'app_strings_en.dart';
 import 'app_strings_zh_hant.dart';
@@ -103,6 +104,22 @@ abstract class AppStrings {
   String get cvdLabelNone;
   String get cvdLabelDaily;
   String get cvdLabelWeekly;
+
+  // Market source and kind (017). Source names are shown as is.
+
+  /// A spot market.
+  String get marketKindSpot;
+
+  /// A perpetual futures market.
+  String get marketKindPerpetual;
+
+  /// The chart page line naming where the data comes from: the [source]
+  /// name as is and the translated market [kind].
+  String sourceAndKind(String source, String kind);
+
+  /// What a screen reader reads for the chart page title: the [symbol], the
+  /// [source] name as is and the translated market [kind], once each.
+  String chartTitleSemantics(String symbol, String source, String kind);
 
   // Indicator sheet.
 
@@ -263,6 +280,11 @@ abstract class AppStrings {
         CvdReset.none => cvdLabelNone,
         CvdReset.daily => cvdLabelDaily,
         CvdReset.weekly => cvdLabelWeekly,
+      };
+
+  String marketKind(MarketKind kind) => switch (kind) {
+        MarketKind.spot => marketKindSpot,
+        MarketKind.perpetual => marketKindPerpetual,
       };
 
   /// The text of a caught error: the app's own wording for

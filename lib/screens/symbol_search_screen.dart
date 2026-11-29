@@ -1,14 +1,19 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/app_strings.dart';
+import '../state/coin_icon_feed.dart';
+import '../widgets/coin_avatar.dart';
 
 /// Searches for and picks a symbol to add to the watchlist. Pops with the
 /// selected symbol as the result.
 class SymbolSearchScreen extends StatefulWidget {
-  const SymbolSearchScreen({super.key, required this.symbols});
+  const SymbolSearchScreen({super.key, required this.symbols, this.icons});
 
   /// Selectable symbols (sorted). When empty, a symbol can still be typed in.
   final List<String> symbols;
+
+  /// Coin icons of the results (017); badges only without one.
+  final CoinIconFeed? icons;
 
   @override
   State<SymbolSearchScreen> createState() => _SymbolSearchScreenState();
@@ -16,6 +21,9 @@ class SymbolSearchScreen extends StatefulWidget {
 
 class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
   static const int _maxResults = 100;
+
+  /// The coin avatar size of a result (017 research D9).
+  static const double _avatarSize = 32;
 
   String _query = '';
 
@@ -65,6 +73,13 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
               itemBuilder: (context, index) {
                 final symbol = matches[index];
                 return ListTile(
+                  leading: CoinAvatar(
+                    key: ValueKey('search-avatar-$symbol'),
+                    symbol: symbol,
+                    size: _avatarSize,
+                    feed: widget.icons,
+                    showSource: true,
+                  ),
                   title: Text(symbol),
                   onTap: () => Navigator.of(context).pop(symbol),
                 );
