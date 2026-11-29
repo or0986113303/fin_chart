@@ -13,6 +13,9 @@ dependencies:
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.0.4
+  # Draws the web3icons SVG coin and source icons; Flutter cannot draw SVG
+  # (017 research D2). Its compiler pins the transitive xml to <= 7.0.1.
+  flutter_svg: ^2.5.1
   http: ^1.2.0
   material_ui: ^1.11.1
   shared_preferences: ^2.3.0
@@ -30,3 +33,8 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    # Source icons shipped with the app (017 research D8) and the web3icons
+    # MIT licence notice registered with LicenseRegistry (research D1).
+    - assets/sources/
+    - assets/licenses/

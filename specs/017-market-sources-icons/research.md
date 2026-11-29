@@ -6,11 +6,25 @@ sees which coins are requested and that the MIT licence notice ships with the ap
 
 ## D1. Coin icon source: web3icons token SVGs through the jsDelivr CDN
 
-- **Decision**: download coin icons as SVG files of the open source icon set **web3icons** (`@web3icons/core`, MIT
-  licence, "branded" token variant, file name = upper-case ticker, e.g. `tokens/branded/BTC.svg`), served by the public
-  jsDelivr CDN from the npm package at a **pinned version**:
-  `https://cdn.jsdelivr.net/npm/@web3icons/core@<version>/dist/svgs/tokens/branded/<TICKER>.svg`. The exact version and
-  path are fixed in T-setup after checking the package listing; the integration group `icons` keeps them honest.
+- **Decision**: download coin icons of the open source icon set **web3icons** (`@web3icons/core`, MIT licence,
+  "background" token variant, file name = upper-case ticker), served by the public jsDelivr CDN from the npm package
+  at the **pinned version 4.0.61**:
+  `https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.61/dist/svgs/tokens/background/<TICKER>.svg.js`.
+- **Variant (changed during T015, 2026-11-29)**: the plan said "branded", which is the coin's mark in its brand colour
+  on a transparent ground (Bitcoin: an orange ₿ only). The owner's example and spec US1 show Bitcoin's white "B" on an
+  orange circle, which is the "background" variant (the white mark on an orange square, clipped to a circle by the
+  avatar). Same 1790 tokens, median about 1.2 KB, 19 above 32 KB. The source icon uses the exchange "background"
+  variant for the same reason (`assets/sources/binance.svg`: the yellow mark on black, 646 bytes).
+- **Verified in T001 (2026-11-29)**: the npm package ships no plain `.svg` files (`.../BTC.svg` answers 404); each icon
+  is an ES module `var <NAME> =\n  '<svg ...>'\n\nexport { <NAME> as default }` (plus a source map comment), so the
+  app takes the SVG out of the single-quoted string literal with the pure function `svgFromModule()` (JavaScript
+  string escapes decoded; anything else in the file → null, a miss). The GitHub mirror (`cdn.jsdelivr.net/gh/...`)
+  with plain SVGs was rejected: the repository exceeds jsDelivr's 50 MB limit for GitHub packages (listing answers
+  403), and npm versions are immutable while tags are not. Responses carry `access-control-allow-origin: *` and
+  `cache-control: ... immutable`; an unknown ticker answers 404. 1790 branded tokens, median about 1.1 KB, 19 above
+  32 KB; `BTC`, `ETH`, `KAS`, `PEPE`, `SOL`, `DOGE`, `USDT` exist (`1000PEPE` does not: a badge). Licence: MIT,
+  `Copyright (c) 2024 0xa3k5` (repository file `LICENCE`, shipped as `assets/licenses/web3icons.txt`). The
+  integration group `icons` keeps the URL and the module format honest.
 - **Rationale**:
   - Licence: MIT, commercial use allowed, no visible credit required; the licence notice is shipped with the app
     (`LicenseRegistry`, shown by the Material licence page).
@@ -35,6 +49,10 @@ sees which coins are requested and that the MIT licence notice ships with the ap
 - **Rationale**: Flutter cannot draw SVG by itself; `flutter_svg` is the de facto standard, pure Dart (no platform
   code, so `flutter test` reaches it and no new integration wrapper is needed), works on Android and the web, and
   parses into a cached picture, so 200 rows of the same coin parse once.
+- **Verified in T002**: `flutter_svg` 2.5.1 locks `vector_graphics` 1.3.1, `vector_graphics_codec` 1.2.0,
+  `vector_graphics_compiler` 1.3.7, `path_parsing` 1.1.0 and `cli_util` 0.6.1, and moves the transitive `xml` from
+  7.1.0 down to 7.0.1 (the compiler allows `xml <= 7.0.1`; nothing in the project imports `xml` directly). It
+  re-exports `vg` and `SvgStringLoader`, and `SvgPicture` has `errorBuilder` (D11).
 - **Alternatives considered**: PNG icons (D1 alternative, fewer coins); converting SVG to PNG on a server (no such
   public service without terms); writing an SVG subset parser (too large, error-prone).
 
@@ -91,6 +109,8 @@ sees which coins are requested and that the MIT licence notice ships with the ap
 
 - **Decision**: `assets/sources/binance.svg` from web3icons' exchange icons (MIT, same licence notice), declared in
   `pubspec.yaml`. If the set lacks an exchange, a lettered badge in the exchange's colour is used instead.
+  Verified in T001: `dist/svgs/exchanges/background/binance.svg.js` exists in 4.0.61; its SVG (646 bytes) was taken
+  out of the module once and committed as `assets/sources/binance.svg` (the background variant, see D1).
 - **Rationale**: few files, needed at first start (spec assumption); same licence and renderer as the coin icons.
 
 ## D9. Placement and size
@@ -112,9 +132,19 @@ sees which coins are requested and that the MIT licence notice ships with the ap
   `canRender` (`flutter_svg` is pure Dart, so `flutter test` reaches it: a valid SVG passes, a malformed one fails),
   badge colour and letters, widget placement and semantics in both languages (each part read once, D13), the
   licence notice in `LicenseRegistry`, and the timing in `test/widget/watchlist_icons_perf_test.dart` (as 012 / 013
-  did for paint cost): 200 rows, every row has an avatar; build and scroll with icons, build with stored icons and a
-  failing service (SC-002, offline) and a round of 200 live price updates, each within 10 % of the same list without
-  icons (SC-001, SC-002).
+  did for paint cost): 200 rows, every row has an avatar; build and scroll with stored icons, also with a service that
+  fails every request (SC-002, offline), and five rounds of 200 live price updates, each against the same list
+  without a feed (badges only), medians of 9 alternating rounds after a warm-up.
+- **Budget (changed in T015 with the owner's approval, 2026-11-29)**: building and scrolling may cost at most 1 ms
+  more per row shown (rows on screen after the build; the 200 rows the scroll passes), live updates at most 10 %
+  more. A relative 10 % for building and scrolling failed when the timing test ran beside the other test files
+  (ratios 1.05–1.10 alone, up to 1.11 in the full run). Findings that led there: replacing the icons with an empty
+  box gave ratios 0.95–1.01, so the cost is `flutter_svg` drawing the icons, not the feed; raising the compiled SVG
+  cache to 256 entries (`CoinIconFeed.compiledCacheSize`, 200 coins no longer evict each other; on the web the
+  compile runs on the UI thread) lowered the ratios from about 1.15 to about 1.07; avatars rebuild only when their
+  own coin changes. Measured after the change, full run: about 0.33–0.38 ms per row built, 0.26–0.41 ms per row
+  scrolled, live 0.99–1.02. The raster rendering strategy was not used: it rasterizes through an engine future that
+  the widget test clock does not complete, so the test would time an empty avatar.
 
 ## D11. An icon is stored only when it renders (from the legacy design)
 

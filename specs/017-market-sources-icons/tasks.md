@@ -44,18 +44,18 @@ is never the only verification of a task.
 
 **Purpose**: Fix the icon source details, add the package and the bundled source icon
 
-- [ ] T001 Confirm the web3icons package on jsDelivr (owner-accepted service, research D1): the latest
+- [X] T001 Confirm the web3icons package on jsDelivr (owner-accepted service, research D1): the latest
   `@web3icons/core` version, the token SVG path (`dist/svgs/tokens/branded/<TICKER>.svg` or the actual one), that
   `BTC`, `ETH` and `KAS` exist, that an unknown ticker answers 404, the `access-control-allow-origin` header, and
   whether the set has a Binance exchange icon; record the pinned version and path in research.md D1 / D8 and the
   contract table in specs/017-market-sources-icons/contracts/coin-icons.md (requests only to `cdn.jsdelivr.net`,
   saved responses in `.dev/`)
-- [ ] T002 Add `flutter_svg` to pubspec.yaml (reason: research D2, Constitution IV), declare the asset
+- [X] T002 Add `flutter_svg` to pubspec.yaml (reason: research D2, Constitution IV), declare the asset
   `assets/sources/binance.svg` (from web3icons per T001, or the lettered fallback of research D8 when the set lacks it)
   and add the web3icons MIT licence text as `assets/licenses/web3icons.txt`; run `flutter pub get` through the scripts
   and confirm the `flutter_svg` call of research D11 (`vg.loadPicture(SvgStringLoader(svg), null)`) exists in the
   locked version (update D11 if it differs)
-- [ ] T003 Run `scripts/check.sh` (lock report must list only `flutter_svg` and its dependencies)
+- [X] T003 Run `scripts/check.sh` (lock report must list only `flutter_svg` and its dependencies)
 
 ---
 
@@ -65,25 +65,25 @@ is never the only verification of a task.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T004 [P] Unit tests in test/models/market_source_test.dart: `listingOf()` returns (binance, spot) for any
+- [X] T004 [P] Unit tests in test/models/market_source_test.dart: `listingOf()` returns (binance, spot) for any
   symbol, `MarketSource.binance` id / displayName / iconAsset (data-model.md `MarketSource.id`, `.displayName`,
   `.iconAsset`); `coinOf()` (`BTCUSDT` → `BTC`, `1000PEPEUSDT` → `1000PEPE`, no quote suffix → null);
   `badgeLetters()` (coin or symbol, first 3 user-perceived characters, upper case, emoji counts once);
   `badgeColor()` the same for the same key across calls, from `IndicatorConfig.palette`, FNV-1a values pinned for
   two keys (data-model.md "Coin of a symbol")
-- [ ] T005 Create lib/models/market_source.dart, pure Dart (no Flutter import): `MarketSource` with
+- [X] T005 Create lib/models/market_source.dart, pure Dart (no Flutter import): `MarketSource` with
   data-model.md `MarketSource.id`, `MarketSource.displayName`, `MarketSource.iconAsset`; `MarketKind` with the values
   of data-model.md `MarketKind` (`spot`, `perpetual`); data-model.md `listingOf()`; `coinOf()`, `badgeLetters()`,
   `badgeColor()` and `fnv1a32()` per data-model.md "Coin of a symbol" (`coinOf`, `badgeLetters`, `badgeColor`);
   `badgeColor()` returns the ARGB `int` of `IndicatorConfig.palette` (research D5, D6)
-- [ ] T006 [P] Move the contrast rule to lib/util/contrast.dart as `textColorOn(Color fill)` (black or white by
+- [X] T006 [P] Move the contrast rule to lib/util/contrast.dart as `textColorOn(Color fill)` (black or white by
   luminance, research D6); `CandleChartPainter.labelTextOn()` in lib/widgets/candle_chart.dart delegates to it
   (existing tests in test/widget/drawing_stroke_test.dart unchanged); unit test in test/util/contrast_test.dart
-- [ ] T007 [P] Tests in test/l10n/ for `marketKind(MarketKind)` and `sourceAndKind()` placement in both languages
+- [X] T007 [P] Tests in test/l10n/ for `marketKind(MarketKind)` and `sourceAndKind()` placement in both languages
   (Traditional Chinese expectations from `AppStringsZhHant()`), then add the members `marketKindSpot`,
   `marketKindPerpetual`, `sourceAndKind(source, kind)` and the helper `marketKind()` to lib/l10n/app_strings.dart,
   lib/l10n/app_strings_zh_hant.dart, lib/l10n/app_strings_en.dart (contract "Texts"; data-model.md "Texts")
-- [ ] T008 Run `scripts/check.sh`
+- [X] T008 Run `scripts/check.sh`
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
 
@@ -102,15 +102,17 @@ the stored icons; the real service is exercised by the integration group `icons`
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T009 [P] [US1] test/support/fake_coin_icon_repository.dart: `FakeCoinIconRepository` with settable icons per
+- [X] T009 [P] [US1] test/support/fake_coin_icon_repository.dart: `FakeCoinIconRepository` with settable icons per
   coin, 404 coins, errors, gates (to hold downloads), request log (`requests`, `running` count)
-- [ ] T010 [P] [US1] Store tests in test/data/settings_store_test.dart: `coinIcon.<COIN>` and `coinIconMisses` round
+- [X] T010 [P] [US1] Store tests in test/data/settings_store_test.dart: `coinIcon.<COIN>` and `coinIconMisses` round
   trips, unreadable / wrong version / not SVG → absent or empty, a success removes the miss, a throwing write returns
   `false` (a `SharedPreferences` stub whose `setString` throws) (data-model.md "Stored data"; research D12)
-- [ ] T011 [P] [US1] Repository tests in test/data/coin_icon_repository_test.dart with `http` `MockClient`: the pinned
-  URL per coin, 200 → text, 404 → null, other status and network errors → `MarketDataException`; `isSvg()` (data-model.md
-  `CoinIconRepository.fetchIcon`, `isSvg`)
-- [ ] T012 [US1] Feed tests in test/state/coin_icon_feed_test.dart (testWidgets clock, injectable `now` and
+- [X] T011 [P] [US1] Repository tests in test/data/coin_icon_repository_test.dart with `http` `MockClient`: the pinned
+  URL per coin, 200 → the SVG out of the module, 404 → null, a 200 that is not an icon module → null, other status and
+  network errors → `MarketDataException`; `isSvg()`; `svgFromModule()` on the recorded BTC module (fixture in
+  test/data/fixtures/), escapes, a source map line, missing export, extra code, unterminated literal, unknown escape
+  (data-model.md `CoinIconRepository.fetchIcon`, `isSvg`, `svgFromModule`)
+- [X] T012 [US1] Feed tests in test/state/coin_icon_feed_test.dart (testWidgets clock, injectable `now` and
   `canRender`): `stateOf()` loading before `ensure`; stored icon → ready without a request; one request per coin however
   many `ensure` calls; at most 4 downloads running; 404, error, not SVG, > 32 KB and `canRender` false → missing and
   a stored miss; a stored miss younger than 24 h → no request, older → one request; a failing store write keeps the
@@ -118,49 +120,52 @@ the stored icons; the real service is exercised by the integration group `icons`
   a download runs (data-model.md `CoinIconFeed.ensure` steps 1–5, `CoinIconState`; research D4, D11, D12); the
   default `canRender` without injection: a valid SVG → true, a malformed SVG and one with an unsupported root → false
   (research D10, D11)
-- [ ] T013 [P] [US1] Widget tests in test/widget/coin_avatar_test.dart: badge in every non-ready state with
+- [X] T013 [P] [US1] Widget tests in test/widget/coin_avatar_test.dart: badge in every non-ready state with
   `badgeLetters()` / `badgeColor()` and `textColorOn()` text; the icon when ready; the size never changes between
   states; an SVG that fails to draw falls back to the badge; badge letters and the picture are not in semantics
   (research D13; contract "UI")
-- [ ] T014 [US1] Flow tests in test/widget/app_flow_test.dart: watchlist rows (`avatar-<SYMBOL>`) and search results
+- [X] T014 [US1] Flow tests in test/widget/app_flow_test.dart: watchlist rows (`avatar-<SYMBOL>`) and search results
   (`search-avatar-<SYMBOL>`) show the badge, then the icon after the fake answers, without moving the row title;
   the chart page title shows the avatar and the symbol `Text` (existing finders unchanged); offline restart shows stored
   icons; each row's semantics read the symbol once; `LicenseRegistry.licenses` contains the web3icons notice
   (research D1, D10)
-- [ ] T015 [P] [US1] Timing tests in test/widget/watchlist_icons_perf_test.dart, 200 symbols, each case against the same
-  list with the feed absent, within 10 %: (a) build and scroll with ready icons, every row has an avatar, one request
-  per coin (SC-001, SC-003); (b) a round of 200 live price updates (`FakeRepository.enableLive()`) (SC-001);
-  (c) build with every icon stored and a fake service that fails every request (offline, SC-002) (research D10)
+- [X] T015 [P] [US1] Timing tests in test/widget/watchlist_icons_perf_test.dart, 200 symbols, each case against the same
+  list with the feed absent: building and scrolling at most 1 ms more per row shown, live updates within 10 % (budget
+  changed with the owner's approval on 2026-11-29, research D10): (a) build and scroll with ready icons, every row has
+  an avatar, one request per coin (SC-001, SC-003); (b) five rounds of 200 live price updates
+  (`FakeRepository.enableLive()`) (SC-001); (c) with every icon stored and a fake service that fails every request
+  (offline, SC-002)
 
 ### Implementation for User Story 1
 
-- [ ] T016 [US1] Coin icon keys in lib/data/settings_store.dart: `loadCoinIcon()` / `saveCoinIcon()` for
+- [X] T016 [US1] Coin icon keys in lib/data/settings_store.dart: `loadCoinIcon()` / `saveCoinIcon()` for
   data-model.md Stored data `coinIcon.<COIN>` (value `{"v":1,"svg":...}`, unreadable / wrong version / not SVG →
   absent) and `loadCoinIconMisses()` / `saveCoinIconMisses()` for data-model.md Stored data `coinIconMisses` (value
   `{"v":1,"<COIN>":<ms>}`, unreadable → empty); both saves return `Future<bool>` per data-model.md
   `saveCoinIcon()` / `saveCoinIconMisses()`, writes wrapped in try / catch (research D3, D12)
-- [ ] T017 [US1] lib/data/coin_icon_repository.dart: data-model.md `CoinIconRepository.fetchIcon` (SVG text, null on
-  404, `MarketDataException` otherwise), `JsDelivrCoinIconRepository({http.Client?})` with the pinned URL of T001, and
-  data-model.md `isSvg` (`<svg` root element)
-- [ ] T018 [US1] lib/state/coin_icon_feed.dart: `CoinIconState` (sealed), `CoinIconFeed` with the queue (4 parallel,
+- [X] T017 [US1] lib/data/coin_icon_repository.dart: data-model.md `CoinIconRepository.fetchIcon` (SVG text, null on
+  404, `MarketDataException` otherwise), `JsDelivrCoinIconRepository({http.Client?})` with the pinned URL of T001,
+  data-model.md `svgFromModule` and data-model.md `isSvg` (`<svg` root element)
+- [X] T018 [US1] lib/state/coin_icon_feed.dart: `CoinIconState` (sealed), `CoinIconFeed` with the queue (4 parallel,
   one per coin), 32 KB limit, `canRender` default via `flutter_svg` (research D11), miss times, store-write failure
   handling, disposed flag after every `await` (data-model.md `CoinIconFeed`; research D4)
-- [ ] T019 [US1] lib/widgets/coin_avatar.dart: `CoinAvatar(symbol, size, feed)`: calls `feed.ensure(coin)` in
+- [X] T019 [US1] lib/widgets/coin_avatar.dart: `CoinAvatar(symbol, size, feed)`: calls `feed.ensure(coin)` in
   `initState` / `didUpdateWidget`, listens to the feed, `SvgPicture.string` with `errorBuilder` → badge, badge
   widget, fixed `SizedBox`, `ExcludeSemantics` around picture and badge (research D6, D9, D13)
-- [ ] T020 [US1] lib/app.dart: `FinChartApp` creates and owns one `CoinIconFeed` (optional `coinIcons` repository
-  parameter for tests, default `JsDelivrCoinIconRepository`), disposes it, passes it to the screens; register the
-  web3icons licence with `LicenseRegistry.addLicense` (research D1)
-- [ ] T021 [US1] Use `CoinAvatar` as `leading` in lib/screens/watchlist_screen.dart (40 px, key `avatar-<SYMBOL>`) and
+- [X] T020 [US1] lib/app.dart: `FinChartApp` creates and owns one `CoinIconFeed` (optional `coinIcons` repository
+  parameter; none means badges only, like `onChain`, so tests never reach the network; lib/main.dart passes
+  `JsDelivrCoinIconRepository`), disposes it, passes it to the screens; register the web3icons licence with
+  `LicenseRegistry.addLicense` once per run (`addAppLicenses()`, research D1)
+- [X] T021 [US1] Use `CoinAvatar` as `leading` in lib/screens/watchlist_screen.dart (40 px, key `avatar-<SYMBOL>`) and
   lib/screens/symbol_search_screen.dart (32 px, key `search-avatar-<SYMBOL>`); feed passed through constructors
   (contract "UI")
-- [ ] T022 [US1] Chart page title in lib/screens/chart_screen.dart: `CoinAvatar` (28 px) before the symbol `Text`
-- [ ] T023 [US1] Integration group `icons` in integration_test/src/icon_groups.dart (device and web): BTC downloads
+- [X] T022 [US1] Chart page title in lib/screens/chart_screen.dart: `CoinAvatar` (28 px) before the symbol `Text`
+- [X] T023 [US1] Integration group `icons` in integration_test/src/icon_groups.dart (device and web): BTC downloads
   and passes `isSvg()` and the default `canRender`, an unknown ticker is a miss (null), the web run proves cross-origin
   access; negative control as in the other groups; register it in integration_test/src/manifest.dart,
   integration_test/device_test.dart and integration_test/web_test.dart; add `JsDelivrCoinIconRepository HTTP` to the
   wrapper table of specs/014-integration-tests/data-model.md (test/tool/integration_manifest_test.dart compares them)
-- [ ] T024 [US1] Run `scripts/check.sh`, then `scripts/integration_test.sh` (real services; the owner accepted the
+- [X] T024 [US1] Run `scripts/check.sh`, then `scripts/integration_test.sh` (real services; the owner accepted the
   service in research D1)
 
 **Checkpoint**: User Story 1 is fully functional and testable independently

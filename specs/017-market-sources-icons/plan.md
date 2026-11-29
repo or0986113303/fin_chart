@@ -39,8 +39,10 @@ the app requests one file per coin shown, the CDN sees which coins; MIT licence 
 
 **Project Type**: mobile-app (Flutter, single project)
 
-**Performance Goals**: a 200-symbol watchlist builds and scrolls within 10 % of its time without icons (SC-001);
-icons never delay prices or charts (FR-005)
+**Performance Goals**: in a 200-symbol watchlist, drawing a row's coin icon instead of its badge costs at most 1 ms
+per row shown when the list is built and when it is scrolled, and live price updates take at most 10 % longer than
+without icons (SC-001, SC-002; the per-row budget replaced "within 10 %" for building and scrolling with the owner's
+approval on 2026-11-29, research D10); icons never delay prices or charts (FR-005)
 
 **Constraints**: public service without a key; open cross-origin access for the web; at most 4 downloads at once,
 each coin once (SC-003), a miss retried after 24 h (FR-004); SVG ≤ 32 KB; source names untranslated, market kinds

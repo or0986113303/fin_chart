@@ -45,6 +45,11 @@ const List<IntegrationGroup> integrationGroups = [
     ['CoinMetricsRepository HTTP'],
   ),
   IntegrationGroup(
+    'icons',
+    {TestPlatform.device, TestPlatform.web},
+    ['JsDelivrCoinIconRepository HTTP'],
+  ),
+  IntegrationGroup(
     'app',
     {TestPlatform.device, TestPlatform.web},
     ['platformAlertNotifier() selectors'],

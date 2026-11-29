@@ -7,10 +7,12 @@ import '../models/app_language.dart';
 import '../models/list_sort.dart';
 import '../models/watch_group.dart';
 import '../state/app_state.dart';
+import '../state/coin_icon_feed.dart';
 import '../state/price_feed.dart';
 import '../routing/app_routes.dart';
 import '../util/format.dart';
 import '../widgets/candle_chart.dart';
+import '../widgets/coin_avatar.dart';
 import 'symbol_search_screen.dart';
 
 /// Entries of the app bar menu.
@@ -25,10 +27,18 @@ class WatchlistScreen extends StatefulWidget {
     super.key,
     required this.state,
     required this.repository,
+    this.icons,
   });
 
   final AppState state;
   final MarketRepository repository;
+
+  /// Coin icons of the rows and the symbol search (017); badges only
+  /// without one.
+  final CoinIconFeed? icons;
+
+  /// The coin avatar size of a row (017 research D9).
+  static const double avatarSize = 40;
 
   @override
   State<WatchlistScreen> createState() => _WatchlistScreenState();
@@ -185,7 +195,8 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     final symbols = _feed.prices.keys.toList()..sort();
     final symbol = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
-        builder: (_) => SymbolSearchScreen(symbols: symbols),
+        builder: (_) =>
+            SymbolSearchScreen(symbols: symbols, icons: widget.icons),
       ),
     );
     if (symbol == null || !mounted) {
@@ -463,6 +474,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       mainAxisSize: MainAxisSize.min,
       children: [
         ListTile(
+          leading: CoinAvatar(
+            key: ValueKey('avatar-$symbol'),
+            symbol: symbol,
+            size: WatchlistScreen.avatarSize,
+            feed: widget.icons,
+          ),
           title: Text(symbol),
           // Wraps the change below the price on narrow screens.
           subtitle: Wrap(

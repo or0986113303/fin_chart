@@ -32,6 +32,7 @@ The run's exit code: 0 only when every applicable test passed on every platform 
 | `connectWebSocket()` | `lib/data/live_connection.dart` | group `market` (live candles and prices) |
 | `BinanceRepository` HTTP | `lib/data/binance_repository.dart` | group `market` |
 | `CoinMetricsRepository` HTTP | `lib/data/coin_metrics_repository.dart` | group `onchain` |
+| `JsDelivrCoinIconRepository` HTTP | `lib/data/coin_icon_repository.dart` | group `icons` (added by 017) |
 | `platformAlertNotifier()` selectors | `lib/data/alert_notifier_io.dart`, `alert_notifier_web.dart` | group `app` (both platforms) |
 
 ## PluginAlertNotifier (changed, `lib/data/alert_notifier_plugin.dart`)

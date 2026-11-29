@@ -4,9 +4,10 @@
 
 | Item | Value |
 | --- | --- |
-| Request | `GET https://cdn.jsdelivr.net/npm/@web3icons/core@<pinned>/dist/svgs/tokens/branded/<COIN>.svg` |
+| Request | `GET https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.61/dist/svgs/tokens/background/<COIN>.svg.js` |
 | Auth | none |
-| Success | 200 with SVG text (`<svg` root) ≤ 32 KB that renders with `flutter_svg` → stored as `coinIcon.<COIN>` |
+| Response | ES module holding the SVG as a single-quoted string (`svgFromModule()`; another shape → miss) |
+| Success | 200, module SVG text (`<svg` root) ≤ 32 KB that renders with `flutter_svg` → stored as `coinIcon.<COIN>` |
 | No icon | 404 → miss (retry after 24 h) |
 | Other errors | network error, other status, not SVG, > 32 KB, does not render → miss (retry after 24 h) |
 | Store write fails | (web storage full) icon or miss kept in memory for this run only; no error shown |

@@ -25,7 +25,9 @@ import '../models/alert.dart';
 import '../state/alert_monitor.dart';
 import '../state/app_state.dart';
 import '../state/candle_feed.dart';
+import '../state/coin_icon_feed.dart';
 import '../widgets/candle_chart.dart';
+import '../widgets/coin_avatar.dart';
 import '../widgets/indicator_sheet.dart';
 
 /// Candlestick chart screen of one symbol.
@@ -38,13 +40,21 @@ class ChartScreen extends StatefulWidget {
     required this.repository,
     this.monitor,
     this.mvrv,
+    this.icons,
   });
 
   static const List<String> intervals = ChartRoute.intervals;
 
+  /// The coin avatar size of the page title (017 research D9).
+  static const double avatarSize = 28;
+
   /// MVRV Z-Scores shared by the whole app; none in tests that build the
   /// screen alone (the sub-pane then says the asset is unsupported).
   final MvrvFeed? mvrv;
+
+  /// Coin icons shared by the whole app (017); the title shows the badge
+  /// without one.
+  final CoinIconFeed? icons;
 
   /// Asks for notification permission when an alert is turned on; none in
   /// tests that build the screen alone.
@@ -429,7 +439,19 @@ class _ChartScreenState extends State<ChartScreen> {
         final strings = AppStrings.of(context);
         return Scaffold(
           appBar: AppBar(
-            title: Text(widget.symbol),
+            title: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CoinAvatar(
+                  key: const Key('chart-avatar'),
+                  symbol: widget.symbol,
+                  size: ChartScreen.avatarSize,
+                  feed: widget.icons,
+                ),
+                const SizedBox(width: 10),
+                Flexible(child: Text(widget.symbol)),
+              ],
+            ),
             actions: [
               if (_feed.status == LiveStatus.reconnecting)
                 Tooltip(

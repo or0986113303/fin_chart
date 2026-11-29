@@ -21,6 +21,7 @@ import '../support/fake_onchain_repository.dart';
 import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
+import 'package:flutter/foundation.dart' show LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:fin_chart/util/format.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
@@ -30,6 +31,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../tool/language_scan.dart' show isCjk;
+import '../support/fake_coin_icon_repository.dart';
 import '../support/fake_repository.dart';
 
 void main() {
@@ -3664,6 +3666,148 @@ void main() {
       onChain.daysGate!.complete();
       await tester.pumpAndSettle();
       expect(find.text('Values unavailable – tap to retry'), findsOneWidget);
+    });
+  });
+
+  group('coin icons (017)', () {
+    late FakeCoinIconRepository icons;
+
+    setUp(() {
+      icons = FakeCoinIconRepository(
+        icons: {
+          'BTC': testSvg(),
+          'ETH': testSvg('#627EEA'),
+          'SOL': testSvg('#9945FF'),
+        },
+      );
+    });
+
+    Future<void> pumpWithIcons(WidgetTester tester) async {
+      await tester.pumpWidget(
+        FinChartApp(
+          state: state,
+          repository: FakeRepository(),
+          coinIcons: icons,
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Finder inside(Finder of, String key) =>
+        find.descendant(of: of, matching: find.byKey(Key(key)));
+
+    testWidgets('rows show the badge, then the icon, without moving the title',
+        (tester) async {
+      icons.gate = Completer<void>();
+      await pumpWithIcons(tester);
+      final avatar = find.byKey(const ValueKey('avatar-BTCUSDT'));
+      expect(inside(avatar, 'coin-badge'), findsOneWidget);
+      expect(inside(avatar, 'coin-icon'), findsNothing);
+      final titleBefore = tester.getTopLeft(find.text('BTCUSDT'));
+      final sizeBefore = tester.getSize(avatar);
+
+      icons.gate!.complete();
+      await tester.pumpAndSettle();
+      expect(inside(avatar, 'coin-icon'), findsOneWidget);
+      expect(
+        inside(find.byKey(const ValueKey('avatar-ETHUSDT')), 'coin-icon'),
+        findsOneWidget,
+      );
+      expect(tester.getTopLeft(find.text('BTCUSDT')), titleBefore);
+      expect(tester.getSize(avatar), sizeBefore);
+      expect(sizeBefore, const Size(40, 40));
+    });
+
+    testWidgets('search results show their coin icon', (tester) async {
+      await pumpWithIcons(tester);
+      await tester.tap(find.byKey(const Key('add-symbol')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('symbol-search-field')),
+        'sol',
+      );
+      await tester.pumpAndSettle();
+      final avatar = find.byKey(const ValueKey('search-avatar-SOLUSDT'));
+      expect(avatar, findsOneWidget);
+      expect(inside(avatar, 'coin-icon'), findsOneWidget);
+      expect(tester.getSize(avatar), const Size(32, 32));
+      expect(icons.requestsFor('SOL'), 1);
+    });
+
+    testWidgets('the chart title shows the avatar before the symbol',
+        (tester) async {
+      await pumpWithIcons(tester);
+      await tester.tap(find.text('BTCUSDT'));
+      await tester.pumpAndSettle();
+      final avatar = find.byKey(const Key('chart-avatar'));
+      expect(inside(avatar, 'coin-icon'), findsOneWidget);
+      expect(tester.getSize(avatar), const Size(28, 28));
+      final title = find.descendant(
+        of: find.byType(AppBar),
+        matching: find.text('BTCUSDT'),
+      );
+      expect(title, findsOneWidget);
+      expect(
+        tester.getTopLeft(title).dx,
+        greaterThan(tester.getTopRight(avatar).dx),
+      );
+      // Opening the chart asks for nothing new.
+      expect(icons.requestsFor('BTC'), 1);
+    });
+
+    testWidgets('a restart without network shows the stored icons',
+        (tester) async {
+      await pumpWithIcons(tester);
+      expect(icons.requests.toSet(), {'BTC', 'ETH'});
+      await tester.pumpWidget(const SizedBox());
+
+      icons
+        ..allError = const MarketDataException.network('offline')
+        ..requests.clear();
+      state = AppState(SettingsStore());
+      await state.load();
+      await pumpWithIcons(tester);
+      expect(find.text('50000.00'), findsOneWidget);
+      expect(
+        inside(find.byKey(const ValueKey('avatar-BTCUSDT')), 'coin-icon'),
+        findsOneWidget,
+      );
+      expect(icons.requests, isEmpty);
+    });
+
+    testWidgets('a row reads its symbol once, never the badge letters',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      icons.icons.remove('ETH');
+      await pumpWithIcons(tester);
+      expect(
+        inside(find.byKey(const ValueKey('avatar-ETHUSDT')), 'coin-badge'),
+        findsOneWidget,
+      );
+      for (final symbol in ['BTCUSDT', 'ETHUSDT']) {
+        final label = tester
+            .getSemantics(find.byKey(ValueKey('row-$symbol')))
+            .getSemanticsData()
+            .label;
+        expect(RegExp(symbol.substring(0, 3)).allMatches(label), hasLength(1),
+            reason: label);
+      }
+      expect(find.bySemanticsLabel('ETH'), findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('the licence page lists the web3icons notice', (tester) async {
+      await pumpWithIcons(tester);
+      final entries = await tester.runAsync(
+        () => LicenseRegistry.licenses.toList(),
+      );
+      final web3icons = entries!.where(
+        (entry) => entry.packages.contains('web3icons'),
+      );
+      expect(web3icons, isNotEmpty);
+      final text = web3icons.first.paragraphs.map((p) => p.text).join('\n');
+      expect(text, contains('MIT License'));
+      expect(text, contains('0xa3k5'));
     });
   });
 }

@@ -40,9 +40,14 @@
 ## Coin icon repository (new, `lib/data/coin_icon_repository.dart`)
 
 - `abstract class CoinIconRepository { Future<String?> fetchIcon(String coin); }` → the SVG text, or null when the
-  service has no icon for the coin (HTTP 404); throws `MarketDataException` for network and other status errors.
-- `JsDelivrCoinIconRepository({http.Client? client})`: GET of the pinned web3icons URL (research D1); the only new
-  wrapper, covered by the integration group `icons`.
+  service has no icon for the coin (HTTP 404) or the file is not an icon module; throws `MarketDataException` for
+  network and other status errors.
+- `JsDelivrCoinIconRepository({http.Client? client})`: GET of the pinned web3icons module URL (research D1), then
+  `svgFromModule()`; the only new wrapper, covered by the integration group `icons`.
+- `String? svgFromModule(String js)` (pure, top-level): the file must be `var <NAME> = '<literal>'` followed by
+  `export { <NAME> as default }` and optionally a `//` comment line, nothing else; returns the single-quoted literal
+  with the escapes `\n`, `\r`, `\t`, `\'`, `\"`, `\\`, `\/`, `\xHH`, `\uHHHH` and `\u{H...}` decoded; any other
+  shape, an unknown escape or an unterminated literal → null.
 - `isSvg(String text)`: the text contains an `<svg` root element (checked before storing).
 
 ## Stored data (new keys, `SettingsStore`)
