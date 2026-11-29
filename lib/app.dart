@@ -1,8 +1,11 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'data/alert_notifier.dart';
+import 'data/coin_icon_repository.dart';
 import 'data/market_repository.dart';
 import 'data/onchain_repository.dart';
 import 'l10n/app_strings.dart';
@@ -13,8 +16,29 @@ import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
 import 'state/alert_monitor.dart';
 import 'state/app_state.dart';
+import 'state/coin_icon_feed.dart';
 import 'state/mvrv_feed.dart';
 import 'util/format.dart';
+
+/// The asset holding the web3icons MIT licence notice (017 research D1).
+const String web3iconsLicenseAsset = 'assets/licenses/web3icons.txt';
+
+bool _licensesAdded = false;
+
+/// Adds the licence notices of the bundled and downloaded icons to the
+/// licence page, once per run.
+void addAppLicenses() {
+  if (_licensesAdded) {
+    return;
+  }
+  _licensesAdded = true;
+  LicenseRegistry.addLicense(() async* {
+    yield LicenseEntryWithLineBreaks(
+      const ['web3icons'],
+      await rootBundle.loadString(web3iconsLicenseAsset),
+    );
+  });
+}
 
 class FinChartApp extends StatefulWidget {
   const FinChartApp({
@@ -23,6 +47,7 @@ class FinChartApp extends StatefulWidget {
     required this.repository,
     this.notifier,
     this.onChain,
+    this.coinIcons,
   });
 
   final AppState state;
@@ -31,6 +56,10 @@ class FinChartApp extends StatefulWidget {
   /// On-chain values for the MVRV Z-Score sub-pane; none means no asset is
   /// supported (tests that do not pass a fake never reach the network).
   final OnChainRepository? onChain;
+
+  /// Coin icons (017); none means badges only (tests that do not pass a fake
+  /// never reach the network).
+  final CoinIconRepository? coinIcons;
 
   /// System notifications of alerts; the platform's when null (none under
   /// `flutter test`).
@@ -51,6 +80,9 @@ class _FinChartAppState extends State<FinChartApp> {
   /// MVRV Z-Scores per asset, shared by every chart page of this run.
   late final MvrvFeed _mvrv = MvrvFeed(repository: widget.onChain);
 
+  /// Coin icons, shared by every page of this run (017 research D4).
+  late final CoinIconFeed _icons = CoinIconFeed(repository: widget.coinIcons);
+
   /// Shows fired alerts on whatever page is open.
   final _messenger = GlobalKey<ScaffoldMessengerState>();
   final _navigator = GlobalKey<NavigatorState>();
@@ -65,6 +97,7 @@ class _FinChartAppState extends State<FinChartApp> {
   @override
   void initState() {
     super.initState();
+    addAppLicenses();
     _firings = _monitor.firings.listen(_showFiring);
     _lifecycle = AppLifecycleListener(
       onShow: () => _monitor.setInFront(true),
@@ -78,6 +111,7 @@ class _FinChartAppState extends State<FinChartApp> {
     _firings?.cancel().ignore();
     _monitor.dispose();
     _mvrv.dispose();
+    _icons.dispose();
     super.dispose();
   }
 
@@ -110,8 +144,11 @@ class _FinChartAppState extends State<FinChartApp> {
     return MaterialPageRoute<void>(
       settings: settings,
       builder: (_) => switch (route) {
-        HomeRoute() =>
-          WatchlistScreen(state: _state, repository: widget.repository),
+        HomeRoute() => WatchlistScreen(
+            state: _state,
+            repository: widget.repository,
+            icons: _icons,
+          ),
         ChartRoute(:final symbol, :final interval) => ChartScreen(
             symbol: symbol,
             initialInterval: interval,
@@ -119,6 +156,7 @@ class _FinChartAppState extends State<FinChartApp> {
             repository: widget.repository,
             monitor: _monitor,
             mvrv: _mvrv,
+            icons: _icons,
           ),
         AlertsRoute() => AlertsScreen(state: _state, monitor: _monitor),
       },

@@ -1,5 +1,8 @@
 import 'package:flutter/services.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../models/market_source.dart';
 
 import '../data/market_repository.dart';
 import '../indicators/bollinger.dart';
@@ -25,7 +28,9 @@ import '../models/alert.dart';
 import '../state/alert_monitor.dart';
 import '../state/app_state.dart';
 import '../state/candle_feed.dart';
+import '../state/coin_icon_feed.dart';
 import '../widgets/candle_chart.dart';
+import '../widgets/coin_avatar.dart';
 import '../widgets/indicator_sheet.dart';
 
 /// Candlestick chart screen of one symbol.
@@ -38,13 +43,21 @@ class ChartScreen extends StatefulWidget {
     required this.repository,
     this.monitor,
     this.mvrv,
+    this.icons,
   });
 
   static const List<String> intervals = ChartRoute.intervals;
 
+  /// The coin avatar size of the page title (017 research D9).
+  static const double avatarSize = 28;
+
   /// MVRV Z-Scores shared by the whole app; none in tests that build the
   /// screen alone (the sub-pane then says the asset is unsupported).
   final MvrvFeed? mvrv;
+
+  /// Coin icons shared by the whole app (017); the title shows the badge
+  /// without one.
+  final CoinIconFeed? icons;
 
   /// Asks for notification permission when an alert is turned on; none in
   /// tests that build the screen alone.
@@ -421,6 +434,69 @@ class _ChartScreenState extends State<ChartScreen> {
     );
   }
 
+  /// The size of the source icon on the title's source line.
+  static const double _sourceIconSize = 14;
+
+  /// The page title (017 research D9, D13): the coin avatar, the symbol and
+  /// the source line (`chart-source`: the source's icon, its name as is and
+  /// the translated market kind), read by a screen reader as one label.
+  Widget _title(BuildContext context, AppStrings strings) {
+    final listing = listingOf(widget.symbol);
+    final source = listing.source.displayName;
+    final kind = strings.marketKind(listing.kind);
+    final small = Theme.of(context).textTheme.labelSmall;
+    return Semantics(
+      key: const Key('chart-title'),
+      container: true,
+      label: strings.chartTitleSemantics(widget.symbol, source, kind),
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CoinAvatar(
+              key: const Key('chart-avatar'),
+              symbol: widget.symbol,
+              size: ChartScreen.avatarSize,
+              feed: widget.icons,
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(widget.symbol, overflow: TextOverflow.ellipsis),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      ClipOval(
+                        child: SvgPicture.asset(
+                          listing.source.iconAsset,
+                          key: const Key('chart-source-icon'),
+                          width: _sourceIconSize,
+                          height: _sourceIconSize,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Flexible(
+                        child: Text(
+                          strings.sourceAndKind(source, kind),
+                          key: const Key('chart-source'),
+                          style: small,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -429,7 +505,7 @@ class _ChartScreenState extends State<ChartScreen> {
         final strings = AppStrings.of(context);
         return Scaffold(
           appBar: AppBar(
-            title: Text(widget.symbol),
+            title: _title(context, strings),
             actions: [
               if (_feed.status == LiveStatus.reconnecting)
                 Tooltip(

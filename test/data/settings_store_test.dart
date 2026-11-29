@@ -465,4 +465,97 @@ void main() {
       });
     });
   });
+
+  group('coin icons (017)', () {
+    const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';
+
+    test('an icon round-trips under coinIcon.<COIN>', () async {
+      expect(await SettingsStore().loadCoinIcon('BTC'), isNull);
+      expect(await SettingsStore().saveCoinIcon('BTC', svg), isTrue);
+      expect(await SettingsStore().loadCoinIcon('BTC'), svg);
+      expect(await SettingsStore().loadCoinIcon('ETH'), isNull);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+          jsonDecode(prefs.getString('coinIcon.BTC')!), {'v': 1, 'svg': svg});
+    });
+
+    test('unreadable, other versions and non-SVG icons count as absent',
+        () async {
+      for (final value in [
+        'not json',
+        '[1]',
+        jsonEncode({'v': 2, 'svg': svg}),
+        '{"v":1,"svg":42}',
+        '{"v":1,"svg":"<html></html>"}',
+        '{"v":1}',
+      ]) {
+        SharedPreferences.setMockInitialValues({'coinIcon.BTC': value});
+        expect(await SettingsStore().loadCoinIcon('BTC'), isNull,
+            reason: value);
+      }
+      SharedPreferences.setMockInitialValues({'coinIcon.BTC': 7});
+      expect(await SettingsStore().loadCoinIcon('BTC'), isNull);
+    });
+
+    test('misses round-trip as UTC moments under coinIconMisses', () async {
+      final at = DateTime.utc(2026, 11, 29, 8, 30);
+      expect(await SettingsStore().loadCoinIconMisses(), isEmpty);
+      expect(
+        await SettingsStore().saveCoinIconMisses({'KAS': at, 'XYZ': at}),
+        isTrue,
+      );
+      expect(
+          await SettingsStore().loadCoinIconMisses(), {'KAS': at, 'XYZ': at});
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('coinIconMisses')!), {
+        'v': 1,
+        'KAS': at.millisecondsSinceEpoch,
+        'XYZ': at.millisecondsSinceEpoch,
+      });
+    });
+
+    test('an empty miss map removes the key', () async {
+      await SettingsStore()
+          .saveCoinIconMisses({'KAS': DateTime.utc(2026, 11, 29)});
+      expect(await SettingsStore().saveCoinIconMisses({}), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.containsKey('coinIconMisses'), isFalse);
+    });
+
+    test('unreadable misses read as empty; a bad entry is left out', () async {
+      for (final value in ['not json', '[1]', '{"v":2,"KAS":1}', '"x"']) {
+        SharedPreferences.setMockInitialValues({'coinIconMisses': value});
+        expect(await SettingsStore().loadCoinIconMisses(), isEmpty,
+            reason: value);
+      }
+      SharedPreferences.setMockInitialValues({
+        'coinIconMisses': '{"v":1,"KAS":"soon","XYZ":1000}',
+      });
+      expect(await SettingsStore().loadCoinIconMisses(), {
+        'XYZ': DateTime.fromMillisecondsSinceEpoch(1000, isUtc: true),
+      });
+    });
+
+    test('a failing storage returns false and reads nothing', () async {
+      final store =
+          SettingsStore(preferences: () async => _BrokenPreferences());
+      expect(await store.saveCoinIcon('BTC', svg), isFalse);
+      expect(
+        await store.saveCoinIconMisses({'KAS': DateTime.utc(2026)}),
+        isFalse,
+      );
+      expect(await store.saveCoinIconMisses({}), isFalse);
+      expect(await store.loadCoinIcon('BTC'), isNull);
+      expect(await store.loadCoinIconMisses(), isEmpty);
+    });
+  });
+}
+
+/// Preferences whose every call throws, as a full web storage throws on
+/// writes (017 research D12).
+class _BrokenPreferences implements SharedPreferences {
+  @override
+  dynamic noSuchMethod(Invocation invocation) =>
+      throw StateError('QuotaExceededError');
 }

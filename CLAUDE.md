@@ -239,11 +239,14 @@ content. It is for review only and never changes the result; whether an item wea
 
 ```
 lib/
-  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository and CoinMetricsRepository
+  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository, CoinMetricsRepository and
+                                 JsDelivrCoinIconRepository
   app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute;
                                  rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates;
-                                 owns AlertMonitor and the app-wide MvrvFeed (from the optional onChain repository), passed to ChartScreen
-  l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / errorText(), of(context), forLanguage(),
+                                 owns AlertMonitor, the app-wide MvrvFeed (from the optional onChain repository), passed to ChartScreen, and the
+                                 app-wide CoinIconFeed (from the optional coinIcons repository; none = badges only), passed to the watchlist (and
+                                 its search) and ChartScreen; addAppLicenses() registers the web3icons MIT notice once per run (017)
+  l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / marketKind() / errorText(), of(context), forLanguage(),
                                  delegate, appLocale() (zh + script Hant, en)
   l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
   l10n/app_strings_en.dart       AppStringsEn
@@ -283,6 +286,9 @@ lib/
   models/alert.dart              Alert (AlertRepeat once / everyTime, AlertState waiting / triggered / off, AlertSide watching, lastFired, quietPeriod 60 s),
                                  alertLevel(LineDrawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
                                  off the level; rising ≥, falling ≤), pure
+  models/market_source.dart      MarketSource (binance: id, displayName shown as is, iconAsset), MarketKind (spot / perpetual), listingOf(symbol)
+                                 (Binance spot for every symbol until 018), coinOf() (= baseAssetOf() upper case), badgeLetters() (3 user-perceived
+                                 characters), badgeColor() (IndicatorConfig.palette by fnv1a32(), web-safe), pure (017)
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
@@ -307,6 +313,10 @@ lib/
   data/onchain_repository.dart   OnChainRepository: fetchMvrvAssets() (catalog of asset ids) / fetchMvrvDays(asset) (whole daily history)
   data/coin_metrics_repository.dart  CoinMetricsRepository (Coin Metrics Community API, no key): parseMvrvAssets() / parseMvrvDays() top-level,
                                  follows next_page_url only on its own service, at most 10 pages; errors as MarketDataException
+  data/coin_icon_repository.dart  CoinIconRepository (fetchIcon(coin) → SVG or null) and JsDelivrCoinIconRepository (web3icons 4.0.61 "background"
+                                 token modules on jsDelivr; 404 = no icon; errors as MarketDataException; covered by the integration group icons);
+                                 svgFromModule() (the single-quoted SVG of `var X = '...'` + `export { X as default }`, nothing else) and isSvg(),
+                                 pure top-level (017)
   data/alert_notifier.dart       NotificationPermission, AlertNotifier (permission / requestPermission / show(title, body, channelName)),
                                  UnsupportedAlertNotifier, platformAlertNotifier() via the _io / _web selectors (conditional import)
   data/alert_notifier_plugin.dart  PluginAlertNotifier: flutter_local_notifications on Android (channel `price_alerts`) and the web (its service
@@ -315,7 +325,8 @@ lib/
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
-                                 the remembered style per drawing kind, 013);
+                                 the remembered style per drawing kind, 013); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
+                                 return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
@@ -331,6 +342,10 @@ lib/
   state/mvrv_feed.dart           MvrvFeed (app-wide, owned by FinChartApp): support(symbol) (supported / unsupported / unknown from the catalog),
                                  ensureCatalog() (once per run, a failure again after 1 h), ensure(asset) (no series, or yesterday (UTC) missing and
                                  the last try ≥ 1 h ago), retry(), stateOf() → sealed MvrvState (loading / ready(z) / failed); injectable now
+  state/coin_icon_feed.dart      CoinIconFeed (app-wide, owned by FinChartApp, 017): ensure(coin) (never awaited: memory, else coinIcon.<COIN>, else
+                                 one download per coin, at most 4 at once; a miss asked again only 24 h later), stateOf() → sealed CoinIconState
+                                 (loading / ready(svg) / missing); accepts SVG ≤ 32 KB that renders() (flutter_svg compile); a failed store write
+                                 keeps the icon for the run; raises the flutter_svg cache to 256; injectable repository, store, now, canRender
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
   state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
@@ -339,11 +354,14 @@ lib/
                                  formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
                                  snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`),
                                  formatUtcDate() (`yyyy-MM-dd` of the UTC day)
+  util/contrast.dart             textColorOn(fill): black or white by luminance (coin badge text; CandleChartPainter.labelTextOn() delegates)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
-                                 rename / delete dialogs; app bar menu → language dialog; not-live indication
-  screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown)
+                                 rename / delete dialogs; app bar menu → language dialog; not-live indication; CoinAvatar (40 px,
+                                 avatar-<SYMBOL>, source mark) as each row's leading (017)
+  screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown); CoinAvatar (32 px, search-avatar-<SYMBOL>,
+                                 source mark) per result (017)
   screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
                                  not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
@@ -351,7 +369,9 @@ lib/
                                  drawing-delete; choosing a tool clears the selection), _NoteDialog (note-field ≤ 100, note-save / note-cancel),
                                  alerts-button; newDrawingStyle = drawingStyleFor(tool.kind) for the preview;
                                  MVRV Z: _ensureMvrv() (catalog, then values unless unsupported; never awaited) on open, interval switch, onShow
-                                 and when the switch turns on; MvrvPane from the feed state
+                                 and when the switch turns on; MvrvPane from the feed state;
+                                 title (017): chart-title (one semantics node, chartTitleSemantics()) = chart-avatar (28 px) + symbol + chart-source
+                                 line (chart-source-icon, sourceAndKind(source as is, translated market kind))
   screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
                                  notifications-off banner
   widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text
@@ -367,6 +387,10 @@ lib/
                                  shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
+  widgets/coin_avatar.dart       CoinAvatar (017): the coin icon (coin-icon, SvgPicture.string, errorBuilder → badge) or the letter badge (coin-badge,
+                                 badgeColor() / textColorOn()) at a fixed size; showSource overlays the source icon (coin-source / coin-source-icon,
+                                 40 % + a 4 % ring of the scaffold background) at the bottom-right; listens to the feed but rebuilds only for its own
+                                 coin; picture and letters excluded from semantics, the source mark reads its name
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
                                  and parameters; mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
@@ -380,11 +404,15 @@ test/
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries,
                                  drawing styles and drawingStyles (013);
-                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry); Coin Metrics parsing, paging and errors
+                                 parseDayOpens / fetchDayOpens (chunks, per-symbol retry); Coin Metrics parsing, paging and errors;
+                                 coin icons (017): svgFromModule() on the recorded BTC module in fixtures/, isSvg(), jsDelivr URL / 404 /
+                                 errors, coinIcon / coinIconMisses keys and a storage whose calls throw
   state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
                                  PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock); drawings and alerts; AlertMonitor
                                  (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart); MvrvFeed (catalog, shared
-                                 loads, hourly refetch while yesterday is missing, retry); setMvrv(); setDrawingStyle() and remembered styles (013)
+                                 loads, hourly refetch while yesterday is missing, retry); setMvrv(); setDrawingStyle() and remembered styles (013);
+                                 CoinIconFeed (once per coin, 4 at once, misses and the 24 h retry, size / render checks, failing storage,
+                                 dispose, the default renders(); 017)
   l10n/                          AppLanguage, appLocale(), AppStrings helpers and value placement in both languages
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
@@ -392,7 +420,11 @@ test/
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
-                                 and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013)
+                                 and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013);
+                                 coin icons, the chart source line and the source marks with their semantics, the licence entry (017)
+  widget/coin_avatar_test.dart   CoinAvatar states, badge letters / colours, fixed size, draw failure → badge, semantics, source overlay (017)
+  widget/watchlist_icons_perf_test.dart  SC-001 / SC-002 (017): 200 rows, ≤ 1 ms more per row built or scrolled with icons than with badges,
+                                 live updates within 10 %, also with stored icons and a failing service
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
   widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
   widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
@@ -405,11 +437,13 @@ test/
   support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
   support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
                                  (dayRequests(), assetRequests); mvrvDays() builds a series
+  support/fake_coin_icon_repository.dart  FakeCoinIconRepository (017): icons per coin (missing = no icon), errors per coin or for all, gates,
+                                 request log and running / maxRunning; testSvg(color)
   tool/integration_manifest_test.dart  the integration manifest against the wrapper table of 014 data-model.md; no lib/ file or
                                  quickstart says "verified / checked by hand"
 integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
                                  web_test.dart (headless Chrome) run the groups of src/ (notifier-device / notifier-web, market,
-                                 onchain, app; each with negative controls); src/manifest.dart lists groups, platforms and the
+                                 onchain, icons (017), app; each with negative controls); src/manifest.dart lists groups, platforms and the
                                  wrappers they cover; src/integration_case.dart (every case a testWidgets: the browser binding
                                  records only widget tests); src/report.dart (web summary as report data); preferences use the
                                  itest. prefix so the owner's flutter. entries are never touched
@@ -433,7 +467,7 @@ Principles (architecture conventions; the general principles are in the constitu
 - Indicator calculations are pure functions without Flutter dependencies in `lib/indicators/`, each with unit tests.
   They return a `List<double?>` as long as the input, with `null` where there is not enough data (the chart skips those).
 - Screens never call HTTP directly; always through a repository interface (`MarketRepository` for market data, `OnChainRepository`
-  for daily on-chain values), replaced by a fake in tests.
+  for daily on-chain values, `CoinIconRepository` for coin icons), replaced by a fake in tests.
 - A new market (Taiwan stocks, US stocks, ...) is a new `MarketRepository` implementation, without changing screens.
 - Keep dependencies minimal (Constitution IV).
 
@@ -498,6 +532,12 @@ Principles (architecture conventions; the general principles are in the constitu
   alert mark only. New drawings and previews start with `AppState.drawingStyleFor(kind)`, the style last chosen for that kind
   app-wide (`drawingStyles`); `addDrawing()` applies it, so callers need not. A new drawing kind adds a `DrawingKind` value and
   its default in `DrawingStyle.defaultFor()`.
+- **Coin and source icons** (017): only `CoinAvatar` shows a coin icon; it calls `CoinIconFeed.ensure(coinOf(symbol))` and never
+  waits (the badge shows until the state is ready, at the same size). Nothing else downloads or stores icons. A widget test that
+  wants icons passes `FinChartApp(coinIcons: FakeCoinIconRepository(...))`; without it the app shows badges only and never reaches
+  the network. Source names (`MarketSource.displayName`) are shown as is; market kinds go through `AppStrings.marketKind()`.
+  A new market source adds a `MarketSource` value with its bundled `assets/sources/<id>.svg` (the web3icons exchange
+  "background" variant, MIT) and changes `listingOf()`; the source of 018 replaces the Binance-only rule there.
 - **Navigation**: pages that must survive a reload use named routes (`Navigator.pushNamed(ChartRoute(...).location)`),
   never an anonymous `MaterialPageRoute` push; a new page of this kind adds an `AppRoute` subclass plus `parse()` and `FinChartApp._buildRoute()`.
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
@@ -566,6 +606,9 @@ Principles (architecture conventions; the general principles are in the constitu
   - History: `GET /timeseries/asset-metrics?assets=<asset>&metrics=CapMrktCurUSD,CapMVRVCur&frequency=1d&page_size=10000` (the whole BTC
     history in one response of about 0.8 MB; `next_page_url` followed only on the same service, at most 10 pages). The previous UTC day
     is published about a day late, so the newest candles usually have no value (the legend shows the latest published day, FR-011)
+- Coin icons (017, `lib/data/coin_icon_repository.dart`): `https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.61/dist/svgs/tokens/background/<COIN>.svg.js`
+  (web3icons, MIT, no key, `access-control-allow-origin: *`, immutable; an ES module holding the SVG as a string; 404 for an unknown
+  ticker). The CDN sees which coins are requested (accepted by the owner). The version is pinned; a later one is a deliberate update
 
 ## Roadmap (following TradingView, by priority)
 
@@ -594,9 +637,13 @@ Done: `012-mvrv-zscore` (MVRV Z-Score sub-pane from Coin Metrics on-chain data f
 Done: `013-drawing-color-size` (colour and size per drawing through a style sheet, the last style per kind remembered for new
 drawings, waiting alerts dashed in the line's own colour).
 
+Done: `017-market-sources-icons` (coin icons downloaded once and kept on the device, letter badges otherwise, the source icon on
+every symbol, the chart page naming the source and the translated market kind; Binance only).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
-3. Other market data sources.
+3. Other market data sources: `018` (Bybit spot and perpetual, Hyperliquid spot and perpetual, Coinbase spot; requirements kept
+   in `specs/017-market-sources-icons/spec.md` "Deferred to the next feature").
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

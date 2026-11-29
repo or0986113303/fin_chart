@@ -4,6 +4,7 @@ import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_en.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/market_source.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -115,6 +116,27 @@ void main() {
       expect(zh.cvdLabelNone, 'CVD');
       expect(zh.cvdLabelDaily, startsWith('CVD'));
       expect(zh.cvdLabelWeekly, startsWith('CVD'));
+    });
+  });
+
+  group('marketKind and sourceAndKind', () {
+    test('Traditional Chinese maps every kind to its member', () {
+      expect(zh.marketKind(MarketKind.spot), zh.marketKindSpot);
+      expect(zh.marketKind(MarketKind.perpetual), zh.marketKindPerpetual);
+      expect(zh.marketKindSpot, isNot(zh.marketKindPerpetual));
+    });
+
+    test('English kinds', () {
+      expect(en.marketKind(MarketKind.spot), 'Spot');
+      expect(en.marketKind(MarketKind.perpetual), 'Perpetual');
+    });
+
+    test('the source name is placed as is, before the kind', () {
+      expect(en.sourceAndKind('Binance', en.marketKindSpot), 'Binance · Spot');
+      expect(
+        zh.sourceAndKind('Binance', zh.marketKindSpot),
+        'Binance · ${zh.marketKindSpot}',
+      );
     });
   });
 

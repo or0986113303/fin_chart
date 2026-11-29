@@ -82,6 +82,19 @@ final class AppStringsZhHant extends AppStrings {
   String get cvdLabelWeekly => 'CVD（每週）';
 
   @override
+  String get marketKindSpot => '現貨';
+
+  @override
+  String get marketKindPerpetual => '永續合約';
+
+  @override
+  String sourceAndKind(String source, String kind) => '$source · $kind';
+
+  @override
+  String chartTitleSemantics(String symbol, String source, String kind) =>
+      '$symbol，$source，$kind';
+
+  @override
   String paneOff(String pane) => '$pane（未開啟）';
   @override
   String get moveUp => '上移';

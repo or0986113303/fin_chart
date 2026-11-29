@@ -11,6 +11,7 @@ import '../models/candle.dart';
 import '../models/drawing.dart';
 import '../models/mvrv_config.dart';
 import '../models/remembered_view.dart';
+import '../util/contrast.dart';
 import '../util/format.dart';
 import 'chart_frame.dart';
 import 'chart_viewport.dart';
@@ -1257,10 +1258,9 @@ class CandleChartPainter extends CustomPainter {
   static double fibJoiningWidth(FibRetracement fib) =>
       _lineWidth(fib.style) / lineWidths.first;
 
-  /// Black or white, whichever reads better on [fill] (013 research D11).
-  static Color labelTextOn(Color fill) => fill.computeLuminance() > 0.5
-      ? const Color(0xFF000000)
-      : const Color(0xFFFFFFFF);
+  /// Black or white, whichever reads better on [fill] (013 research D11); the
+  /// rule lives in [textColorOn], shared with the coin badge (017).
+  static Color labelTextOn(Color fill) => textColorOn(fill);
 
   /// Paints [drawing] in the price pane (the canvas is clipped to it), with
   /// handles when [selected]; a waiting alert makes it dashed.
