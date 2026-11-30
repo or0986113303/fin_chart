@@ -317,12 +317,12 @@ or no price; the search names the source with a retry; the other markets keep up
 
 ### Tests for User Story 4
 
-- [ ] T053 [P] [US4] `PriceFeed` tests in test/state/price_feed_test.dart: data-model.md `PriceFeed.statusOf`,
+- [x] T053 [P] [US4] `PriceFeed` tests in test/state/price_feed_test.dart: data-model.md `PriceFeed.statusOf`,
   `PriceFeed.status`, `PriceFeed.errorOf`: a failing fetch or a reconnecting stream of one market sets only its state;
   the other market's prices, changes and updates continue without delay (SC-003: on the fake clock each of its pushed
   updates is visible after the same pump as in a run without the failure); one rejected symbol leaves the rest of
   its market priced
-- [ ] T054 [P] [US4] Widget flows in test/widget/market_sources_flow_test.dart: with one fake market failing (`pricesError`,
+- [x] T054 [P] [US4] Widget flows in test/widget/market_sources_flow_test.dart: with one fake market failing (`pricesError`,
   reconnecting status) only its rows show `row-offline-<KEY>` (semantics `rowNotLive`) or no price, `live-offline`
   shows, the other rows update; the search shows results of the other markets and `search-failed-<market id>` naming
   the source, `search-retry-<market id>` reloads that market only; its chart shows the load error with retry; alerts of
@@ -330,13 +330,13 @@ or no price; the search names the source with a retry; the other markets keep up
 
 ### Implementation for User Story 4
 
-- [ ] T055 [US4] Per-market status and errors in lib/state/price_feed.dart (data-model.md `PriceFeed.statusOf`,
+- [x] T055 [US4] Per-market status and errors in lib/state/price_feed.dart (data-model.md `PriceFeed.statusOf`,
   `PriceFeed.status`, `PriceFeed.errorOf`; research D10)
-- [ ] T056 [US4] `row-offline-<KEY>` on rows of a reconnecting market and `live-offline` for any shown market in
+- [x] T056 [US4] `row-offline-<KEY>` on rows of a reconnecting market and `live-offline` for any shown market in
   lib/screens/watchlist_screen.dart
-- [ ] T057 [US4] Per-market failure notices and retry in lib/screens/symbol_search_screen.dart (`searchFailed()`,
+- [x] T057 [US4] Per-market failure notices and retry in lib/screens/symbol_search_screen.dart (`searchFailed()`,
   `searchRetry`; contract §5)
-- [ ] T058 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [x] T058 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: all user stories work

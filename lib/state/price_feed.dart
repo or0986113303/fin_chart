@@ -81,6 +81,14 @@ class PriceFeed extends ChangeNotifier {
     return null;
   }
 
+  /// The status of [market]'s live stream; null when the market is not in
+  /// use or nothing was reported yet (018 research D10).
+  LiveStatus? statusOf(Market market) => _markets[market]?.status;
+
+  /// The error of the last price fetch of [market], or null when it
+  /// succeeded or the market is not in use.
+  Object? errorOf(Market market) => _markets[market]?.error;
+
   /// The day opens of the watched listings. Kept while a fetch is retried;
   /// those of an earlier UTC day are dropped once the retries gave up.
   Map<String, DayOpen> get dayOpens => _dayOpens;

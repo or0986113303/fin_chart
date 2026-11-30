@@ -710,6 +710,116 @@ void main() {
     });
   });
 
+  group('one market failing (018 US4)', () {
+    const perp = 'bybit-perpetual:KASUSDT';
+    const spot = 'bybit-spot:KASUSDT';
+    const offline = MarketDataException.network('offline');
+
+    Finder inRow(String key, Finder matching) => find.descendant(
+          of: find.byKey(ValueKey('row-$key')),
+          matching: matching,
+        );
+
+    Future<void> pumpTwo(WidgetTester tester) async {
+      await state.addSymbol(perp);
+      await state.addSymbol(spot);
+      await pumpMarkets(tester);
+    }
+
+    testWidgets(
+        'a reconnecting market marks only its rows; the other rows update',
+        (tester) async {
+      await pumpTwo(tester);
+      fakes[Market.bybitPerpetual]!.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('row-offline-$perp')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-offline-$spot')), findsNothing);
+      expect(find.byKey(const ValueKey('row-offline-BTCUSDT')), findsNothing);
+      final semantics = tester.ensureSemantics();
+      expect(find.bySemanticsLabel(RegExp(RegExp.escape(en.rowNotLive))),
+          findsOneWidget);
+      semantics.dispose();
+      expect(find.byKey(const Key('live-offline')), findsOneWidget);
+
+      fakes[Market.bybitSpot]!.pushPrice('KASUSDT', 0.2);
+      await tester.pumpAndSettle();
+      expect(inRow(spot, find.text(formatPrice(0.2))), findsOneWidget);
+      expect(inRow(perp, find.text(formatPrice(0.1001))), findsOneWidget,
+          reason: 'its last price is kept');
+
+      fakes[Market.bybitPerpetual]!.pushPriceStatus(LiveStatus.live);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('row-offline-$perp')), findsNothing);
+      expect(find.byKey(const Key('live-offline')), findsNothing);
+    });
+
+    testWidgets(
+        'a market whose prices fail shows no price on its rows only; the '
+        'search names it and its retry reloads only that market',
+        (tester) async {
+      fakes[Market.bybitPerpetual]!.pricesError = offline;
+      await pumpTwo(tester);
+      expect(inRow(perp, find.text(formatPrice(0.1001))), findsNothing);
+      expect(inRow(perp, find.text('—')), findsWidgets);
+      expect(inRow(spot, find.text(formatPrice(0.1))), findsOneWidget);
+
+      await openSearch(tester, 'KAS');
+      expect(find.byKey(const ValueKey('search-failed-bybit-perpetual')),
+          findsOneWidget);
+      expect(
+          find.text(en
+              .searchFailed(en.sourceAndKind('Bybit', en.marketKindPerpetual))),
+          findsOneWidget);
+      expect(result(spot), findsOneWidget);
+      expect(result(perp), findsNothing);
+
+      final before = {
+        for (final e in fakes.entries) e.key: e.value.priceFetches,
+      };
+      fakes[Market.bybitPerpetual]!.pricesError = null;
+      await tapKey(tester, 'search-retry-bybit-perpetual');
+      expect(result(perp), findsOneWidget);
+      for (final e in fakes.entries) {
+        expect(e.value.priceFetches,
+            before[e.key]! + (e.key == Market.bybitPerpetual ? 1 : 0),
+            reason: e.key.id);
+      }
+    });
+
+    testWidgets('its chart shows the load error with a retry', (tester) async {
+      fakes[Market.bybitPerpetual]!.candlesError = offline;
+      await pumpTwo(tester);
+      await tester.tap(inRow(perp, find.text('KASUSDT')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.errorText(offline)), findsOneWidget);
+      expect(find.byKey(const Key('price-legend')), findsNothing);
+      expect(fakes[Market.binanceSpot]!.candleFetches, 0);
+
+      fakes[Market.bybitPerpetual]!.candlesError = null;
+      await tester.tap(find.text(en.retry));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('price-legend')), findsOneWidget);
+    });
+
+    testWidgets('alerts of the other markets still fire', (tester) async {
+      fakes[Market.bybitPerpetual]!.pricesError = offline;
+      final line =
+          await state.addDrawing(spot, const HorizontalLine(price: 0.15));
+      await state.setAlert(spot, line!.id, AlertRepeat.once);
+      await pumpTwo(tester);
+      fakes[Market.bybitPerpetual]!.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pumpAndSettle();
+
+      for (final price in [0.1, 0.16]) {
+        fakes[Market.bybitSpot]!.pushPriceToAll('KASUSDT', price);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+      expect(state.drawingsFor(spot).single.alert!.state, AlertState.triggered);
+      expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
+    });
+  });
+
   group('searchListings', () {
     final catalogs = {
       Market.binanceSpot: [for (var i = 0; i < 150; i++) 'C${i}USDT'],

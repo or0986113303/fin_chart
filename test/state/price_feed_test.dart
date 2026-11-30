@@ -286,6 +286,76 @@ void main() {
       expect(binance.priceFetches, 2);
       expect(bybit.priceFetches, 2);
     });
+
+    test(
+        'a failing fetch of one market sets only its error; the other keeps '
+        'its prices, changes and updates', () async {
+      const offline = MarketDataException.network('offline');
+      bybit.pricesError = offline;
+      multi.setSymbols({'BTCUSDT', 'ETHUSDT', bybitBtc});
+      await pumpEventQueue();
+      expect(multi.errorOf(Market.bybitPerpetual), offline);
+      expect(multi.errorOf(Market.binanceSpot), isNull);
+      expect(multi.errorOf(Market.hyperliquidPerpetual), isNull,
+          reason: 'not in use');
+      expect(multi.error, offline);
+      expect(multi.prices.keys, unorderedEquals(['BTCUSDT', 'ETHUSDT']));
+      expect(multi.changes.keys, unorderedEquals(['BTCUSDT', 'ETHUSDT']));
+
+      // SC-003: each update of the working market is visible after one pump,
+      // as without the failure.
+      for (final price in [51000.0, 51001.0, 51002.0]) {
+        binance.pushPrice('BTCUSDT', price);
+        await pumpEventQueue();
+        expect(multi.prices['BTCUSDT'], price);
+      }
+
+      bybit.pricesError = null;
+      await multi.refresh();
+      expect(multi.errorOf(Market.bybitPerpetual), isNull);
+      expect(multi.error, isNull);
+      expect(multi.prices[bybitBtc], 50100);
+    });
+
+    test(
+        'a reconnecting market sets only its status; the other keeps '
+        'updating', () async {
+      multi.setSymbols({'BTCUSDT', bybitBtc});
+      await pumpEventQueue();
+      binance.pushPriceStatus(LiveStatus.live);
+      bybit.pushPriceStatus(LiveStatus.reconnecting);
+      await pumpEventQueue();
+      expect(multi.statusOf(Market.bybitPerpetual), LiveStatus.reconnecting);
+      expect(multi.statusOf(Market.binanceSpot), LiveStatus.live);
+      expect(multi.statusOf(Market.hyperliquidPerpetual), isNull);
+
+      for (final price in [51000.0, 51001.0]) {
+        binance.pushPrice('BTCUSDT', price);
+        await pumpEventQueue();
+        expect(multi.prices['BTCUSDT'], price);
+      }
+      expect(multi.prices[bybitBtc], 50100, reason: 'its last price is kept');
+
+      bybit.pushPriceStatus(LiveStatus.live);
+      await pumpEventQueue();
+      expect(multi.statusOf(Market.bybitPerpetual), LiveStatus.live);
+      multi.pause();
+      expect(multi.statusOf(Market.binanceSpot), isNull);
+    });
+
+    test('one rejected symbol leaves the rest of its market priced', () async {
+      // The source answers without ETHUSDT (unknown there).
+      bybit.prices = {'BTCUSDT': 50100};
+      multi.setSymbols({'BTCUSDT', bybitBtc, bybitEth});
+      await pumpEventQueue();
+      expect(multi.errorOf(Market.bybitPerpetual), isNull);
+      expect(multi.prices[bybitBtc], 50100);
+      expect(multi.prices, isNot(contains(bybitEth)));
+      expect(multi.changes, contains(bybitBtc));
+      bybit.pushPrice('BTCUSDT', 50200);
+      await pumpEventQueue();
+      expect(multi.prices[bybitBtc], 50200);
+    });
   });
 
   // Timers (retries, midnight) run on the fake clock of testWidgets; the

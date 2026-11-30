@@ -342,3 +342,9 @@ Where the implementation differs from this design, and why. (Filled in during an
 - 2026-11-30 (T045 / T051): no change. T042 / T043 found nothing keyed by the bare symbol outside the alert monitor;
   the Delta / CVD "—" path of `ChartScreen` already holds for candles without `takerBuyVolume` (T047 on Hyperliquid
   perpetual). `FakeRepository.takerBuyVolume = false` gives such candles in tests.
+- 2026-11-30 (T053–T057): `PriceFeed` was already per market from T034, so T055 only exposes `statusOf(market)` and
+  `errorOf(market)` (added before T053's tests, which would not compile without them; the edit guard blocks further
+  edits on analyzer errors). The search's per-market failure notice and retry were built with US1 (T035), so T057
+  changed nothing; T054 adds that a retry reloads only that market. `row-offline-<KEY>` is a small cloud icon after
+  the title whose semantics label is `rowNotLive`; the watchlist's `prices-error` banner is unchanged and still shows
+  the first failing market's error.

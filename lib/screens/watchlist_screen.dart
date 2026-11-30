@@ -468,9 +468,12 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   /// A row's title (018): the symbol as its source names it (the avatar's
   /// source mark tells the source) and, for perpetual futures, the
-  /// perpetual mark `row-perp-<KEY>`.
+  /// perpetual mark `row-perp-<KEY>`; while the row's market reconnects, the
+  /// not-live mark `row-offline-<KEY>` (018 contract §5).
   Widget _rowTitle(AppStrings strings, String key) {
     final listing = Listing.parse(key);
+    final offline = listing != null &&
+        _feed.statusOf(listing.market) == LiveStatus.reconnecting;
     return Row(
       children: [
         Flexible(child: Text(listing?.symbol ?? key)),
@@ -481,6 +484,19 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
               strings.perpetualMark,
               key: ValueKey('row-perp-$key'),
               style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+        if (offline)
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Semantics(
+              key: ValueKey('row-offline-$key'),
+              label: strings.rowNotLive,
+              child: Icon(
+                Icons.cloud_off,
+                size: 14,
+                color: Theme.of(context).colorScheme.outline,
+              ),
             ),
           ),
       ],
