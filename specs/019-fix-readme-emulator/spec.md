@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-30
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "fix the wrong statement in README.md, 'WSL cannot use the Windows Android emulator directly;
 wireless debugging on a real device is recommended:', the emulator can be used now" (given in Traditional Chinese).

@@ -838,3 +838,38 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge `018-more-market-sources` into `develop` when the owner asks (the merge hook runs the integration tests).
 2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets are a repository plus
    a `Market` value and its source icon.
+
+## 2026-11-30 README emulator fix (019)
+
+**Done**
+- Repository housekeeping before this branch (owner requests): 018 merged into `develop` (`30fd762`) and `develop`
+  into `main` (`9be6389`, checks and integration tests passed, `develop` fast-forwarded to `main`); local branches
+  003–018 deleted; a private GitHub repository `fin_chart` added as `origin` (default branch `develop`), `gh` installed
+  in `~/.local/bin` as the git credential helper.
+- Bug fix `019-fix-readme-emulator` (spec, plan, research, contract, tasks, dual design documents): README said WSL
+  cannot use the Windows Android emulator and named the removed launch configuration "fin_chart: Android". Scope
+  widened by the owner to the whole README.
+- README: section 3 "Running on Android" with "Emulator (inside WSL)" (`scripts/emulator.sh --dry-run` / `--wait` /
+  `--list`, F5 on "fin_chart: Android emulator (debug)", the Windows emulator for viewing only because WSL's `adb`
+  cannot reach it) and "Real phone" (`scripts/android_device.sh pair` / `connect` / `usb` / `--list`, the device launch
+  configuration); section 2 table with full task labels, both Android configurations and the integration tests; the
+  feature list of `develop` (six markets, live data, MVRV Z, drawings and alerts, groups, icons, languages); a note on
+  working under `/mnt/e`; the layout with every script family, `integration_test/` and `tool/`; current limitations.
+- `test/tool/readme_test.dart` (contract rules R1–R9): no "cannot use ... emulator" sentence, the emulator and phone
+  steps named, every quoted launch configuration and task exists, every script path exists and every option is a
+  token of its usage lines, the feature list names every market source and feature keyword, no "not implemented"
+  live-data sentence, the layout names every script and folder. Each rule failed on the old README first.
+- Design changes during implementation (legacy-design Decision Log): R6 matches usage tokens (the scripts' usage
+  forms differ); the test's section reader splits at headings (Dart has no `\z`).
+- Documents: `specs/README.md` index, `CLAUDE.md` test list, `format-comparison.md` (scope, Verdict).
+
+**Status**
+- Branch `019-fix-readme-emulator`: all 16 tasks done; specification, plan, tasks, implementation and documents are
+  committed with this note.
+- `scripts/check.sh` passes: zero analyzer issues, all tests (README test: 11), language check and script tests;
+  assertion report: no changed, removed or skipped assertions; lock file: no change.
+- No wrapper added, so `scripts/integration_test.sh` was not run on the branch; the merge hook runs it.
+
+**Next**
+1. Commit the implementation and merge `019-fix-readme-emulator` into `develop` when the owner asks.
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.

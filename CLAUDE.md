@@ -469,7 +469,9 @@ test/
   tool/                          tool/ programs: language_scan (scanner rules, command line), reply_language (verdicts, Stop hook I/O
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
-                                 (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end)
+                                 (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end);
+                                 readme_test (019): README's launch configurations, tasks, scripts and options exist, no outdated
+                                 emulator / live-data statement, the feature list and layout match the repository
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
                                  and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013);

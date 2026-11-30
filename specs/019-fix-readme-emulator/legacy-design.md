@@ -2,7 +2,7 @@
 
 - Date: 2026-11-30
 - Branch: `019-fix-readme-emulator`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying `plan.md`.
 > Spec Kit artifacts remain authoritative for implementation.
@@ -124,4 +124,12 @@ None.
 
 ## Decision Log
 
-- (filled in after implementation)
+- 2026-11-30, T001: the usage texts of the scripts have different forms (`scripts/emulator.sh --wait [AVD]` in a
+  `usage()` text, `# Usage: scripts/check.sh [--fix]` and `[--device-only | --web-only]` in comment headers). Rule R6
+  was planned as "`scripts/<name>.sh <word>` appears in the usage"; it became "the word is a whole token of the usage
+  lines" (contracts/readme.md R6, data-model.md `Script`), so options inside brackets count.
+- 2026-11-30, T008: the test's section reader first used `\z` for the end of the text; Dart regular expressions
+  have no `\z` (it matches the letter z), so section 3 was cut at "unauthorized". The reader now splits the text
+  before every level-2 heading. Launch configuration and task names are kept on one line in README, since R3–R5
+  match them exactly.
+- Status: Implemented.

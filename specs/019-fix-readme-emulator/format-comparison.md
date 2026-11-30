@@ -33,11 +33,12 @@ Alternatives considered: Spec Kit: 2–3 per decision in research.md D1–D5 vs 
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `README.md` | yes | yes | (after implementation) |
-| `test/tool/readme_test.dart` | yes | yes | (after implementation) |
-| `CLAUDE.md` (test list) | yes | yes | (after implementation) |
-| `specs/README.md` | yes | no | (after implementation) |
-| `docs/SESSION_LOG.md` | yes | no | (after implementation) |
+| `README.md` | yes | yes | yes (all five sections and the feature list) |
+| `test/tool/readme_test.dart` | yes | yes | yes (readers and R1–R9 in 11 tests) |
+| `CLAUDE.md` (test list) | yes | yes | yes |
+| `specs/README.md` | yes | no | yes |
+| `docs/SESSION_LOG.md` | yes | no | yes |
+| `contracts/readme.md`, `data-model.md`, `research.md` (R6 amended in T001) | no | no | yes |
 
 Diagrams: the legacy flow diagram shows the developer's decision path (emulator or phone, retry on missing parts),
 which the Spec Kit documents state only in prose.
@@ -53,6 +54,11 @@ which the Spec Kit documents state only in prose.
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
-- What the other format caught that this one missed: (after implementation)
-- Recommendation: (after implementation)
+- Which document predicted the implementation better, and why: Spec Kit. It predicted every changed file, including
+  the index and the handoff note, and its contract gave the exact rules the test implements; the only surprise
+  (the different usage forms of the scripts, R6) was missed by both formats.
+- What the other format caught that this one missed: the legacy flow diagram of the developer's choice (emulator or
+  phone, retry on missing parts) matched the final section 3 structure more directly than the prose of research D1;
+  it also recorded the "generate README" alternative.
+- Recommendation: keep both; for documentation fixes, a quick look at the real inputs of a planned check (here the
+  usage texts of `scripts/`) during planning would have avoided the one design change.

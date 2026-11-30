@@ -51,14 +51,14 @@ No Setup phase: no package or structure is added (plan.md Technical Context).
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T001 Create `test/tool/readme_test.dart` with the readers of data-model.md, used by every later rule:
+- [X] T001 Create `test/tool/readme_test.dart` with the readers of data-model.md, used by every later rule:
   README text and its sentences (data-model.md `README sentence`), launch configuration names
   (`Launch configuration name`, `jsonDecode` of `dev_config/vscode/launch.json`), task labels (`Task label`,
   `dev_config/vscode/tasks.json`), the script list and each script's usage text (`Script`), the script references
   of README with their following word (`Script reference`, research D3), and the market source names
   (`Market source name`, `MarketSource.values`); plus one `group('README')` with a smoke test that every reader
   returns a non-empty result (paths relative to the repository root, as in `test/tool/integration_manifest_test.dart`)
-- [ ] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: readers ready; the rules can be added story by story
@@ -76,7 +76,7 @@ sentence put back makes R1 fail
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T003 [US1] Add the tests of rules R1 (no sentence with "cannot use" followed by "emulator"), R2
+- [X] T003 [US1] Add the tests of rules R1 (no sentence with "cannot use" followed by "emulator"), R2
   (`WSLg`, `scripts/emulator.sh --dry-run` / `--wait` / `--list` and "fin_chart: Android emulator (debug)" named)
   and the viewing-only part of R3 (a sentence naming `scripts/emulator.sh --windows` also names `adb`) of
   `contracts/readme.md` to
@@ -85,13 +85,13 @@ sentence put back makes R1 fail
 
 ### Implementation for User Story 1
 
-- [ ] T004 [US1] Rewrite `README.md` section 3 as "Running on Android" with the subsection "Emulator (inside WSL)"
+- [X] T004 [US1] Rewrite `README.md` section 3 as "Running on Android" with the subsection "Emulator (inside WSL)"
   of research D1: the Linux SDK emulator through WSLg, `scripts/emulator.sh --dry-run` (missing parts and fixes,
   installs nothing), `scripts/emulator.sh` / `--wait` / `--list`, F5 on "fin_chart: Android emulator (debug)" with
   its pre-launch task "Android: start the emulator and wait", and the note that the Windows emulator is for viewing
   only (`scripts/emulator.sh --windows`; WSL's `adb` cannot reach it); point to CLAUDE.md for the one-time setup
   details; keep the APK build line and leave the old phone steps below the new subsection until T007 replaces them
-- [ ] T005 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
+- [X] T005 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
   until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: the reported bug is fixed and guarded
@@ -106,19 +106,19 @@ sentence put back makes R1 fail
 
 ### Tests for User Story 2
 
-- [ ] T006 [US2] Add the tests of rules R3 (`scripts/android_device.sh` and "fin_chart: Android device (debug; the
+- [X] T006 [US2] Add the tests of rules R3 (`scripts/android_device.sh` and "fin_chart: Android device (debug; the
   phone selected in the status bar)" named), R4 (every quoted `fin_chart: ` text is a launch configuration name),
   R5 (every quoted text after `task` / `Task` is a task label) and R6 (every `scripts/<name>.sh` exists, a following
-  word appears in its usage as `scripts/<name>.sh <word>`) to `test/tool/readme_test.dart`; run it and confirm R3,
+  word is a whole token of its usage lines) to `test/tool/readme_test.dart`; run it and confirm R3,
   R4 and R5 fail on the current README (section 2 names "fin_chart: Android" and shortened task labels)
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] Add the subsection "Real phone" to `README.md` section 3 (research D1:
+- [X] T007 [US2] Add the subsection "Real phone" to `README.md` section 3 (research D1:
   `scripts/android_device.sh pair` / `connect` / `usb`, selecting the phone in the status bar, F5 on "fin_chart:
   Android device (debug; the phone selected in the status bar)" with its pre-launch check), and update the table of
   section 2: the Android rows name both launch configurations, every task is quoted by its full label
-- [ ] T008 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
+- [X] T008 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
   until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: every launch configuration, task, script and option in README exists
@@ -133,7 +133,7 @@ sentence put back makes R1 fail
 
 ### Tests for User Story 3
 
-- [ ] T009 [US3] Add the tests of rules R7 (the feature list before section 1 names every `MarketSource.displayName`
+- [X] T009 [US3] Add the tests of rules R7 (the feature list before section 1 names every `MarketSource.displayName`
   and every feature keyword of the rule; data-model.md `Feature list`, `Feature keyword`), R8 (no sentence with
   "not implemented" together with "live" or "stream") and R9 (the layout names every `scripts/*.sh` base name except
   `_env` and the `test_*` family, and the folders `lib/`, `test/`, `integration_test/`, `tool/`, `specs/`,
@@ -142,10 +142,10 @@ sentence put back makes R1 fail
 
 ### Implementation for User Story 3
 
-- [ ] T010 [US3] Update `README.md`: the feature list at the top (research D5), the one sentence about working on the
+- [X] T010 [US3] Update `README.md`: the feature list at the top (research D5), the one sentence about working on the
   Windows drive in section 1 (research D4), the layout of section 4 (every script family, `integration_test/`,
   `tool/`), and the known limitations of section 5 (research D5)
-- [ ] T011 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
+- [X] T011 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix
   until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: README matches `develop`
@@ -156,13 +156,13 @@ sentence put back makes R1 fail
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T012 Update `specs/architecture.md` as listed in plan.md Design Delta: no change to the app architecture (note
+- [X] T012 Update `specs/architecture.md` as listed in plan.md Design Delta: no change to the app architecture (note
   it in the handoff); add the 019 entry to `specs/README.md`
-- [ ] T013 Dual design documents: update `format-comparison.md` with what the implementation actually changed and the
+- [X] T013 Dual design documents: update `format-comparison.md` with what the implementation actually changed and the
   verdict; fill the Decision Log of `legacy-design.md`
-- [ ] T014 Update `CLAUDE.md`: the `test/` → `tool/` line of "Architecture" mentions the README rules (019)
-- [ ] T015 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T016 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T014 Update `CLAUDE.md`: the `test/` → `tool/` line of "Architecture" mentions the README rules (019)
+- [X] T015 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T016 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---

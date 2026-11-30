@@ -47,8 +47,8 @@ verified without a person (Constitution II).
   - tasks: every text quoted after the word `task` or `Task` is the full `label` of a task in
     `dev_config/vscode/tasks.json`;
   - scripts: every `scripts/<name>.sh` in README exists; when a word follows it inside the same code span (an
-    option such as `--dry-run` or a command such as `pair`), that script's usage text contains
-    `scripts/<name>.sh <word>`;
+    option such as `--dry-run` or a command such as `pair`), the word is a whole token of that script's usage lines
+    (amended in T001, see the legacy-design Decision Log);
   - layout: every `scripts/*.sh` except `_env.sh` is named in README by its base name (`check`, `emulator`, ...), the
     `test_*.sh` family by `test_*`; the folders `lib/`, `test/`, `integration_test/`, `tool/`, `specs/`, `scripts/`,
     `dev_config/` appear;
