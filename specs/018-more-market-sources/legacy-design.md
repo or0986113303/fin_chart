@@ -332,3 +332,13 @@ Where the implementation differs from this design, and why. (Filled in during an
   market use `binanceHub(repository)` from `test/support/fake_repository.dart`; the multi-market `FinChartApp` helper
   of T024 is added with its first use in T030. The `listingOf()` test of 017 became the equivalent `Listing.parse`
   test (the empty symbol, never storable, is now an invalid key).
+- 2026-11-30 (T044 / T049): the key translation of T044 already needed one subscription per market (an alert on Bybit
+  perpetual `BTCUSDT` cannot fire from a Binance-only stream), so `AlertMonitor` keeps one stream per market from T044
+  on and resubscribes only a market whose source symbols change; the per-market delivery while hidden and queued
+  needed no further change (one `_pending` queue, firings carry the listing key). T048's tests passed on the T044
+  code; T049 changed nothing. Alert messages name every listing with `titleOf()`, Binance spot included
+  (`BTCUSDT · Binance`, FR-008), so the 009 expectations of the bare symbol in the notification title and the
+  SnackBar became `titleOf('BTCUSDT')`.
+- 2026-11-30 (T045 / T051): no change. T042 / T043 found nothing keyed by the bare symbol outside the alert monitor;
+  the Delta / CVD "—" path of `ChartScreen` already holds for candles without `takerBuyVolume` (T047 on Hyperliquid
+  perpetual). `FakeRepository.takerBuyVolume = false` gives such candles in tests.

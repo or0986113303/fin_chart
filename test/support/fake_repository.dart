@@ -143,12 +143,26 @@ class FakeRepository implements MarketRepository {
   /// Pushes [LiveResumed] on the latest price stream.
   void pushPriceResumed() => priceStreams.last.add(const LiveResumed());
 
+  /// Whether fetched candles carry the taker buy volume; sources such as
+  /// Hyperliquid and Coinbase have none (018).
+  bool takerBuyVolume = true;
+
   @override
   Future<List<Candle>> fetchCandles(
     String symbol,
     String interval, {
     int limit = 1000,
   }) async {
+    Candle shaped(Candle c) => takerBuyVolume
+        ? c
+        : Candle(
+            time: c.time,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: c.volume,
+          );
     candleFetches++;
     calls.add('fetchCandles');
     candleFetchArgs.add((symbol, interval));
@@ -161,7 +175,7 @@ class FakeRepository implements MarketRepository {
     if (error != null) {
       throw error;
     }
-    return [for (var i = 0; i < count; i++) candleAt(i)];
+    return [for (var i = 0; i < count; i++) shaped(candleAt(i))];
   }
 
   @override

@@ -7,7 +7,15 @@ import 'package:fin_chart/util/format.dart';
 import 'package:fin_chart/data/alert_notifier.dart';
 import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/bollinger_config.dart';
+import 'package:fin_chart/models/cvd_config.dart';
+import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/mvrv_config.dart';
+import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/l10n/app_strings.dart';
+import '../support/fake_onchain_repository.dart';
 import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
 import 'package:fin_chart/screens/chart_screen.dart';
@@ -506,6 +514,199 @@ void main() {
         tester.binding.handleAppLifecycleStateChanged(s);
       }
       await tester.pumpAndSettle();
+    });
+  });
+
+  group('indicators, drawings and alerts on every market (018 US3)', () {
+    const hlBtc = 'hyperliquid-perpetual:BTC';
+    const hlPepe = 'hyperliquid-perpetual:kPEPE';
+    const coinbase = 'coinbase-spot:BTC-USD';
+    late FakeOnChainRepository onChain;
+
+    final painterFinder = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is CandleChartPainter,
+    );
+
+    CandleChartPainter painter(WidgetTester tester) =>
+        tester.widget<CustomPaint>(painterFinder).painter!
+            as CandleChartPainter;
+
+    ChartFrame frame(WidgetTester tester) =>
+        painter(tester).frame(tester.getSize(painterFinder));
+
+    Offset onScreen(WidgetTester tester, Offset local) =>
+        tester.getTopLeft(painterFinder) + local;
+
+    String textOf(WidgetTester tester, String key) =>
+        tester.widget<Text>(find.byKey(Key(key))).data!;
+
+    setUp(() {
+      onChain = FakeOnChainRepository(days: {
+        'btc': mvrvDays(
+          DateTime.utc(2024),
+          299,
+          marketValue: (i) => 1000.0 + i * i,
+          mvrv: (i) => 1.5 + (i % 10) / 10,
+        ),
+      });
+      // Hyperliquid and Coinbase candles carry no taker buy volume.
+      fakes[Market.hyperliquidPerpetual]!.takerBuyVolume = false;
+      fakes[Market.coinbaseSpot]!.takerBuyVolume = false;
+    });
+
+    Future<void> pumpWithOnChain(WidgetTester tester) async {
+      await tester.pumpWidget(FinChartApp(
+        state: state,
+        repository: fakes[Market.binanceSpot]!,
+        markets: {
+          for (final e in fakes.entries)
+            if (e.key != Market.binanceSpot) e.key: e.value,
+        },
+        onChain: onChain,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    /// Opens the chart of [key] from its row, after checking that the row
+    /// shows the source symbol [text] (a badge may show the same letters).
+    Future<void> openRow(WidgetTester tester, String key, String text) async {
+      final row = find.byKey(ValueKey('row-$key'));
+      expect(find.descendant(of: row, matching: find.text(text)), findsWidgets);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      final context = tester.element(find.byType(ChartScreen));
+      await tester.tap(
+          find.byTooltip(MaterialLocalizations.of(context).backButtonTooltip));
+      await tester.pumpAndSettle();
+    }
+
+    /// Every chart indicator turned on for [key].
+    Future<void> allIndicators(String key) async {
+      await state.setRsi(key, const RsiConfig(enabled: true));
+      await state.setMacd(key, const MacdConfig(enabled: true));
+      await state.setBollinger(key, const BollingerConfig(enabled: true));
+      await state.setDelta(key, const DeltaConfig(enabled: true));
+      await state.setCvd(key, const CvdConfig(enabled: true));
+      await state.setMvrv(key, const MvrvConfig(enabled: true));
+    }
+
+    testWidgets(
+        'a Hyperliquid perpetual BTC chart shows RSI, MACD and Bollinger '
+        'values, "—" for Delta and CVD, and the MVRV Z of BTC', (tester) async {
+      await state.addSymbol(hlBtc);
+      await allIndicators(hlBtc);
+      await allIndicators('BTCUSDT');
+      await pumpWithOnChain(tester);
+
+      await openRow(tester, hlBtc, 'BTC');
+      expect(fakes[Market.hyperliquidPerpetual]!.candleFetchArgs.last,
+          ('BTC', '1d'));
+      expect(textOf(tester, 'rsi-legend-value'), isNot('—'));
+      expect(textOf(tester, 'macd-legend-histogram'), isNot('—'));
+      final band = find.byWidgetPredicate((w) =>
+          w.key is ValueKey<String> &&
+          (w.key! as ValueKey<String>).value.startsWith('band-legend-'));
+      expect(band, findsOneWidget);
+      expect(textOf(tester, 'delta-legend-value'), '—');
+      expect(textOf(tester, 'cvd-legend-value'), '—');
+      final hlMvrv = textOf(tester, 'mvrv-legend-latest');
+      expect(hlMvrv, isNot('—'));
+
+      await back(tester);
+      await openRow(tester, 'BTCUSDT', 'BTCUSDT');
+      expect(textOf(tester, 'delta-legend-value'), isNot('—'),
+          reason: 'Binance candles carry the taker buy volume');
+      expect(textOf(tester, 'mvrv-legend-latest'), hlMvrv,
+          reason: 'the same coin, the same on-chain values');
+      expect(onChain.dayRequests('btc'), 1, reason: 'shared by both charts');
+    });
+
+    testWidgets('a coin without MVRV values shows unsupported', (tester) async {
+      await state.addSymbol(hlPepe);
+      await state.setMvrv(hlPepe, const MvrvConfig(enabled: true));
+      await pumpWithOnChain(tester);
+      await openRow(tester, hlPepe, 'kPEPE');
+      expect(textOf(tester, 'mvrv-legend-status'), en.mvrvUnsupported);
+      expect(onChain.dayRequests('kpepe'), 0);
+    });
+
+    testWidgets('drawing tools place and move a line on a Coinbase chart',
+        (tester) async {
+      await state.addSymbol(coinbase);
+      await pumpWithOnChain(tester);
+      await openRow(tester, coinbase, 'BTC-USD');
+      expect(
+          fakes[Market.coinbaseSpot]!.candleFetchArgs.last, ('BTC-USD', '1d'));
+
+      await tester.tap(find.byKey(const Key('tool-hline')));
+      await tester.pumpAndSettle();
+      var f = frame(tester);
+      await tester.tapAt(onScreen(
+          tester,
+          Offset(f.chartWidth / 2,
+              f.layout.priceTop + f.layout.priceHeight * 0.4)));
+      await tester.pumpAndSettle();
+      final placed = state.drawingsFor(coinbase).single as HorizontalLine;
+
+      // Select it, then drag it down.
+      f = frame(tester);
+      final at =
+          onScreen(tester, Offset(f.chartWidth / 2, f.yOf(placed.price)));
+      await tester.tapAt(at);
+      await tester.pumpAndSettle();
+      await tester.dragFrom(at, const Offset(0, 60));
+      await tester.pumpAndSettle();
+      final moved = state.drawingsFor(coinbase).single as HorizontalLine;
+      expect(moved.id, placed.id);
+      expect(moved.price, lessThan(placed.price));
+      expect(painter(tester).drawings.single, moved);
+    });
+
+    testWidgets(
+        'the alerts screen names every market\'s listing in both languages',
+        (tester) async {
+      const keys = [
+        'BTCUSDT',
+        'bybit-spot:BTCUSDT',
+        'bybit-perpetual:BTCUSDT',
+        hlBtc,
+        'hyperliquid-spot:HYPE/USDC',
+        coinbase,
+      ];
+      for (final key in keys) {
+        final line =
+            await state.addDrawing(key, const HorizontalLine(price: 51000));
+        await state.setAlert(key, line!.id, AlertRepeat.once);
+      }
+      await pumpWithOnChain(tester);
+      await tester.tap(find.byKey(const Key('alerts-button')));
+      await tester.pumpAndSettle();
+
+      const zh = AppStringsZhHant();
+      for (final AppStrings strings in [en, zh]) {
+        if (strings == zh) {
+          await state.setLanguage(AppLanguage.zhHant);
+          await tester.pumpAndSettle();
+        }
+        for (final key in keys) {
+          final row = find.byKey(Key('alert-row-$key-d1'));
+          await tester.scrollUntilVisible(row, 100);
+          expect(
+              find.descendant(
+                  of: row, matching: find.text(strings.titleOf(key))),
+              findsOneWidget,
+              reason: '$key ${strings.runtimeType}');
+        }
+        await tester.scrollUntilVisible(
+            find.byKey(Key('alert-row-${keys.first}-d1')), -100);
+      }
+      expect(zh.titleOf('bybit-perpetual:BTCUSDT'),
+          zh.listingTitle('BTCUSDT', 'Bybit', zh.marketKindPerpetual));
+      expect(
+          zh.titleOf(coinbase), zh.listingTitle('BTC-USD', 'Coinbase', null));
     });
   });
 

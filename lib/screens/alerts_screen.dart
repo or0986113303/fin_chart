@@ -78,7 +78,7 @@ class AlertsScreen extends StatelessWidget {
     final keyPart = '$symbol-$id';
     return ListTile(
       key: Key('alert-row-$keyPart'),
-      title: Text(symbol),
+      title: Text(strings.titleOf(symbol)),
       subtitle: Wrap(
         spacing: 8,
         children: [

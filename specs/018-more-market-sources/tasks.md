@@ -282,26 +282,26 @@ BTC's values; a line alert fires while the app is hidden, judged on that market'
 
 ### Tests for User Story 3
 
-- [ ] T047 [P] [US3] Widget flows in test/widget/market_sources_flow_test.dart: on a Hyperliquid perpetual BTC chart (fake
+- [x] T047 [P] [US3] Widget flows in test/widget/market_sources_flow_test.dart: on a Hyperliquid perpetual BTC chart (fake
   candles without `takerBuyVolume`) RSI / MACD / Bollinger values appear, the Delta pane shows "—", MVRV Z shows the
   same values as Binance BTCUSDT (`FakeOnChainRepository`); a coin without MVRV values shows unsupported; drawing tools
   place and move drawings on a Coinbase chart; the alerts screen rows `alert-row-<KEY>-<id>` show `listingTitle()` for
   every market in both languages
-- [ ] T048 [P] [US3] `AlertMonitor` tests in test/state/alert_monitor_test.dart: one price stream per market with
+- [x] T048 [P] [US3] `AlertMonitor` tests in test/state/alert_monitor_test.dart: one price stream per market with
   waiting alerts; an alert on Bybit perpetual BTCUSDT fires only on that market's prices (a Binance BTCUSDT price
   crossing the level fires nothing); delivery while hidden and queued without permission per market; a reconnect of one
   market does not resubscribe the others
 
 ### Implementation for User Story 3
 
-- [ ] T049 [US3] Complete per-market subscriptions in lib/state/alert_monitor.dart (contract §4 `AlertMonitor`):
+- [x] T049 [US3] Complete per-market subscriptions in lib/state/alert_monitor.dart (contract §4 `AlertMonitor`):
   delivery while hidden and queued per market, a reconnect of one market leaving the others' subscriptions (the key
   translation is in place from T044)
-- [ ] T050 [US3] Alerts list titles with `listingTitle()` in lib/screens/alerts_screen.dart
-- [ ] T051 [US3] Confirm the Delta / CVD "—" path in lib/screens/chart_screen.dart for candles without
+- [x] T050 [US3] Alerts list titles with `listingTitle()` in lib/screens/alerts_screen.dart
+- [x] T051 [US3] Confirm the Delta / CVD "—" path in lib/screens/chart_screen.dart for candles without
   `takerBuyVolume` (no change expected; fix only what T047 shows; record "no change" or the change in the legacy-design
   Decision Log)
-- [ ] T052 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [x] T052 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1–3 work
