@@ -133,16 +133,16 @@ repository; none contradicts them.
 - **FR-006**: README's known limitations MUST NOT contradict the implemented features (live streaming exists).
 - **FR-007**: README's layout section MUST list the script families and top-level folders that exist
   (`integration_test/`, `tool/`, the emulator, device, integration and report scripts).
-- **FR-008**: README MUST remain English and pass `scripts/check.sh` (language check included); no code, script or
-  setting changes are part of this fix.
+- **FR-008**: README MUST remain English and pass `scripts/check.sh` (language check included); no app code, script
+  or setting changes are part of this fix (a README test under `test/tool/` is added, see Assumptions).
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
 - **SC-001**: README contains no statement that the emulator cannot be used from WSL (0 occurrences).
-- **SC-002**: 100 % of the launch configuration, task and script names in README exist in the repository (checked one
-  by one during review).
+- **SC-002**: 100 % of the launch configuration, task and script names and script options in README exist in the
+  repository (checked by an automated test, so a later rename fails the check).
 - **SC-003**: A developer on a prepared machine reaches a debug session on the emulator by following README section 3
   alone, without consulting CLAUDE.md.
 - **SC-004**: No claim in README contradicts CLAUDE.md's description of `develop` (checked claim by claim during
@@ -157,5 +157,8 @@ repository; none contradicts them.
 - The first-time setup section (bootstrap, copying the project into WSL) describes what `bootstrap.sh` does; it is
   reviewed against the script. The owner currently works on the `/mnt/e` copy (CLAUDE.md, item 6 of the workflow);
   whether README should mention that is decided in the plan, without changing `bootstrap.sh`.
-- No automated test is added: README is prose; verification is the review of SC-002 and SC-004 plus the language
-  check.
+- The mechanical parts are verified by an automated test that reads README (Constitution II, decided in the plan,
+  research D2): the emulator sentence and the "not implemented" limitation are gone, every launch configuration,
+  task, script and script option README names exists, the summary names every market source and MVRV, and the layout
+  names every script family and top-level folder. Whether the prose is clear (SC-003) is judged by the owner's review,
+  which only supplements the test.
