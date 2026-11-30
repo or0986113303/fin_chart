@@ -3,10 +3,12 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 
 import '../data/alert_notifier.dart';
+import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/drawing.dart';
+import '../models/listing.dart';
 import '../util/format.dart';
 import 'app_state.dart';
 
@@ -25,6 +27,7 @@ class AlertFiring {
     required this.time,
   });
 
+  /// The listing key of the alert's line (018).
   final String symbol;
   final String drawingId;
   final AlertLineKind kind;
@@ -41,16 +44,21 @@ class AlertFiring {
       'AlertFiring($symbol $drawingId ${kind.name} $level at $price)';
 }
 
-/// Watches the live prices of every symbol with a waiting alert, app-wide
+/// Watches the live prices of every listing with a waiting alert, app-wide
 /// and also while the app is hidden (research.md D7), and delivers each
 /// firing once: on [firings] in front, as a system notification in the
 /// background, or queued until the app is in front again.
+///
+/// One price stream per market with waiting alerts (018 contract §4): the
+/// stream gets the source symbols of its market's listings, and every price
+/// is turned back into the listing key of that market, so it only reaches
+/// alerts of its own listing.
 ///
 /// Uses no timers: every evaluation happens while a price event is handled.
 class AlertMonitor extends ChangeNotifier {
   AlertMonitor({
     required this.state,
-    required this.repository,
+    required this.hub,
     required this.notifier,
     DateTime Function()? now,
   }) : _now = now ?? (() => DateTime.now().toUtc()) {
@@ -60,16 +68,20 @@ class AlertMonitor extends ChangeNotifier {
   }
 
   final AppState state;
-  final MarketRepository repository;
+
+  /// The repositories of the offered markets (018).
+  final MarketHub hub;
   final AlertNotifier notifier;
   final DateTime Function() _now;
 
   final StreamController<AlertFiring> _firings =
       StreamController<AlertFiring>.broadcast(sync: true);
 
-  /// The symbols of the current subscription.
-  Set<String> _watched = const {};
-  StreamSubscription<LiveEvent<PriceUpdate>>? _subscription;
+  /// Per market with waiting alerts: the source symbols of its subscription
+  /// (018 data-model "Alert monitor").
+  final Map<Market, Set<String>> _watched = {};
+  final Map<Market, StreamSubscription<LiveEvent<PriceUpdate>>> _subscriptions =
+      {};
 
   bool _inFront = true;
 
@@ -79,7 +91,7 @@ class AlertMonitor extends ChangeNotifier {
   NotificationPermission _permission = NotificationPermission.notAsked;
   bool _disposed = false;
 
-  /// The symbols with a waiting alert.
+  /// The listing keys with a waiting alert.
   Set<String> get symbols => {
         for (final entry in state.alertDrawings)
           if (entry.drawing.alert?.state == AlertState.waiting) entry.symbol,
@@ -136,31 +148,54 @@ class AlertMonitor extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Keeps one subscription for [symbols], replaced when the set changes.
+  /// Keeps one subscription per market for the source symbols of its
+  /// listings in [symbols]; only a market whose set changes is resubscribed.
   void _follow() {
-    final next = symbols;
-    if (setEquals(next, _watched)) {
-      return;
+    final next = <Market, Set<String>>{};
+    for (final key in symbols) {
+      final listing = Listing.parse(key);
+      if (listing != null) {
+        (next[listing.market] ??= {}).add(listing.symbol);
+      }
     }
-    _subscription?.cancel().ignore();
-    _subscription = null;
-    _watched = next;
-    if (next.isNotEmpty) {
-      _subscription = repository.watchPrices(next).listen(_onEvent);
+    for (final market in {..._watched.keys, ...next.keys}) {
+      final wanted = next[market] ?? const <String>{};
+      if (setEquals(wanted, _watched[market] ?? const <String>{})) {
+        continue;
+      }
+      _subscriptions.remove(market)?.cancel().ignore();
+      _watched.remove(market);
+      if (wanted.isNotEmpty) {
+        _watched[market] = wanted;
+        _subscriptions[market] = hub
+            .repositoryOf(market)
+            .watchPrices(wanted)
+            .listen((event) => _onEvent(market, event));
+      }
     }
   }
 
-  void _onEvent(LiveEvent<PriceUpdate> event) {
+  void _onEvent(Market market, LiveEvent<PriceUpdate> event) {
     // A reconnect needs nothing: the stored sides catch a crossing missed
     // meanwhile with the next price (research.md D9).
-    if (event is LiveUpdate<PriceUpdate>) {
-      _onPrice(event.value);
+    if (event is! LiveUpdate<PriceUpdate>) {
+      return;
+    }
+    final update = event.value;
+    // A symbol the stream was not asked for is dropped (contract §4).
+    if (!(_watched[market]?.contains(update.symbol) ?? false)) {
+      return;
+    }
+    final key = Listing.of(market, update.symbol)?.key;
+    if (key != null) {
+      _onPrice(key, update.price);
     }
   }
 
-  void _onPrice(PriceUpdate update) {
+  /// Evaluates the waiting alerts of the listing [key] at [price].
+  void _onPrice(String key, double price) {
     final time = _now();
-    for (final drawing in state.drawingsFor(update.symbol)) {
+    for (final drawing in state.drawingsFor(key)) {
       // Only lines carry alerts (011 research D1).
       if (drawing is! LineDrawing) {
         continue;
@@ -173,21 +208,21 @@ class AlertMonitor extends ChangeNotifier {
       if (level == null) {
         continue;
       }
-      final result = evaluateAlert(alert, level, update.price, time);
+      final result = evaluateAlert(alert, level, price, time);
       if (result.next != alert) {
-        state.updateAlert(update.symbol, drawing.id, result.next).ignore();
+        state.updateAlert(key, drawing.id, result.next).ignore();
       }
       if (result.fired) {
         _deliver(
           AlertFiring(
-            symbol: update.symbol,
+            symbol: key,
             drawingId: drawing.id,
             kind: switch (drawing) {
               HorizontalLine() => AlertLineKind.hline,
               TrendLine() => AlertLineKind.trend,
             },
             level: level,
-            price: update.price,
+            price: price,
             time: time,
           ),
         );
@@ -220,7 +255,7 @@ class AlertMonitor extends ChangeNotifier {
     }
     final strings = AppStrings.forLanguage(state.language);
     await notifier.show(
-      strings.alertTitle(firing.symbol),
+      strings.alertTitle(strings.titleOf(firing.symbol)),
       strings.alertBody(formatPrice(firing.level), formatPrice(firing.price)),
       strings.alertChannelName,
     );
@@ -230,8 +265,11 @@ class AlertMonitor extends ChangeNotifier {
   void dispose() {
     _disposed = true;
     state.removeListener(_follow);
-    _subscription?.cancel().ignore();
-    _subscription = null;
+    for (final subscription in _subscriptions.values) {
+      subscription.cancel().ignore();
+    }
+    _subscriptions.clear();
+    _watched.clear();
     _firings.close().ignore();
     super.dispose();
   }

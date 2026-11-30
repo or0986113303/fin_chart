@@ -9,8 +9,18 @@ class FakeSocket implements LiveSocket {
   final controller = StreamController<String>();
   bool closed = false;
 
+  /// Messages sent to the server, in order (018).
+  final List<String> sent = [];
+
   @override
   Stream<String> get messages => controller.stream;
+
+  @override
+  void send(String message) {
+    if (!closed) {
+      sent.add(message);
+    }
+  }
 
   @override
   Future<void> close() async {
@@ -259,6 +269,150 @@ void main() {
       await sub.cancel();
       await tester.pump(const Duration(minutes: 5));
       expect(connector.calls, 1);
+    });
+  });
+
+  // 018 research D7: subscriptions after every connect and keep-alive pings.
+  group('LiveConnection subscribe and keep-alive', () {
+    late FakeConnector connector;
+    late List<LiveEvent<int>> events;
+    late StreamSubscription<LiveEvent<int>> sub;
+    late int subscribeCalls;
+
+    Future<void> listen(
+      WidgetTester tester, {
+      FutureOr<List<String>> Function()? subscribe,
+      ({Duration every, String message})? keepAlive,
+    }) async {
+      connector = FakeConnector();
+      events = [];
+      subscribeCalls = 0;
+      sub = LiveConnection<int>(
+        connect: connector.connect,
+        parse: parseInt,
+        silenceTimeout: const Duration(minutes: 10),
+        subscribe: subscribe == null
+            ? null
+            : () {
+                subscribeCalls++;
+                return subscribe();
+              },
+        keepAlive: keepAlive,
+      ).stream.listen(events.add);
+      await tester.pump();
+    }
+
+    testWidgets('without either, nothing is sent (Binance)', (tester) async {
+      await listen(tester);
+      connector.sockets.single.controller.add('1');
+      await tester.pump(const Duration(minutes: 5));
+      expect(connector.sockets.single.sent, isEmpty);
+      expect(events.whereType<LiveUpdate<int>>().single.value, 1);
+      await sub.cancel();
+    });
+
+    testWidgets('the subscriptions are sent in order once connected',
+        (tester) async {
+      await listen(tester, subscribe: () => ['sub-a', 'sub-b']);
+      expect(connector.sockets.single.sent, ['sub-a', 'sub-b']);
+      expect(events.last, const LiveStatusChanged<int>(LiveStatus.live));
+      expect(subscribeCalls, 1);
+      await sub.cancel();
+    });
+
+    testWidgets('a reconnect sends the subscriptions again on the new socket',
+        (tester) async {
+      await listen(tester, subscribe: () => ['sub-a']);
+      connector.sockets.first.drop();
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(connector.sockets, hasLength(2));
+      expect(connector.sockets.last.sent, ['sub-a']);
+      expect(subscribeCalls, 2);
+      expect(events.last, const LiveResumed<int>());
+      await sub.cancel();
+    });
+
+    testWidgets('messages that arrive before the subscriptions are still read',
+        (tester) async {
+      final ready = Completer<List<String>>();
+      await listen(tester, subscribe: () => ready.future);
+      final socket = connector.sockets.single;
+      socket.controller.add('7');
+      await tester.pump();
+      expect(socket.sent, isEmpty);
+      ready.complete(['sub-a']);
+      await tester.pump();
+      expect(socket.sent, ['sub-a']);
+      expect(events.whereType<LiveUpdate<int>>().single.value, 7);
+      await sub.cancel();
+    });
+
+    testWidgets(
+        'subscriptions that cannot be prepared count as a failed connect',
+        (tester) async {
+      var fail = true;
+      await listen(tester, subscribe: () async {
+        if (fail) {
+          throw Exception('catalog unavailable');
+        }
+        return ['sub-a'];
+      });
+      expect(connector.sockets.single.closed, isTrue);
+      expect(
+          events.last, const LiveStatusChanged<int>(LiveStatus.reconnecting));
+      expect(events.contains(const LiveStatusChanged<int>(LiveStatus.live)),
+          isFalse);
+      fail = false;
+      await tester.pump(const Duration(seconds: 1));
+      expect(connector.sockets, hasLength(2));
+      expect(connector.sockets.last.sent, ['sub-a']);
+      expect(events.last, const LiveStatusChanged<int>(LiveStatus.live));
+      await sub.cancel();
+    });
+
+    testWidgets('the keep-alive message is sent every interval while connected',
+        (tester) async {
+      await listen(
+        tester,
+        subscribe: () => ['sub-a'],
+        keepAlive: (every: const Duration(seconds: 20), message: 'ping'),
+      );
+      final socket = connector.sockets.single;
+      await tester.pump(const Duration(seconds: 19));
+      expect(socket.sent, ['sub-a']);
+      await tester.pump(const Duration(seconds: 1));
+      expect(socket.sent, ['sub-a', 'ping']);
+      await tester.pump(const Duration(seconds: 40));
+      expect(socket.sent, ['sub-a', 'ping', 'ping', 'ping']);
+      await sub.cancel();
+    });
+
+    testWidgets(
+        'the keep-alive stops with the connection and restarts on the '
+        'next one', (tester) async {
+      await listen(
+        tester,
+        keepAlive: (every: const Duration(seconds: 20), message: 'ping'),
+      );
+      final first = connector.sockets.single;
+      await tester.pump(const Duration(seconds: 20));
+      expect(first.sent, ['ping']);
+      first.drop();
+      await tester.pump();
+      // The reconnect waits 1 s; the new connection pings 20 s after it.
+      await tester.pump(const Duration(seconds: 1));
+      final second = connector.sockets.last;
+      expect(identical(first, second), isFalse);
+      await tester.pump(const Duration(seconds: 19));
+      expect(second.sent, isEmpty);
+      expect(first.sent, ['ping'], reason: 'nothing after the drop');
+      await tester.pump(const Duration(seconds: 1));
+      expect(second.sent, ['ping']);
+      expect(first.sent, ['ping'], reason: 'nothing after the drop');
+      await sub.cancel();
+      await tester.pump(const Duration(minutes: 2));
+      expect(second.sent, ['ping'], reason: 'nothing after the cancel');
     });
   });
 }

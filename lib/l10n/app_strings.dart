@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/market_repository.dart';
 import '../indicators/volume_delta.dart';
 import '../models/app_language.dart';
+import '../models/listing.dart';
 import '../models/market_source.dart';
 import '../models/pane_order.dart';
 import 'app_strings_en.dart';
@@ -59,8 +60,16 @@ abstract class AppStrings {
   /// connection is lost and being re-established).
   String get liveReconnecting;
 
-  /// [detail] is the already rendered error text (see [errorText]).
-  String pricesError(String detail);
+  /// The prices of one market could not be loaded: the [market] name (see
+  /// [marketName]) and the already rendered error text [detail] (see
+  /// [errorText]).
+  String pricesError(String market, String detail);
+
+  /// A market named by its source as is and its translated kind
+  /// (`Bybit · Perpetual`), as the search's and the watchlist's failure
+  /// notices show it (018).
+  String marketName(Market market) =>
+      sourceAndKind(market.source.displayName, marketKind(market.kind));
   String get emptyWatchlistHint;
   String symbolAlreadyInWatchlist(String symbol);
   String get searchHint;
@@ -120,6 +129,44 @@ abstract class AppStrings {
   /// What a screen reader reads for the chart page title: the [symbol], the
   /// [source] name as is and the translated market [kind], once each.
   String chartTitleSemantics(String symbol, String source, String kind);
+
+  // More market sources (018 research D14).
+
+  /// The short mark of a perpetual futures listing in rows and results.
+  String get perpetualMark;
+
+  /// The chip that shows every source or every market kind in the search.
+  String get searchAll;
+
+  /// The search notice of a source whose symbols could not be loaded; the
+  /// [source] name is placed as is.
+  String searchFailed(String source);
+
+  /// The action that loads a failed source's symbols again.
+  String get searchRetry;
+
+  /// What a screen reader reads for a row whose market is not live.
+  String get rowNotLive;
+
+  /// A listing named with its [source] (as is) and, for perpetual futures,
+  /// its translated [kind] (null for spot): alert messages and the alert
+  /// list.
+  String listingTitle(String symbol, String source, String? kind);
+
+  /// [listingTitle] of the listing key [key]; the key itself when it does
+  /// not parse.
+  String titleOf(String key) {
+    final listing = Listing.parse(key);
+    if (listing == null) {
+      return key;
+    }
+    final market = listing.market;
+    return listingTitle(
+      listing.symbol,
+      market.source.displayName,
+      market.kind == MarketKind.perpetual ? marketKind(market.kind) : null,
+    );
+  }
 
   // Indicator sheet.
 

@@ -24,7 +24,8 @@ final class AppStringsEn extends AppStrings {
   @override
   String get liveReconnecting => 'Not live, reconnecting';
   @override
-  String pricesError(String detail) => 'Could not load prices: $detail';
+  String pricesError(String market, String detail) =>
+      'Could not load $market prices: $detail';
   @override
   String get emptyWatchlistHint =>
       'Tap "+" at the bottom right to add a symbol';
@@ -94,6 +95,25 @@ final class AppStringsEn extends AppStrings {
   @override
   String chartTitleSemantics(String symbol, String source, String kind) =>
       '$symbol, $source, $kind';
+
+  @override
+  String get perpetualMark => 'Perp';
+
+  @override
+  String get searchAll => 'All';
+
+  @override
+  String searchFailed(String source) => 'Could not search $source';
+
+  @override
+  String get searchRetry => 'Retry';
+
+  @override
+  String get rowNotLive => 'Not live';
+
+  @override
+  String listingTitle(String symbol, String source, String? kind) =>
+      kind == null ? '$symbol · $source' : '$symbol · $source · $kind';
 
   @override
   String paneOff(String pane) => '$pane (off)';

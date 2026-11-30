@@ -11,6 +11,7 @@ import '../models/drawing.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
+import '../models/listing.dart';
 import '../models/macd_config.dart';
 import '../models/mvrv_config.dart';
 import '../models/pane_order.dart';
@@ -648,14 +649,16 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
-  /// Adds a symbol to the watchlist, upper-cased, and with [groupId] also to
-  /// that group. Returns false when the symbol is blank or already in the
-  /// target list.
+  /// Adds a listing key to the watchlist (a bare symbol is Binance spot,
+  /// trimmed and upper-cased as before; 018 research D1), and with [groupId]
+  /// also to that group. Returns false when the key is invalid or already in
+  /// the target list.
   Future<bool> addSymbol(String symbol, {String? groupId}) async {
-    final s = symbol.trim().toUpperCase();
-    if (s.isEmpty) {
+    final listing = Listing.parse(symbol.trim());
+    if (listing == null) {
       return false;
     }
+    final s = listing.key;
     final group = groupId == null ? null : _group(groupId);
     if (groupId != null && group == null) {
       return false;

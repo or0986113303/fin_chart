@@ -12,6 +12,7 @@ import 'src/market_groups.dart';
 import 'src/notifier_groups.dart';
 import 'src/onchain_groups.dart';
 import 'src/report.dart';
+import 'src/source_groups.dart';
 
 void main() {
   final binding = IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -20,5 +21,8 @@ void main() {
   marketGroups();
   onchainGroups();
   iconGroups();
+  bybitGroups();
+  hyperliquidGroups();
+  coinbaseGroups();
   appGroups();
 }

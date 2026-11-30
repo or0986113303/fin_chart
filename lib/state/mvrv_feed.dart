@@ -2,7 +2,11 @@ import 'package:flutter/foundation.dart';
 
 import '../data/onchain_repository.dart';
 import '../indicators/mvrv.dart';
-import '../models/mvrv_day.dart';
+import '../models/listing.dart';
+
+/// The Coin Metrics asset of the listing key [key]: its base coin in lower
+/// case, whatever the market (018 FR-007), or null without one.
+String? mvrvAssetOf(String key) => Listing.parse(key)?.coin?.toLowerCase();
 
 /// Whether a symbol's asset has MVRV values.
 enum MvrvSupport { supported, unsupported, unknown }
@@ -61,9 +65,10 @@ class MvrvFeed extends ChangeNotifier {
   final Map<String, _Entry> _entries = {};
   bool _disposed = false;
 
-  /// Whether [symbol]'s base asset has MVRV values.
+  /// Whether the base coin of the listing key [symbol] has MVRV values,
+  /// whatever its market (018 FR-007).
   MvrvSupport support(String symbol) {
-    final asset = baseAssetOf(symbol);
+    final asset = mvrvAssetOf(symbol);
     if (_repository == null || asset == null) {
       return MvrvSupport.unsupported;
     }

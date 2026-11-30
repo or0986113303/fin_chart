@@ -31,6 +31,7 @@ branch. Add a row to the feature table when a feature directory is created.
 | [015-fix-web-day-opens](015-fix-web-day-opens/spec.md) | Bug fix: day opens on the web despite an unknown symbol (a rejection without the cross-origin header told from an outage by `/api/v3/ping`) | Implemented |
 | [016-fix-reply-kana](016-fix-reply-kana/spec.md) | Bug fix: the reply-language hooks send back Japanese (any kana) and mostly English text with a few Chinese words, calibrated on the session transcripts; `--calibrate` mode | Implemented |
 | [017-market-sources-icons](017-market-sources-icons/spec.md) | Coin icons (web3icons from jsDelivr, stored on the device, letter badge otherwise) in the watchlist, search and chart title; the source icon on every symbol; the chart page names the source and the translated market kind (Binance only; the new sources follow in 018) | Implemented |
+| [018-more-market-sources](018-more-market-sources/spec.md) | Bybit spot and perpetual, Hyperliquid spot and perpetual and Coinbase spot next to Binance: search across every market, entries identified by listing keys (old data stay Binance spot, no migration), per-market prices, live data, day opens and alerts, a failing market affecting only itself; Coinbase REST on the Exchange API with live candles folded from trades | Implemented |
 
 ## Legacy (before Spec Kit)
 

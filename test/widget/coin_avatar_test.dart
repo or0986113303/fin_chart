@@ -214,4 +214,44 @@ void main() {
       expect(sourceIcon(), findsNothing);
     });
   });
+
+  // 018: the symbol is a listing key of any market.
+  group('listing keys of other markets', () {
+    testWidgets('the coin of the listing and the source of its market',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final (key, coin, source) in [
+        ('bybit-spot:KASUSDT', 'KAS', 'Bybit'),
+        ('bybit-perpetual:BTCUSDT', 'BTC', 'Bybit'),
+        ('hyperliquid-perpetual:kPEPE', 'KPEPE', 'Hyperliquid'),
+        ('hyperliquid-spot:HYPE/USDC', 'HYPE', 'Hyperliquid'),
+        ('coinbase-spot:ETH-USD', 'ETH', 'Coinbase'),
+      ]) {
+        repo.requests.clear();
+        await pumpAvatar(tester, key, showSource: true);
+        await tester.pumpAndSettle();
+        expect(repo.requests, [coin], reason: key);
+        expect(find.bySemanticsLabel(source), findsOneWidget, reason: key);
+        await tester.pumpWidget(const SizedBox());
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('a known coin shows its icon on every market', (tester) async {
+      await pumpAvatar(tester, 'coinbase-spot:BTC-USD');
+      await tester.pumpAndSettle();
+      expect(icon(), findsOneWidget);
+    });
+
+    testWidgets('badge letters and colour come from the coin', (tester) async {
+      await pumpAvatar(tester, 'bybit-spot:KASUSDT', noFeed: true);
+      expect(find.text('KAS'), findsOneWidget);
+      final box = tester.widget<DecoratedBox>(badge());
+      expect((box.decoration as BoxDecoration).color, Color(badgeColor('KAS')));
+      expect(badgeLetters('bybit-spot:KASUSDT'), 'KAS');
+      expect(badgeLetters('hyperliquid-perpetual:kPEPE'), 'KPE');
+      expect(badgeLetters('coinbase-spot:BTC-USD'), 'BTC');
+      expect(badgeLetters('bybit-spot:ABC'), 'ABC');
+    });
+  });
 }
