@@ -372,6 +372,23 @@ or no price; the search names the source with a retry; the other markets keep up
 
 ---
 
+## Phase 9: Follow-up - The price error names its source (2026-11-30)
+
+**Purpose**: spec Clarification of 2026-11-30, FR-009: one watchlist banner per failing market
+
+- [x] T068 [P] Tests: `PriceFeed.refreshMarket()` in test/state/price_feed_test.dart (only that market is fetched; a
+  market not in use does nothing); widget flows in test/widget/market_sources_flow_test.dart (two failing markets show
+  `prices-error-<market id>` each with its source, kind and own error; a working market shows none; a retry reloads
+  only its market and removes its banner); `pricesError(market, detail)` placement in test/l10n/app_strings_test.dart
+  and the Binance spot banner of test/widget/app_flow_test.dart in both languages
+- [x] T069 `PriceFeed.refreshMarket()` in lib/state/price_feed.dart; `AppStrings.marketName(Market)` (source · kind)
+  and `pricesError(market, detail)` in lib/l10n/; one banner per failing market in lib/screens/watchlist_screen.dart;
+  the search's failure notice uses `marketName()` too
+- [x] T070 Update `specs/architecture.md`, `CLAUDE.md`, the legacy-design Decision Log and the `docs/SESSION_LOG.md`
+  note; run `scripts/check.sh`
+
+---
+
 ## Dependencies & Execution Order
 
 ### Phase Dependencies

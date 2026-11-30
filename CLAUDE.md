@@ -248,7 +248,8 @@ lib/
                                  owns AlertMonitor, the app-wide MvrvFeed (from the optional onChain repository), passed to ChartScreen, and the
                                  app-wide CoinIconFeed (from the optional coinIcons repository; none = badges only), passed to the watchlist (and
                                  its search) and ChartScreen; addAppLicenses() registers the web3icons MIT notice once per run (017)
-  l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / marketKind() / errorText(), of(context), forLanguage(),
+  l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / marketKind() / errorText(),
+                                 marketName(Market) / titleOf(key) (018), of(context), forLanguage(),
                                  delegate, appLocale() (zh + script Hant, en)
   l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
   l10n/app_strings_en.dart       AppStringsEn
@@ -386,7 +387,8 @@ lib/
                                  pause() / resume()
   state/price_feed.dart          PriceFeed(hub) (watchlist): per market in use one fetch, one stream and one day-open loop (018), keys turned into
                                  source symbols and back (others dropped); fetched prices overlaid with live prices, setSymbols() (only changed
-                                 markets resubscribe), pause() / resume(); statusOf(market) / errorOf(market), status (worst) / error (first);
+                                 markets resubscribe), pause() / resume(); statusOf(market) / errorOf(market), status (worst) / error (first),
+                                 refreshMarket(market) (one banner's retry);
                                  day opens of rows without one for today after every price fetch, merged (missing rows and failures retried after
                                  2, 4, 8 s, every row refetched after 00:00 UTC), changes; injectable now
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
@@ -399,7 +401,9 @@ lib/
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
                                  rename / delete dialogs; app bar menu → language dialog; not-live indication; CoinAvatar (40 px,
                                  avatar-<KEY>, source mark) as each row's leading (017); rows keyed row-<KEY> show the source symbol, the perpetual
-                                 mark row-perp-<KEY> and, while the row's market reconnects, row-offline-<KEY> (semantics rowNotLive) (018)
+                                 mark row-perp-<KEY> and, while the row's market reconnects, row-offline-<KEY> (semantics rowNotLive); one
+                                 banner per market whose prices failed, prices-error-<market id> (pricesError(marketName(), error)) with
+                                 prices-retry-<market id> (refreshMarket(), that market only) (018)
   screens/symbol_search_screen.dart  search across the catalogs of every offered market, loaded at once through the hub (fetchPrices());
                                  searchListings(): the symbol or the coin ignoring case on both sides, at most 100; source chips
                                  search-source-<all|id> and kind chips search-kind-<all|spot|perpetual>; search-failed-<market id> with

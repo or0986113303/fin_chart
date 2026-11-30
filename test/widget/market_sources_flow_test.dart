@@ -754,6 +754,55 @@ void main() {
     });
 
     testWidgets(
+        'each market whose prices fail has its own banner naming it; its '
+        'retry reloads only that market', (tester) async {
+      const rejected = MarketDataException.status(503, 'busy');
+      fakes[Market.bybitPerpetual]!.pricesError = offline;
+      fakes[Market.bybitSpot]!.pricesError = rejected;
+      await pumpTwo(tester);
+      Finder banner(Market m) => find.byKey(ValueKey('prices-error-${m.id}'));
+      expect(banner(Market.bybitPerpetual), findsOneWidget);
+      expect(banner(Market.bybitSpot), findsOneWidget);
+      expect(banner(Market.binanceSpot), findsNothing);
+      expect(
+          find.text(en.pricesError(
+            en.sourceAndKind('Bybit', en.marketKindPerpetual),
+            en.errorText(offline),
+          )),
+          findsOneWidget);
+      expect(
+          find.text(en.pricesError(
+            en.sourceAndKind('Bybit', en.marketKindSpot),
+            en.errorText(rejected),
+          )),
+          findsOneWidget);
+
+      final before = {
+        for (final e in fakes.entries) e.key: e.value.priceFetches,
+      };
+      fakes[Market.bybitPerpetual]!.pricesError = null;
+      await tapKey(tester, 'prices-retry-bybit-perpetual');
+      for (final e in fakes.entries) {
+        expect(e.value.priceFetches,
+            before[e.key]! + (e.key == Market.bybitPerpetual ? 1 : 0),
+            reason: e.key.id);
+      }
+      expect(banner(Market.bybitPerpetual), findsNothing);
+      expect(banner(Market.bybitSpot), findsOneWidget);
+      expect(inRow(perp, find.text(formatPrice(0.1001))), findsOneWidget);
+
+      await state.setLanguage(AppLanguage.zhHant);
+      await tester.pumpAndSettle();
+      const zh = AppStringsZhHant();
+      expect(
+          find.text(zh.pricesError(
+            zh.sourceAndKind('Bybit', zh.marketKindSpot),
+            zh.errorText(rejected),
+          )),
+          findsOneWidget);
+    });
+
+    testWidgets(
         'a market whose prices fail shows no price on its rows only; the '
         'search names it and its retry reloads only that market',
         (tester) async {

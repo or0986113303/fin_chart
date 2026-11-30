@@ -80,6 +80,7 @@ What every market repository, the listing key and the screens promise. Service f
 | `row-perp-<KEY>` | watchlist row | the perpetual mark (`perpetualMark`), perpetual listings only |
 | `row-offline-<KEY>` | watchlist row | the not-live mark while the row's market reconnects (semantics `rowNotLive`) |
 | `live-offline` | watchlist app bar | existing; shown while any shown market reconnects |
+| `prices-error-<market id>` / `prices-retry-<market id>` | watchlist | one banner per market whose last price fetch failed: `pricesError(<source> · <kind>, errorText(error))`; its retry reloads that market only (replaces the single `prices-error`, 2026-11-30) |
 | `search-source-<all|binance|bybit|hyperliquid|coinbase>` | search | source chips, one selected |
 | `search-kind-<all|spot|perpetual>` | search | market chips, one selected |
 | `search-result-<KEY>` / `search-avatar-<KEY>` | search | a result and its avatar |

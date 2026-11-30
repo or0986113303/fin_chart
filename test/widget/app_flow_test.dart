@@ -13,6 +13,7 @@ import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/indicators/mvrv.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/mvrv_config.dart';
@@ -611,14 +612,19 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(
-        find.text(zh.pricesError(zh.networkError('offline'))),
+        find.text(zh.pricesError(
+          zh.marketName(Market.binanceSpot),
+          zh.networkError('offline'),
+        )),
         findsOneWidget,
       );
+      expect(find.byKey(const ValueKey('prices-error-binance-spot')),
+          findsOneWidget);
 
       await chooseLanguage(tester, AppLanguage.en);
       expect(
         find.text(
-          'Could not load prices: '
+          'Could not load Binance · Spot prices: '
           'Cannot reach the market data server: offline',
         ),
         findsOneWidget,

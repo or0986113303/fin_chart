@@ -346,8 +346,8 @@ Where the implementation differs from this design, and why. (Filled in during an
   `errorOf(market)` (added before T053's tests, which would not compile without them; the edit guard blocks further
   edits on analyzer errors). The search's per-market failure notice and retry were built with US1 (T035), so T057
   changed nothing; T054 adds that a retry reloads only that market. `row-offline-<KEY>` is a small cloud icon after
-  the title whose semantics label is `rowNotLive`; the watchlist's `prices-error` banner is unchanged and still shows
-  the first failing market's error.
+  the title whose semantics label is `rowNotLive`; the watchlist's `prices-error` banner was left unchanged here (the
+  first failing market's error) and replaced on 2026-11-30, see below.
 - 2026-11-30 (T059 / T060): no change. `test/widget/mixed_sources_perf_test.dart` compares 200 entries spread over the
   six markets with 200 Binance entries, both with letter badges so that only the markets' cost is measured: about
   −120 to 290 µs more per built row, 75 µs per scrolled row (budget 1 000 µs) and live updates 1.06 times as long
@@ -359,3 +359,8 @@ Where the implementation differs from this design, and why. (Filled in during an
   while passing alone. Both now use a tall view (800 × 2400 logical px), which builds 32 rows and checks that at least
   25 were built; the budgets (1 ms per row, live within 10 %) are unchanged. Three runs after the change: 018 −375 to
   179 µs per built row, 017 157 to 517 µs.
+- 2026-11-30 (T068–T070, owner decision, spec Clarification of the same day): the watchlist shows one banner per market
+  whose last price fetch failed (`prices-error-<market id>`), naming it with the new `AppStrings.marketName(market)`
+  (`<source> · <kind>`, also used by the search's failure notice instead of its private helper) and its own error;
+  its retry (`prices-retry-<market id>`) calls the new `PriceFeed.refreshMarket(market)`. `pricesError()` takes the
+  market name first, so the 003 language-switch flow and the strings test now expect `Binance · Spot` in the text.

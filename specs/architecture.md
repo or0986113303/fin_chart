@@ -405,7 +405,8 @@ The watchlist is live only while its route is current and the app is visible
 (`ModalRoute.isCurrentOf`, `AppLifecycleListener`): a chart or the symbol search on top pauses the feed
 (`pause()` cancels the stream, the day-open retries and the midnight timer), coming back resumes it and
 fetches again. A watchlist change resubscribes only the markets whose listings changed. A failed day-open fetch never
-sets `PriceFeed.error` (the banner is only for prices; it shows the first failing market's error); refresh, resume and
+sets `errorOf(market)` (the banners are only for prices: one `prices-error-<market id>` per failing market, naming it
+with `marketName()` and its own error, whose retry calls `refreshMarket(market)`); refresh, resume and
 reconnect catch-up start a fresh attempt with three retries. Hyperliquid prices are mid prices (`allMids`): it publishes
 no last traded price for all pairs at once (018).
 

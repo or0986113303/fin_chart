@@ -40,6 +40,12 @@ they decide this feature:
   How should Coinbase work? → A: the Exchange API on both platforms; 4-hour candles are built from hours and weekly
   candles from days, so all five intervals stay (research D5 revision).
 
+### Session 2026-11-30
+
+- Q (after implementation): the watchlist's price error banner shows only the first failing market's error, without
+  its source. How should it name the source? → A: one banner per failing market, naming its source and market kind
+  with that market's own error; its retry reloads only that market, like the search's failure notice.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Follow a coin from another source (Priority: P1)
@@ -205,7 +211,9 @@ still lists the other sources' symbols and says which source could not be search
   own entry's live price, also while the app is hidden; alert messages and the alert list MUST name the source, and the
   market kind for perpetual futures.
 - **FR-009**: A failure of one source (unreachable, slow, rejected, unreadable data) MUST affect only that source's
-  entries, search results and alerts; the search MUST name a source it could not search and offer to try again.
+  entries, search results and alerts; the search MUST name a source it could not search and offer to try again; the
+  watchlist MUST name each source whose prices could not be loaded, with its own error and a retry of that source only
+  (2026-11-30).
 - **FR-010**: Every source MUST work on Android and on the web.
 - **FR-011**: Every requirement MUST be covered by automated tests: each source's data reading and every flow with fake
   sources in unit and widget tests; each real source (symbol lists and prices, candles of every interval, day opens,

@@ -356,6 +356,28 @@ void main() {
       await pumpEventQueue();
       expect(multi.prices[bybitBtc], 50200);
     });
+
+    test(
+        'refreshMarket() fetches only that market and clears its error; a '
+        'market not in use does nothing', () async {
+      bybit.pricesError = const MarketDataException.network('offline');
+      multi.setSymbols({'BTCUSDT', bybitBtc});
+      await pumpEventQueue();
+      expect(multi.errorOf(Market.bybitPerpetual), isNotNull);
+
+      bybit.pricesError = null;
+      await multi.refreshMarket(Market.bybitPerpetual);
+      expect(bybit.priceFetches, 2);
+      expect(binance.priceFetches, 1);
+      expect(multi.errorOf(Market.bybitPerpetual), isNull);
+      expect(multi.prices[bybitBtc], 50100);
+      expect(binance.priceWatchArgs, hasLength(1),
+          reason: 'the subscriptions are kept');
+      expect(bybit.priceWatchArgs, hasLength(1));
+
+      await multi.refreshMarket(Market.hyperliquidPerpetual);
+      expect(hyperliquid.calls, isEmpty);
+    });
   });
 
   // Timers (retries, midnight) run on the fake clock of testWidgets; the

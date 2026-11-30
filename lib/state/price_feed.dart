@@ -125,6 +125,15 @@ class PriceFeed extends ChangeNotifier {
   /// subscriptions.
   Future<void> refresh() => Future.wait([for (final m in _inUse) _fetch(m)]);
 
+  /// Fetches [market]'s prices again (its error banner's retry, 018
+  /// 2026-11-30); keeps the subscriptions; a market not in use does nothing.
+  Future<void> refreshMarket(Market market) async {
+    final m = _markets[market];
+    if (m != null) {
+      await _fetch(m);
+    }
+  }
+
   /// Stops live updates (page not visible): cancels the subscriptions, the
   /// day-open timers and discards fetches that are still running.
   void pause() {

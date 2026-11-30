@@ -99,6 +99,7 @@ Weekly periods start on Monday 00:00 UTC; the others are multiples of the interv
 | `statusOf(Market)` | `LiveStatus?` of that market's stream |
 | `status` | the worst status of the markets in use (`reconnecting` if any is) |
 | `errorOf(Market)` | the last fetch error of that market, or null |
+| `refreshMarket(Market)` | fetches that market's prices again (its banner's retry, 2026-11-30); a market not in use does nothing |
 | key translation | per market, listing keys are turned into `Listing.symbol` for `fetchPrices()` / `watchPrices()` / `fetchDayOpens()`, and the answers' source symbols (`PriceUpdate.symbol`, map keys) back into listing keys with `Listing.of(market, symbol)`; a source symbol not among the market's watched listings is dropped |
 | day opens per market | opens for the current UTC day are kept and never asked again; a fetch asks only for rows without one and merges the answer; rows still missing after a successful answer are retried with `dayOpenRetryDelays` (2, 4, 8 s), as a failed fetch is; the midnight refetch asks for every row (research D9) |
 

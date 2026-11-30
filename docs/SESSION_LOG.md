@@ -809,13 +809,17 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   (KAS search with both Bybit markets, three BTC entries with their own prices and drawings, the Hyperliquid perpetual
   chart on five intervals with Delta "—", the old `/#/chart/ETHUSDT?interval=4h` link, Bybit blocked in DevTools
   marking only Bybit rows and the search naming Bybit with a retry).
+- Follow-up after the handoff (owner request, Phase 9, T068–T070): the watchlist shows one price error banner per
+  failing market (`prices-error-<market id>`), naming its source and kind (`AppStrings.marketName()`) with its own
+  error; its retry reloads only that market (`PriceFeed.refreshMarket()`). `pricesError()` takes the market name, so
+  the language-switch flow and the strings test expect `Binance · Spot` in the text (assertion changes).
 - Documents: `specs/architecture.md` (principles, component diagram, flows incl. the new "Symbol search" and "Coinbase
   live candle", class diagrams, Stored Data, Decision Log), `specs/README.md`, `CLAUDE.md` (architecture lines, Market
   Data, the restated market principle, integration groups, Roadmap), `format-comparison.md` (actual scope, Verdict),
   the legacy-design Decision Log.
 
 **Status**
-- Branch `018-more-market-sources`: all 67 tasks done; the phases are committed, the documents are committed with this
+- Branch `018-more-market-sources`: all 70 tasks done; the phases are committed, the documents are committed with this
   note.
 - `scripts/check.sh` passes: zero analyzer issues, all tests, language check and script tests; the assertion report
   lists the changed assertions since `develop` (the two 009 alert-title expectations, the 017 `listingOf()` test turned
@@ -834,4 +838,3 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge `018-more-market-sources` into `develop` when the owner asks (the merge hook runs the integration tests).
 2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets are a repository plus
    a `Market` value and its source icon.
-3. Possibly: the watchlist `prices-error` banner names only the first failing market's error, without its source.

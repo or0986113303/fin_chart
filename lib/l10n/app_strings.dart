@@ -60,8 +60,16 @@ abstract class AppStrings {
   /// connection is lost and being re-established).
   String get liveReconnecting;
 
-  /// [detail] is the already rendered error text (see [errorText]).
-  String pricesError(String detail);
+  /// The prices of one market could not be loaded: the [market] name (see
+  /// [marketName]) and the already rendered error text [detail] (see
+  /// [errorText]).
+  String pricesError(String market, String detail);
+
+  /// A market named by its source as is and its translated kind
+  /// (`Bybit · Perpetual`), as the search's and the watchlist's failure
+  /// notices show it (018).
+  String marketName(Market market) =>
+      sourceAndKind(market.source.displayName, marketKind(market.kind));
   String get emptyWatchlistHint;
   String symbolAlreadyInWatchlist(String symbol);
   String get searchHint;

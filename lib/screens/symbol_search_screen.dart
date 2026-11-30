@@ -116,10 +116,6 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
     }
   }
 
-  String _marketName(AppStrings strings, Market market) =>
-      strings.sourceAndKind(
-          market.source.displayName, strings.marketKind(market.kind));
-
   Widget _chips(AppStrings strings) {
     final sources = [
       for (final s in MarketSource.values)
@@ -186,7 +182,7 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
             ),
         ],
       ),
-      subtitle: Text(_marketName(strings, listing.market)),
+      subtitle: Text(strings.marketName(listing.market)),
       onTap: () => Navigator.of(context).pop(key),
     );
   }
@@ -226,7 +222,7 @@ class _SymbolSearchScreenState extends State<SymbolSearchScreen> {
               key: ValueKey('search-failed-${market.id}'),
               dense: true,
               leading: const Icon(Icons.cloud_off),
-              title: Text(strings.searchFailed(_marketName(strings, market))),
+              title: Text(strings.searchFailed(strings.marketName(market))),
               trailing: TextButton(
                 key: ValueKey('search-retry-${market.id}'),
                 onPressed: () => _retry(market),

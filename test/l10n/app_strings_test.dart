@@ -4,6 +4,7 @@ import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_en.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -236,7 +237,12 @@ void main() {
         expect(occurrences(ma, '999'), 1);
 
         expect(strings.paneOff('MACD'), startsWith('MACD'));
-        expect(strings.pricesError('detail'), contains('detail'));
+        final market = strings.marketName(Market.bybitPerpetual);
+        expect(market,
+            strings.sourceAndKind('Bybit', strings.marketKindPerpetual));
+        final prices = strings.pricesError(market, 'detail');
+        expect(occurrences(prices, market), 1);
+        expect(occurrences(prices, 'detail'), 1);
       }
     });
 

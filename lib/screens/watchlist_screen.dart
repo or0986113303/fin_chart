@@ -658,7 +658,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       listenable: Listenable.merge([_feed, widget.state]),
       builder: (context, _) {
         final strings = AppStrings.of(context);
-        final error = _feed.error;
         return Scaffold(
           appBar: AppBar(
             title: Text(strings.watchlistTitle),
@@ -697,17 +696,24 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
           body: Column(
             children: [
               _listChips(strings),
-              if (error != null)
-                MaterialBanner(
-                  key: const Key('prices-error'),
-                  content: Text(strings.pricesError(strings.errorText(error))),
-                  actions: [
-                    TextButton(
-                      onPressed: _feed.refresh,
-                      child: Text(strings.retry),
-                    ),
-                  ],
-                ),
+              // One banner per market whose prices failed, naming it with
+              // its own error; its retry reloads that market only (018).
+              for (final market in Market.values)
+                if (_feed.errorOf(market) case final error?)
+                  MaterialBanner(
+                    key: ValueKey('prices-error-${market.id}'),
+                    content: Text(strings.pricesError(
+                      strings.marketName(market),
+                      strings.errorText(error),
+                    )),
+                    actions: [
+                      TextButton(
+                        key: ValueKey('prices-retry-${market.id}'),
+                        onPressed: () => _feed.refreshMarket(market),
+                        child: Text(strings.retry),
+                      ),
+                    ],
+                  ),
               Expanded(child: _buildList(strings)),
             ],
           ),
