@@ -144,9 +144,10 @@ repository; none contradicts them.
 - **SC-002**: 100 % of the launch configuration, task and script names and script options in README exist in the
   repository (checked by an automated test, so a later rename fails the check).
 - **SC-003**: A developer on a prepared machine reaches a debug session on the emulator by following README section 3
-  alone, without consulting CLAUDE.md.
-- **SC-004**: No claim in README contradicts CLAUDE.md's description of `develop` (checked claim by claim during
-  review).
+  alone, without consulting CLAUDE.md (automated part: the steps and names of contract rules R2, R3; the owner's
+  review of the prose supplements it).
+- **SC-004**: No claim in README contradicts CLAUDE.md's description of `develop` (automated part: contract rules
+  R4–R9; the owner's review of the remaining prose supplements it).
 - **SC-005**: `scripts/check.sh` passes on the branch.
 
 ## Assumptions

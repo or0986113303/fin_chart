@@ -11,5 +11,7 @@ the README test compares them with.
 | Script | a file `scripts/<name>.sh`; its usage text = the lines of the file that start with `Usage:` or with spaces followed by `scripts/<name>.sh` | `scripts/` | R2, R3, R6, R9 |
 | Script reference | `scripts/<name>.sh` in README with the word that follows it in the same backticked span, if any | `README.md` | R6 |
 | Market source name | `MarketSource.values[].displayName` (Binance, Bybit, Hyperliquid, Coinbase) | `lib/models/market_source.dart` | R7 |
+| Feature list | README text before the heading of section 1 | `README.md` | R7 |
+| Feature keyword | the fixed list of R7 (`live`, `MVRV`, ..., `English`), one per area of the Roadmap "Done" list | `contracts/readme.md` R7 | R7 |
 
 Rules R1–R10 are defined in [contracts/readme.md](contracts/readme.md).

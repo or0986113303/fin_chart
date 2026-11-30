@@ -52,9 +52,9 @@ verified without a person (Constitution II).
   - layout: every `scripts/*.sh` except `_env.sh` is named in README by its base name (`check`, `emulator`, ...), the
     `test_*.sh` family by `test_*`; the folders `lib/`, `test/`, `integration_test/`, `tool/`, `specs/`, `scripts/`,
     `dev_config/` appear;
-  - content: no sentence of README contains "cannot use" followed by "emulator" (the viewing-only note says the
-    Windows emulator is not reachable, which does not match), no sentence says live streaming is not implemented, and
-    README names every `MarketSource.displayName` and `MVRV`.
+  - content: rules R1 (the wrong emulator sentence), R7 (the feature keywords and market source names) and R8 (the
+    "not implemented" limitation) of [contracts/readme.md](contracts/readme.md), which is the authoritative wording
+    of every rule.
 - **Rationale**: exact names make a rename fail loudly; the usage text is the scripts' own contract (014 / 005
   contracts), so option checks follow the scripts.
 - **Alternatives considered**: parsing JSON with comments (not needed: both files are plain JSON today; if VS Code

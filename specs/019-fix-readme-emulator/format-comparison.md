@@ -45,7 +45,11 @@ which the Spec Kit documents state only in prose.
 ## Effort
 
 - Time or size of each format: Spec Kit about five short documents; legacy one document. Both small.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after analyze)
+- Issues found by `/speckit-analyze` that the legacy document also / did not catch: six, all fixed before
+  implementation: D1 (CRITICAL, FR-005 only partly automated: R7 widened to feature keywords), C1 (the reason for
+  viewing only: R3 requires `adb`), C2 / C3 (`--list` and `WSLg` added to R2), U1 (SC-003 / SC-004 name their
+  automated rules), I1 (research D3 now cites the contract). The legacy document caught none of them; its test plan
+  listed "every market source and MVRV" as well, so it shared D1.
 
 ## Verdict
 
