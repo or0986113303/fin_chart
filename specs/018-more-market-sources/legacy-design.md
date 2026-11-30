@@ -348,3 +348,8 @@ Where the implementation differs from this design, and why. (Filled in during an
   changed nothing; T054 adds that a retry reloads only that market. `row-offline-<KEY>` is a small cloud icon after
   the title whose semantics label is `rowNotLive`; the watchlist's `prices-error` banner is unchanged and still shows
   the first failing market's error.
+- 2026-11-30 (T059 / T060): no change. `test/widget/mixed_sources_perf_test.dart` compares 200 entries spread over the
+  six markets with 200 Binance entries, both with letter badges so that only the markets' cost is measured: about
+  −120 to 290 µs more per built row, 75 µs per scrolled row (budget 1 000 µs) and live updates 1.06 times as long
+  (budget 1.10). The search is measured on `searchListings()` over 6 000 symbols (1 000 per market): at most 1.4 ms per
+  keystroke against a frame of 16.7 ms; the list of at most 100 results is built as before.

@@ -345,12 +345,12 @@ or no price; the search names the source with a retry; the other markets keep up
 
 ## Phase 7: Performance (SC-004)
 
-- [ ] T059 Timing test in test/widget/mixed_sources_perf_test.dart (plan Performance Goals, the 017 budget form): a
+- [x] T059 Timing test in test/widget/mixed_sources_perf_test.dart (plan Performance Goals, the 017 budget form): a
   200-entry watchlist mixed over all six markets costs at most 1 ms more per row than 200 Binance entries when built and
   scrolled, and live price updates take at most 10 % longer; the search filters the combined catalogs (several
   thousand symbols) per keystroke within one frame budget
-- [ ] T060 Fix what T059 shows, if anything, in the files it points to (recorded in the legacy-design Decision Log)
-- [ ] T061 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [x] T060 Fix what T059 shows, if anything, in the files it points to (recorded in the legacy-design Decision Log)
+- [x] T061 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---
