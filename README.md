@@ -2,10 +2,18 @@
 
 A Flutter market chart app (Android + Web) whose feature set follows the TradingView mobile app.
 
-- Watchlist: search, add and remove symbols (currently Binance spot, e.g. BTCUSDT)
-- Candlestick chart: 15m / 1h / 4h / 1d / 1w, drag to scroll, pinch or mouse wheel to zoom, long press for the crosshair
-- Indicators: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI, MACD; the pane order can be changed
-- The watchlist and indicator settings are saved on the device
+- Markets: Binance spot, Bybit spot and perpetual, Hyperliquid spot and perpetual, Coinbase spot; one search across
+  all of them, and one failing market affects only its own entries
+- Watchlist: live prices and the change since 00:00 UTC, manual order or a lasting sort per list, groups as separate
+  lists, coin icons (letter badges otherwise) with the source on every entry
+- Candlestick chart: 15m / 1h / 4h / 1d / 1w with a live newest candle, drag to scroll, pinch or mouse wheel to zoom,
+  long press for the crosshair, the view remembered per symbol and interval
+- Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
+  MACD, MVRV Z-Score (on-chain data); the pane order can be changed, and one setup can become the default
+- Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements and text notes in a chosen colour and
+  size; price alerts on lines, told in the app and by system notifications, with an alert list
+- Languages: Traditional Chinese (default) and English, chosen in the app
+- Everything is saved on the device
 
 ## 1. First-time setup (run once inside WSL)
 
@@ -37,6 +45,8 @@ each edit" and "save / show the previous session" are not active; the other scri
 
 > From then on, develop in `~/projects/fin_chart` inside WSL.
 > `E:\SW\Code\flutter\fin_chart` is only the installation source and is not synced afterwards.
+> Working on the Windows copy under `/mnt/e` also works (the owner does), but builds and tests are slower and Dart
+> files must be changed through the editor tools, not shell commands (CLAUDE.md, "Development Workflow" item 6).
 
 ## 2. Daily development
 
@@ -45,11 +55,13 @@ In VS Code (the lower left corner shows "WSL: Ubuntu"):
 | Action | How |
 | --- | --- |
 | Analyzer + tests + language check | `Ctrl+Shift+P` → "Tasks: Run Test Task", or `scripts/check.sh` in a terminal |
-| Tests only | Task "Test: unit and widget tests", or `scripts/test.sh` |
-| Analyzer only | Task "Analyze: analyzer", or `scripts/analyze.sh` |
-| Auto-fix lints | Task "Analyze: auto-fix, then analyze", or `scripts/analyze.sh --fix` |
-| Run on Web | F5 with "fin_chart: Web (no debugging, reload-safe)", then open http://localhost:8080 in a Windows browser |
-| Run on Android | Connect a device, then F5 with "fin_chart: Android" |
+| Tests only | Task "Test: unit and widget tests (log in .dev/logs)", or `scripts/test.sh` |
+| Analyzer only | Task "Analyze: analyzer (log in .dev/logs)", or `scripts/analyze.sh` |
+| Auto-fix lints | Task "Analyze: auto-fix, then analyze (dart fix + format)", or `scripts/analyze.sh --fix` |
+| Run on Web | F5 with "fin_chart: Web (no debugging, reload-safe) http://localhost:8080", then open http://localhost:8080 in a Windows browser |
+| Run on the Android emulator | F5 with "fin_chart: Android emulator (debug)" (section 3) |
+| Run on a phone | Connect it (section 3), select it in the status bar, then F5 with "fin_chart: Android device (debug; the phone selected in the status bar)" |
+| Integration tests (emulator and headless Chrome, real services) | `scripts/integration_test.sh` |
 
 ### Spec-driven workflow
 
@@ -84,13 +96,37 @@ The rules are in `.specify/memory/constitution.md` and `CLAUDE.md`; the document
 - For the full conversation, use the `claude --resume <id>` listed in `last_session.md`, or choose to
   continue the previous conversation in Claude Code.
 
-## 3. Running on an Android device
+## 3. Running on Android
 
-WSL cannot use the Windows Android emulator directly; wireless debugging on a real device is recommended:
+### Emulator (inside WSL)
 
-1. Phone: Developer options → Wireless debugging → "Pair device with pairing code".
-2. WSL: `adb pair <phone IP>:<pairing port>`, enter the code; then `adb connect <phone IP>:<connection port>`.
-3. Once `flutter devices` lists the phone, press F5 with "fin_chart: Android" or run `flutter run`.
+The Android emulator of the Linux SDK runs inside WSL and shows its window through WSLg, so the app can be debugged on
+it like on a phone (the integration tests use it too).
+
+1. Once per machine, run `scripts/emulator.sh --dry-run`. It prints every missing part (emulator package, system
+   image, AVD, `libpulse0`, access to `/dev/kvm`) with the command that fixes it, and installs nothing. Apply the
+   fixes and run it again until nothing is missing (details in CLAUDE.md, "Running the web build from VS Code").
+2. In VS Code, press F5 with "fin_chart: Android emulator (debug)". Its pre-launch
+   task "Android: start the emulator and wait" starts the emulator unless one runs and waits for the boot.
+3. Without VS Code: `scripts/emulator.sh --wait` starts the emulator and waits, then `flutter run -d emulator`.
+   `scripts/emulator.sh --list` lists the AVDs.
+
+The Windows emulator (`scripts/emulator.sh --windows`) is for viewing only, because it listens on Windows'
+`127.0.0.1` and WSL's `adb` cannot reach it.
+
+### Real phone
+
+1. Connect the phone, either way:
+   - Wireless debugging (Android 11+): on the phone, Developer options → Wireless debugging → "Pair device with
+     pairing code", then `scripts/android_device.sh pair <phone IP>:<pairing port> <code>` and
+     `scripts/android_device.sh connect <phone IP>:<connection port>`. The address is remembered and reconnected
+     by the pre-launch check.
+   - USB: attach the phone to WSL through usbipd-win with `scripts/android_device.sh usb [BUSID]`.
+2. `scripts/android_device.sh --list` shows the phones `adb` sees, with a fix for `unauthorized`, `no permissions`
+   or `offline`.
+3. Select the phone in the VS Code status bar, then press F5 with
+   "fin_chart: Android device (debug; the phone selected in the status bar)".
+   Its pre-launch check stops the launch unless a ready phone is selected.
 
 To build only the APK: `flutter build apk --debug`; the output is
 `build/app/outputs/flutter-apk/app-debug.apk`.
@@ -103,14 +139,23 @@ CLAUDE.md             project guide and development workflow for Claude Code
 .specify/             Spec Kit: constitution, templates (with project overrides), scripts, git extension
 specs/                architecture, feature specifications (NNN-slug/), legacy design documents
 docs/SESSION_LOG.md   handoff notes
-scripts/              check / test / analyze / check_language / session_show / install_dev_config / speckit_sync
+scripts/              checks: check / test / analyze / check_language / assertion_report / lock_report
+                      Android: emulator / android_device
+                      integration tests: integration_test / integration_chrome
+                      setup and sessions: install_dev_config / speckit_sync / session_show
+                      tests of the scripts and git hooks: test_*
 dev_config/claude/    Claude Code settings, hooks and skills (installed into .claude/)
 dev_config/vscode/    tasks, launch configurations, recommended extensions (installed into .vscode/)
 dev_config/git/hooks/ git hooks (used in place through core.hooksPath)
 lib/  test/           code and tests (architecture in CLAUDE.md and specs/architecture.md)
+integration_test/     integration tests on the Android emulator and in headless Chrome (real services)
+tool/                 development tools: language scan, reply-language and edit-order hooks, reports
 ```
 
 ## 5. Known limitations
 
-- Market data comes from the public Binance API (no key) and is refreshed manually; live streaming is not implemented yet.
+- Market data comes from public APIs without keys (Binance, Bybit, Hyperliquid, Coinbase; on-chain values from Coin
+  Metrics); a market that is down shows its own error and retry.
+- Delta / CVD need the taker buy volume, which only Binance provides; other markets show "—".
+- MVRV values are published about a day late, so the newest candles usually have none.
 - For development and learning only; not investment advice.
