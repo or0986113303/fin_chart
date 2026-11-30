@@ -137,7 +137,7 @@ class _FinChartAppState extends State<FinChartApp> {
         key: const Key('alert-snackbar'),
         content: Text(
           strings.alertFired(
-            firing.symbol,
+            strings.titleOf(firing.symbol),
             formatPrice(firing.level),
             formatPrice(firing.price),
           ),

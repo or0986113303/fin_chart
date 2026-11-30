@@ -2818,7 +2818,8 @@ void main() {
         await prices(tester, [50000, 51000.5]);
         expect(find.byKey(const Key('alert-snackbar')), findsOneWidget);
         expect(
-          find.text(zh.alertFired('BTCUSDT', '51000.00', '51000.50')),
+          find.text(
+              zh.alertFired(zh.titleOf('BTCUSDT'), '51000.00', '51000.50')),
           findsOneWidget,
         );
         expect(alertOf('d1')!.state, AlertState.triggered);

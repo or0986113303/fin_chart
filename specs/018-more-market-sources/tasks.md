@@ -245,12 +245,12 @@ rows with their own prices; a drawing on one chart is absent on the others; old 
 
 ### Tests for User Story 2
 
-- [ ] T042 [P] [US2] State tests in test/state/app_state_test.dart: three BTCUSDT listings keep separate indicator
+- [x] T042 [P] [US2] State tests in test/state/app_state_test.dart: three BTCUSDT listings keep separate indicator
   setups (`setup.<KEY>`), remembered views (`view.<KEY>.<iv>`), drawings and alerts (`drawings.<KEY>`) and group
   memberships; removing one leaves the others; adding the same listing twice adds it once, the same symbol of another
   market is a new entry; a store written by the 017 version (watchlist, groups, sorts, setups, views, drawings with
   alerts) loads unchanged as Binance spot (SC-002)
-- [ ] T043 [P] [US2] Widget flows in test/widget/market_sources_flow_test.dart: three BTCUSDT rows told apart by source and
+- [x] T043 [P] [US2] Widget flows in test/widget/market_sources_flow_test.dart: three BTCUSDT rows told apart by source and
   perpetual marks with their own prices; a horizontal line drawn on the Bybit perpetual chart is absent on the Binance
   and Bybit spot charts; the old route `/chart/ETHUSDT?interval=4h` opens the Binance spot chart; with an alert on
   Binance `BTCUSDT`, a crossing price pushed to the Bybit perpetual fake (`BTCUSDT` at the source) fires nothing and the
@@ -260,13 +260,13 @@ rows with their own prices; a drawing on one chart is absent on the others; old 
 
 ### Implementation for User Story 2
 
-- [ ] T044 [US2] In lib/state/alert_monitor.dart, the data-model.md "Alert monitor" key translation (`Listing.symbol`
+- [x] T044 [US2] In lib/state/alert_monitor.dart, the data-model.md "Alert monitor" key translation (`Listing.symbol`
   to each market's stream, `PriceUpdate.symbol` back to the listing key of that market before `drawingsFor()`;
   contract §4) and `AlertFiring.symbol` holding the listing key; alert firings named by `listingTitle()` in the
   notification title and body and in the in-app SnackBar in lib/app.dart
-- [ ] T045 [US2] Fix whatever T042 / T043 show still keyed by the bare symbol (expected none outside T044; any change is
+- [x] T045 [US2] Fix whatever T042 / T043 show still keyed by the bare symbol (expected none outside T044; any change is
   recorded in the legacy-design Decision Log)
-- [ ] T046 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [x] T046 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work; old data is untouched

@@ -131,7 +131,7 @@ void main() {
     await price(tester, 51010);
     expect(notifier.shown, [
       (
-        zh.alertTitle('BTCUSDT'),
+        zh.alertTitle(zh.titleOf('BTCUSDT')),
         zh.alertBody(formatPrice(51000), formatPrice(51010)),
         zh.alertChannelName,
       ),

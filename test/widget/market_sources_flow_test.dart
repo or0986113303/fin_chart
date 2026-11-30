@@ -4,15 +4,22 @@ import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/l10n/app_strings_en.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/util/format.dart';
+import 'package:fin_chart/data/alert_notifier.dart';
+import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
+import 'package:fin_chart/screens/chart_screen.dart';
 import 'package:fin_chart/screens/symbol_search_screen.dart';
 import 'package:fin_chart/state/app_state.dart';
+import 'package:fin_chart/widgets/candle_chart.dart';
+import 'package:fin_chart/widgets/chart_frame.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../support/fake_alert_notifier.dart';
 import '../support/fake_repository.dart';
 
 /// Widget flows of 018 (more market sources) with one fake per market.
@@ -294,6 +301,211 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('live-offline')), findsNothing);
       expect(fake.priceFetches, fetches + 1);
+    });
+  });
+
+  group('the same pair on several markets (018 US2)', () {
+    const binance = 'BTCUSDT';
+    const bybitSpot = 'bybit-spot:BTCUSDT';
+    const bybitPerp = 'bybit-perpetual:BTCUSDT';
+    late FakeAlertNotifier notifier;
+
+    final painterFinder = find.byWidgetPredicate(
+      (w) => w is CustomPaint && w.painter is CandleChartPainter,
+    );
+
+    CandleChartPainter painter(WidgetTester tester) =>
+        tester.widget<CustomPaint>(painterFinder).painter!
+            as CandleChartPainter;
+
+    ChartFrame frame(WidgetTester tester) =>
+        painter(tester).frame(tester.getSize(painterFinder));
+
+    Finder inRow(String key, Finder matching) => find.descendant(
+          of: find.byKey(ValueKey('row-$key')),
+          matching: matching,
+        );
+
+    /// The three BTCUSDT entries and the app with a granting notifier.
+    Future<void> pumpThree(WidgetTester tester) async {
+      fakes[Market.binanceSpot]!.prices = {
+        ...fakes[Market.binanceSpot]!.prices,
+        binance: 50000,
+      };
+      await state.addSymbol(bybitSpot);
+      await state.addSymbol(bybitPerp);
+      notifier = FakeAlertNotifier(current: NotificationPermission.granted);
+      await tester.pumpWidget(FinChartApp(
+        state: state,
+        repository: fakes[Market.binanceSpot]!,
+        markets: {
+          for (final e in fakes.entries)
+            if (e.key != Market.binanceSpot) e.key: e.value,
+        },
+        notifier: notifier,
+      ));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> openRow(WidgetTester tester, String key) async {
+      await tester.tap(inRow(key, find.text('BTCUSDT')));
+      await tester.pumpAndSettle();
+    }
+
+    Future<void> back(WidgetTester tester) async {
+      final context = tester.element(find.byType(ChartScreen));
+      await tester.tap(
+          find.byTooltip(MaterialLocalizations.of(context).backButtonTooltip));
+      await tester.pumpAndSettle();
+    }
+
+    /// A line at [price] with a waiting alert on [key], through the state.
+    Future<void> alertLine(String key, double price) async {
+      final line = await state.addDrawing(key, HorizontalLine(price: price));
+      await state.setAlert(key, line!.id, AlertRepeat.once);
+    }
+
+    /// [values] of the source symbol BTCUSDT on every price stream of
+    /// [market], delivered.
+    Future<void> prices(
+      WidgetTester tester,
+      Market market,
+      List<double> values,
+    ) async {
+      for (final value in values) {
+        fakes[market]!.pushPriceToAll('BTCUSDT', value);
+        await tester.pump();
+      }
+      await tester.pumpAndSettle();
+    }
+
+    AlertState? stateOf(String key) =>
+        state.drawingsFor(key).single.alert?.state;
+
+    testWidgets(
+        'three BTCUSDT rows are told apart by source and perpetual marks and '
+        'show their own prices', (tester) async {
+      await pumpThree(tester);
+      for (final (key, price) in [
+        (binance, 50000.0),
+        (bybitSpot, 50010.0),
+        (bybitPerp, 50020.0),
+      ]) {
+        expect(find.byKey(ValueKey('row-$key')), findsOneWidget, reason: key);
+        expect(inRow(key, find.text('BTCUSDT')), findsOneWidget, reason: key);
+        expect(inRow(key, find.text(formatPrice(price))), findsOneWidget,
+            reason: key);
+        expect(inRow(key, find.byKey(const Key('coin-source'))), findsOneWidget,
+            reason: key);
+      }
+      expect(find.byKey(const ValueKey('row-perp-$bybitPerp')), findsOneWidget);
+      expect(find.byKey(const ValueKey('row-perp-$bybitSpot')), findsNothing);
+      expect(find.byKey(const ValueKey('row-perp-$binance')), findsNothing);
+
+      fakes[Market.bybitPerpetual]!.pushPrice('BTCUSDT', 50500);
+      await tester.pumpAndSettle();
+      expect(inRow(bybitPerp, find.text(formatPrice(50500))), findsOneWidget);
+      expect(inRow(binance, find.text(formatPrice(50000))), findsOneWidget);
+      expect(inRow(bybitSpot, find.text(formatPrice(50010))), findsOneWidget);
+    });
+
+    testWidgets(
+        'a line drawn on the Bybit perpetual chart is absent on the Binance '
+        'and Bybit spot charts', (tester) async {
+      await pumpThree(tester);
+      await openRow(tester, bybitPerp);
+      await tester.tap(find.byKey(const Key('tool-hline')));
+      await tester.pumpAndSettle();
+      final f = frame(tester);
+      await tester.tapAt(tester.getTopLeft(painterFinder) +
+          Offset(f.chartWidth / 2,
+              f.layout.priceTop + f.layout.priceHeight * 0.3));
+      await tester.pumpAndSettle();
+      expect(state.drawingsFor(bybitPerp), hasLength(1));
+      expect(painter(tester).drawings, hasLength(1));
+
+      for (final key in [binance, bybitSpot]) {
+        await back(tester);
+        await openRow(tester, key);
+        expect(state.drawingsFor(key), isEmpty, reason: key);
+        expect(painter(tester).drawings, isEmpty, reason: key);
+      }
+      await back(tester);
+      await openRow(tester, bybitPerp);
+      expect(painter(tester).drawings, hasLength(1));
+    });
+
+    testWidgets('the old route /chart/ETHUSDT?interval=4h opens Binance spot',
+        (tester) async {
+      tester.binding.platformDispatcher.defaultRouteNameTestValue =
+          '/chart/ETHUSDT?interval=4h';
+      addTearDown(
+          tester.binding.platformDispatcher.clearDefaultRouteNameTestValue);
+      await pumpMarkets(tester);
+      expect(find.byType(ChartScreen), findsOneWidget);
+      expect(
+          fakes[Market.binanceSpot]!.candleFetchArgs.last, ('ETHUSDT', '4h'));
+      expect(tester.widget<Text>(find.byKey(const Key('chart-source'))).data,
+          en.sourceAndKind('Binance', en.marketKindSpot));
+    });
+
+    testWidgets(
+        'a Binance alert ignores the Bybit perpetual BTCUSDT price and fires '
+        'on the Binance one, named with its source', (tester) async {
+      await alertLine(binance, 51000);
+      await pumpThree(tester);
+      await prices(tester, Market.bybitPerpetual, [50000, 51000.5]);
+      expect(find.byKey(const Key('alert-snackbar')), findsNothing);
+      expect(stateOf(binance), AlertState.waiting);
+
+      await prices(tester, Market.binanceSpot, [50000, 51000.5]);
+      expect(stateOf(binance), AlertState.triggered);
+      expect(
+          find.text(en.alertFired(
+            en.titleOf(binance),
+            formatPrice(51000),
+            formatPrice(51000.5),
+          )),
+          findsOneWidget);
+    });
+
+    testWidgets(
+        'a Bybit perpetual alert fires on its own prices only and names the '
+        'source and the perpetual kind in the SnackBar and the notification',
+        (tester) async {
+      await alertLine(bybitPerp, 51000);
+      await alertLine(binance, 51000);
+      await pumpThree(tester);
+      expect(en.titleOf(bybitPerp),
+          en.listingTitle('BTCUSDT', 'Bybit', en.marketKindPerpetual));
+
+      await prices(tester, Market.bybitPerpetual, [50000, 51000.5]);
+      expect(stateOf(bybitPerp), AlertState.triggered);
+      expect(stateOf(binance), AlertState.waiting);
+      expect(
+          find.text(en.alertFired(
+            en.titleOf(bybitPerp),
+            formatPrice(51000),
+            formatPrice(51000.5),
+          )),
+          findsOneWidget);
+
+      // Hidden: the firing becomes a notification named the same way.
+      await state.setAlert(bybitPerp, 'd1', AlertRepeat.once);
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
+      await prices(tester, Market.bybitPerpetual, [50000, 51001]);
+      expect(notifier.shown, hasLength(1));
+      expect(notifier.shown.single.$1, en.alertTitle(en.titleOf(bybitPerp)));
+      expect(notifier.shown.single.$2,
+          en.alertBody(formatPrice(51000), formatPrice(51001)));
+      expect(stateOf(binance), AlertState.waiting);
+      for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(s);
+      }
+      await tester.pumpAndSettle();
     });
   });
 
