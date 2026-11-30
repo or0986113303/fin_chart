@@ -1,9 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:fin_chart/data/market_hub.dart';
 import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/models/candle.dart';
 import 'package:fin_chart/models/day_open.dart';
+import 'package:fin_chart/models/listing.dart';
+
+/// A hub that offers only Binance spot, served by [repository] (018: the
+/// feeds take a [MarketHub]; tests of one market use this).
+MarketHub binanceHub(MarketRepository repository) =>
+    MarketHub({Market.binanceSpot: repository});
 
 /// Market data source for tests: sine-wave candles (one per day from
 /// 2024-01-01 UTC), fixed prices, and, after [enableLive], live streams the
@@ -136,12 +143,26 @@ class FakeRepository implements MarketRepository {
   /// Pushes [LiveResumed] on the latest price stream.
   void pushPriceResumed() => priceStreams.last.add(const LiveResumed());
 
+  /// Whether fetched candles carry the taker buy volume; sources such as
+  /// Hyperliquid and Coinbase have none (018).
+  bool takerBuyVolume = true;
+
   @override
   Future<List<Candle>> fetchCandles(
     String symbol,
     String interval, {
     int limit = 1000,
   }) async {
+    Candle shaped(Candle c) => takerBuyVolume
+        ? c
+        : Candle(
+            time: c.time,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: c.volume,
+          );
     candleFetches++;
     calls.add('fetchCandles');
     candleFetchArgs.add((symbol, interval));
@@ -154,7 +175,7 @@ class FakeRepository implements MarketRepository {
     if (error != null) {
       throw error;
     }
-    return [for (var i = 0; i < count; i++) candleAt(i)];
+    return [for (var i = 0; i < count; i++) shaped(candleAt(i))];
   }
 
   @override

@@ -1,5 +1,8 @@
 import 'package:fin_chart/data/alert_notifier.dart';
+import 'package:fin_chart/data/market_hub.dart';
+import 'package:fin_chart/data/market_repository.dart';
 import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/drawing.dart';
@@ -30,7 +33,7 @@ void main() {
 
   AlertMonitor monitorOf() => AlertMonitor(
         state: state,
-        repository: repo,
+        hub: binanceHub(repo),
         notifier: notifier,
         now: () => clock,
       );
@@ -131,7 +134,7 @@ void main() {
     await price(tester, 51010);
     expect(notifier.shown, [
       (
-        zh.alertTitle('BTCUSDT'),
+        zh.alertTitle(zh.titleOf('BTCUSDT')),
         zh.alertBody(formatPrice(51000), formatPrice(51010)),
         zh.alertChannelName,
       ),
@@ -267,5 +270,145 @@ void main() {
     notifier.current = NotificationPermission.denied;
     expect(await monitor.ensurePermission(), NotificationPermission.denied);
     expect(notifier.requests, 1, reason: 'a refusal is not asked again');
+  });
+
+  group('one price stream per market (018 US3)', () {
+    const perp = 'bybit-perpetual:BTCUSDT';
+    const hlPerp = 'hyperliquid-perpetual:BTC';
+    late FakeRepository bybit;
+    late FakeRepository hyperliquid;
+
+    setUp(() {
+      bybit = FakeRepository()..enableLive();
+      hyperliquid = FakeRepository()..enableLive();
+    });
+
+    AlertMonitor marketsMonitor() => AlertMonitor(
+          state: state,
+          hub: MarketHub({
+            Market.binanceSpot: repo,
+            Market.bybitPerpetual: bybit,
+            Market.hyperliquidPerpetual: hyperliquid,
+          }),
+          notifier: notifier,
+          now: () => clock,
+        );
+
+    Future<void> push(
+      WidgetTester tester,
+      FakeRepository fake,
+      String symbol,
+      List<double> values,
+    ) async {
+      for (final v in values) {
+        fake.pushPrice(symbol, v);
+        await tester.pump();
+      }
+    }
+
+    testWidgets(
+        'each market with waiting alerts gets one stream of its source '
+        'symbols; a market without them gets none', (tester) async {
+      await lineWithAlert(51000, symbol: perp);
+      final monitor = marketsMonitor();
+      addTearDown(monitor.dispose);
+      expect(bybit.priceWatchArgs, [
+        {'BTCUSDT'},
+      ]);
+      expect(repo.priceWatchArgs, isEmpty);
+      expect(hyperliquid.priceWatchArgs, isEmpty);
+
+      await lineWithAlert(52000, symbol: hlPerp);
+      await lineWithAlert(2600, symbol: 'ETHUSDT');
+      expect(hyperliquid.priceWatchArgs, [
+        {'BTC'},
+      ]);
+      expect(repo.priceWatchArgs, [
+        {'ETHUSDT'},
+      ]);
+      expect(bybit.priceWatchArgs, hasLength(1),
+          reason: 'another market\'s change leaves this stream');
+      expect(bybit.priceCancelled.single, isFalse);
+      expect(monitor.symbols, {perp, hlPerp, 'ETHUSDT'});
+    });
+
+    testWidgets(
+        'an alert on Bybit perpetual BTCUSDT fires only on that market\'s '
+        'prices', (tester) async {
+      final id = await lineWithAlert(51000, symbol: perp);
+      await lineWithAlert(51000);
+      final monitor = marketsMonitor();
+      addTearDown(monitor.dispose);
+      final firings = <AlertFiring>[];
+      monitor.firings.listen(firings.add);
+
+      await push(tester, repo, 'BTCUSDT', [50000, 51000.5]);
+      expect(firings.map((f) => f.symbol), ['BTCUSDT']);
+      expect(alertOf(id, perp).state, AlertState.waiting);
+
+      await push(tester, bybit, 'BTCUSDT', [50000, 51000.5]);
+      expect(firings.map((f) => f.symbol), ['BTCUSDT', perp]);
+      expect(alertOf(id, perp).state, AlertState.triggered);
+
+      // A symbol the stream was not asked for is dropped.
+      await lineWithAlert(60000, symbol: perp);
+      await push(tester, bybit, 'ETHUSDT', [59000, 61000]);
+      expect(firings, hasLength(2));
+    });
+
+    testWidgets('hidden: notified with permission, queued without, per market',
+        (tester) async {
+      await lineWithAlert(51000, symbol: perp);
+      await lineWithAlert(52000, symbol: hlPerp);
+      final monitor = marketsMonitor();
+      addTearDown(monitor.dispose);
+      final firings = <AlertFiring>[];
+      monitor.firings.listen(firings.add);
+      monitor.setInFront(false);
+
+      await push(tester, bybit, 'BTCUSDT', [50000, 51010]);
+      expect(notifier.shown.map((s) => s.$1), [
+        zh.alertTitle(zh.titleOf(perp)),
+      ]);
+
+      notifier.current = NotificationPermission.denied;
+      await push(tester, hyperliquid, 'BTC', [51000, 52010]);
+      expect(notifier.shown, hasLength(1));
+      expect(firings, isEmpty);
+
+      monitor.setInFront(true);
+      await tester.pump();
+      expect(firings.map((f) => f.symbol), [hlPerp]);
+      expect(firings.single.price, 52010);
+    });
+
+    testWidgets('a reconnect of one market does not resubscribe the others',
+        (tester) async {
+      await lineWithAlert(51000, symbol: perp);
+      await lineWithAlert(51000);
+      // Disposed at the end of the test.
+      final monitor = marketsMonitor();
+      final firings = <AlertFiring>[];
+      monitor.firings.listen(firings.add);
+
+      bybit.pushPriceStatus(LiveStatus.reconnecting);
+      await tester.pump();
+      bybit
+        ..pushPriceStatus(LiveStatus.live)
+        ..pushPriceResumed();
+      await tester.pump();
+      expect(repo.priceWatchArgs, hasLength(1));
+      expect(repo.priceCancelled.single, isFalse);
+      expect(bybit.priceWatchArgs, hasLength(1));
+      expect(bybit.priceCancelled.single, isFalse);
+
+      await push(tester, repo, 'BTCUSDT', [50000, 51000.5]);
+      await push(tester, bybit, 'BTCUSDT', [50000, 51000.5]);
+      expect(firings.map((f) => f.symbol), ['BTCUSDT', perp]);
+
+      monitor.dispose();
+      expect(repo.priceCancelled.single, isTrue);
+      expect(bybit.priceCancelled.single, isTrue);
+    });
   });
 }

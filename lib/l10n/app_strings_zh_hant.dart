@@ -28,7 +28,8 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get liveReconnecting => '即時連線中斷，重新連線中';
   @override
-  String pricesError(String detail) => '無法取得報價：$detail';
+  String pricesError(String market, String detail) =>
+      '無法取得 $market 的報價：$detail';
   @override
   String get emptyWatchlistHint => '按右下角「＋」加入商品';
   @override
@@ -93,6 +94,25 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String chartTitleSemantics(String symbol, String source, String kind) =>
       '$symbol，$source，$kind';
+
+  @override
+  String get perpetualMark => '永續';
+
+  @override
+  String get searchAll => '全部';
+
+  @override
+  String searchFailed(String source) => '無法搜尋 $source';
+
+  @override
+  String get searchRetry => '重試';
+
+  @override
+  String get rowNotLive => '未即時更新';
+
+  @override
+  String listingTitle(String symbol, String source, String? kind) =>
+      kind == null ? '$symbol · $source' : '$symbol · $source · $kind';
 
   @override
   String paneOff(String pane) => '$pane（未開啟）';

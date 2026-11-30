@@ -124,6 +124,31 @@ void main() {
       expect(feed.support('USDT'), MvrvSupport.unsupported);
     });
 
+    test('follows the base coin of a listing of any market (018)', () async {
+      expect(mvrvAssetOf('BTCUSDT'), 'btc');
+      expect(mvrvAssetOf('bybit-perpetual:BTCUSDT'), 'btc');
+      expect(mvrvAssetOf('coinbase-spot:BTC-USD'), 'btc');
+      expect(mvrvAssetOf('hyperliquid-perpetual:BTC'), 'btc');
+      expect(mvrvAssetOf('hyperliquid-spot:HYPE/USDC'), 'hype');
+      expect(mvrvAssetOf('bybit-spot:ETHUSDT'), 'eth');
+      expect(mvrvAssetOf('USDT'), isNull);
+      expect(mvrvAssetOf('nope:BTC'), isNull);
+
+      await feed.ensureCatalog();
+      expect(feed.support('bybit-perpetual:BTCUSDT'), MvrvSupport.supported);
+      expect(feed.support('coinbase-spot:ETH-USD'), MvrvSupport.supported);
+      expect(
+          feed.support('hyperliquid-perpetual:kPEPE'), MvrvSupport.unsupported);
+
+      // The same coin on three markets shares one load.
+      await Future.wait([
+        feed.ensure(mvrvAssetOf('BTCUSDT')!),
+        feed.ensure(mvrvAssetOf('bybit-perpetual:BTCUSDT')!),
+        feed.ensure(mvrvAssetOf('coinbase-spot:BTC-USD')!),
+      ]);
+      expect(repo.dayRequests('btc'), 1);
+    });
+
     test('nothing is supported without a repository', () async {
       final none = MvrvFeed(now: () => now);
       addTearDown(none.dispose);

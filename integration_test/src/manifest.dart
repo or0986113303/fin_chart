@@ -54,6 +54,22 @@ const List<IntegrationGroup> integrationGroups = [
     {TestPlatform.device, TestPlatform.web},
     ['platformAlertNotifier() selectors'],
   ),
+  // 018: the three new sources.
+  IntegrationGroup(
+    'bybit',
+    {TestPlatform.device, TestPlatform.web},
+    ['BybitRepository HTTP', 'BybitRepository WebSocket', 'LiveSocket.send'],
+  ),
+  IntegrationGroup(
+    'hyperliquid',
+    {TestPlatform.device, TestPlatform.web},
+    ['HyperliquidRepository HTTP', 'HyperliquidRepository WebSocket'],
+  ),
+  IntegrationGroup(
+    'coinbase',
+    {TestPlatform.device, TestPlatform.web},
+    ['CoinbaseRepository HTTP', 'CoinbaseRepository WebSocket'],
+  ),
 ];
 
 /// The `[n/a]` line of every group that does not run on [platform]

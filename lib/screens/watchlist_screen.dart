@@ -1,10 +1,13 @@
 import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../l10n/app_strings.dart';
 import '../models/app_language.dart';
 import '../models/list_sort.dart';
+import '../models/listing.dart';
+import '../models/market_source.dart';
 import '../models/watch_group.dart';
 import '../state/app_state.dart';
 import '../state/coin_icon_feed.dart';
@@ -26,12 +29,14 @@ class WatchlistScreen extends StatefulWidget {
   const WatchlistScreen({
     super.key,
     required this.state,
-    required this.repository,
+    required this.hub,
     this.icons,
   });
 
   final AppState state;
-  final MarketRepository repository;
+
+  /// The repositories of the offered markets (018).
+  final MarketHub hub;
 
   /// Coin icons of the rows and the symbol search (017); badges only
   /// without one.
@@ -46,7 +51,7 @@ class WatchlistScreen extends StatefulWidget {
 
 class _WatchlistScreenState extends State<WatchlistScreen> {
   /// Fetched and live prices; follows the watchlist.
-  late final PriceFeed _feed = PriceFeed(repository: widget.repository);
+  late final PriceFeed _feed = PriceFeed(hub: widget.hub);
 
   /// Reports the app being hidden (background, hidden browser tab) or shown.
   AppLifecycleListener? _lifecycle;
@@ -192,11 +197,10 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
 
   /// Adds a symbol to the watchlist and, while a group is shown, to it.
   Future<void> _addSymbol() async {
-    final symbols = _feed.prices.keys.toList()..sort();
     final symbol = await Navigator.of(context).push<String>(
       MaterialPageRoute<String>(
         builder: (_) =>
-            SymbolSearchScreen(symbols: symbols, icons: widget.icons),
+            SymbolSearchScreen(hub: widget.hub, icons: widget.icons),
       ),
     );
     if (symbol == null || !mounted) {
@@ -208,9 +212,14 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       return;
     }
     final strings = AppStrings.of(context);
+    // A Binance spot key is its symbol; other keys are named with their
+    // source (018).
+    final name = Listing.parse(symbol)?.market == Market.binanceSpot
+        ? symbol
+        : strings.titleOf(symbol);
     final message = group == null
-        ? strings.symbolAlreadyInWatchlist(symbol)
-        : strings.symbolAlreadyInGroup(symbol, group.name);
+        ? strings.symbolAlreadyInWatchlist(name)
+        : strings.symbolAlreadyInGroup(name, group.name);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
@@ -457,6 +466,43 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     );
   }
 
+  /// A row's title (018): the symbol as its source names it (the avatar's
+  /// source mark tells the source) and, for perpetual futures, the
+  /// perpetual mark `row-perp-<KEY>`; while the row's market reconnects, the
+  /// not-live mark `row-offline-<KEY>` (018 contract §5).
+  Widget _rowTitle(AppStrings strings, String key) {
+    final listing = Listing.parse(key);
+    final offline = listing != null &&
+        _feed.statusOf(listing.market) == LiveStatus.reconnecting;
+    return Row(
+      children: [
+        Flexible(child: Text(listing?.symbol ?? key)),
+        if (listing?.market.kind == MarketKind.perpetual)
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Text(
+              strings.perpetualMark,
+              key: ValueKey('row-perp-$key'),
+              style: Theme.of(context).textTheme.labelSmall,
+            ),
+          ),
+        if (offline)
+          Padding(
+            padding: const EdgeInsets.only(left: 6),
+            child: Semantics(
+              key: ValueKey('row-offline-$key'),
+              label: strings.rowNotLive,
+              child: Icon(
+                Icons.cloud_off,
+                size: 14,
+                color: Theme.of(context).colorScheme.outline,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+
   /// One row; [manualIndex] is its place in the manual order, [manual]
   /// whether the list is shown in that order (moving is only offered then).
   Widget _row(
@@ -481,7 +527,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
             feed: widget.icons,
             showSource: true,
           ),
-          title: Text(symbol),
+          title: _rowTitle(strings, symbol),
           // Wraps the change below the price on narrow screens.
           subtitle: Wrap(
             spacing: 12,
@@ -612,7 +658,6 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       listenable: Listenable.merge([_feed, widget.state]),
       builder: (context, _) {
         final strings = AppStrings.of(context);
-        final error = _feed.error;
         return Scaffold(
           appBar: AppBar(
             title: Text(strings.watchlistTitle),
@@ -651,17 +696,24 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
           body: Column(
             children: [
               _listChips(strings),
-              if (error != null)
-                MaterialBanner(
-                  key: const Key('prices-error'),
-                  content: Text(strings.pricesError(strings.errorText(error))),
-                  actions: [
-                    TextButton(
-                      onPressed: _feed.refresh,
-                      child: Text(strings.retry),
-                    ),
-                  ],
-                ),
+              // One banner per market whose prices failed, naming it with
+              // its own error; its retry reloads that market only (018).
+              for (final market in Market.values)
+                if (_feed.errorOf(market) case final error?)
+                  MaterialBanner(
+                    key: ValueKey('prices-error-${market.id}'),
+                    content: Text(strings.pricesError(
+                      strings.marketName(market),
+                      strings.errorText(error),
+                    )),
+                    actions: [
+                      TextButton(
+                        key: ValueKey('prices-retry-${market.id}'),
+                        onPressed: () => _feed.refreshMarket(market),
+                        child: Text(strings.retry),
+                      ),
+                    ],
+                  ),
               Expanded(child: _buildList(strings)),
             ],
           ),

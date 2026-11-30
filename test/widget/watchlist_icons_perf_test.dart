@@ -58,6 +58,13 @@ void main() {
     CoinIconRepository? icons,
     Set<String>? withAvatar,
   }) async {
+    // A tall view (800 × 2400 logical px) builds about 30 rows at once, so the
+    // per-row build cost is not one frame's timer noise spread over the 7
+    // rows of the default view (018 legacy-design Decision Log).
+    tester.view
+      ..physicalSize = const Size(2400, 7200)
+      ..devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     final state = AppState(SettingsStore());
     await state.load();
     final list = find.byType(ReorderableListView);
@@ -68,6 +75,7 @@ void main() {
     await tester.pumpAndSettle();
     final build = watch.elapsedMicroseconds;
     final builtRows = _avatars.evaluate().length;
+    expect(builtRows, greaterThanOrEqualTo(25), reason: 'the tall view');
 
     watch.reset();
     for (var step = 0; step < 40; step++) {

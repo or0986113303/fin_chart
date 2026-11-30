@@ -9,6 +9,7 @@ import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/list_sort.dart';
+import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
@@ -612,6 +613,46 @@ void main() {
 
     final reloaded = await loadState();
     expect(reloaded.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+  });
+
+  test('addSymbol takes listing keys of every market (018)', () async {
+    final state = await loadState();
+    for (final key in [
+      'bybit-spot:KASUSDT',
+      'bybit-perpetual:BTCUSDT',
+      'hyperliquid-spot:HYPE/USDC',
+      'hyperliquid-perpetual:kPEPE',
+      'coinbase-spot:BTC-USD',
+    ]) {
+      expect(await state.addSymbol(key), isTrue, reason: key);
+      expect(await state.addSymbol(key), isFalse, reason: '$key twice');
+    }
+    expect(state.watchlist, [
+      'BTCUSDT',
+      'ETHUSDT',
+      'bybit-spot:KASUSDT',
+      'bybit-perpetual:BTCUSDT',
+      'hyperliquid-spot:HYPE/USDC',
+      'hyperliquid-perpetual:kPEPE',
+      'coinbase-spot:BTC-USD',
+    ]);
+    final reloaded = await loadState();
+    expect(reloaded.watchlist, state.watchlist);
+  });
+
+  test('addSymbol rejects invalid listing keys and keeps the list', () async {
+    final state = await loadState();
+    for (final key in [
+      'nope:BTCUSDT',
+      'binance-spot:BTCUSDT',
+      'bybit-spot:kasusdt',
+      'coinbase-spot:BTCUSD',
+      'hyperliquid-spot:HYPE',
+      'BTC USDT',
+    ]) {
+      expect(await state.addSymbol(key), isFalse, reason: key);
+    }
+    expect(state.watchlist, ['BTCUSDT', 'ETHUSDT']);
   });
 
   test('removing a symbol is persisted', () async {
@@ -1722,6 +1763,136 @@ void main() {
       final reloaded = await loadState();
       for (final kind in DrawingKind.values) {
         expect(reloaded.drawingStyleFor(kind), styles[kind], reason: '$kind');
+      }
+    });
+  });
+
+  group('the same pair on several markets (018 US2)', () {
+    const binance = 'BTCUSDT';
+    const bybitSpot = 'bybit-spot:BTCUSDT';
+    const bybitPerp = 'bybit-perpetual:BTCUSDT';
+    const three = [binance, bybitSpot, bybitPerp];
+    const rsiOn = RsiConfig(enabled: true, period: 7);
+    const view = RememberedView(visible: 40, rightGap: 2);
+
+    Future<AppState> loadThree() async {
+      SharedPreferences.setMockInitialValues({'watchlist': <String>[]});
+      final state = await loadState();
+      for (final key in three) {
+        expect(await state.addSymbol(key), isTrue, reason: key);
+      }
+      return state;
+    }
+
+    test('three BTCUSDT listings are three entries; the same one is added once',
+        () async {
+      final state = await loadThree();
+      expect(state.watchlist, three);
+      for (final key in three) {
+        expect(await state.addSymbol(key), isFalse, reason: key);
+      }
+      expect(await state.addSymbol('btcusdt'), isFalse,
+          reason: 'a bare symbol is Binance spot');
+      expect(await state.addSymbol('hyperliquid-perpetual:BTC'), isTrue);
+      expect(state.watchlist, [...three, 'hyperliquid-perpetual:BTC']);
+      expect((await loadState()).watchlist, state.watchlist);
+    });
+
+    test('setups, views, drawings and alerts are kept per listing', () async {
+      final state = await loadThree();
+      final initial = state.defaultSetup;
+      await state.setRsi(bybitPerp, rsiOn);
+      await state.saveView(bybitSpot, '4h', view);
+      final line =
+          await state.addDrawing(bybitPerp, const HorizontalLine(price: 51000));
+      await state.setAlert(bybitPerp, line!.id, AlertRepeat.once);
+
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor(bybitPerp).rsi, rsiOn);
+        expect(s.setupFor(binance), initial);
+        expect(s.setupFor(bybitSpot), initial);
+        expect(s.viewFor(bybitSpot, '4h'), view);
+        expect(s.viewFor(binance, '4h'), isNull);
+        expect(s.viewFor(bybitPerp, '4h'), isNull);
+        expect(s.drawingsFor(bybitPerp), hasLength(1));
+        expect(s.drawingsFor(binance), isEmpty);
+        expect(s.drawingsFor(bybitSpot), isEmpty);
+        expect(
+          s.alertDrawings.map((e) => (e.symbol, e.drawing.id)),
+          [(bybitPerp, 'd1')],
+        );
+      }
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.$bybitPerp'), isNotNull);
+      expect(prefs.getString('setup.$binance'), isNull);
+      expect(prefs.getString('view.$bybitSpot.4h'), isNotNull);
+      expect(prefs.getString('drawings.$bybitPerp'), isNotNull);
+      expect(prefs.getString('drawings.$binance'), isNull);
+    });
+
+    test('group memberships are kept per listing; removing one keeps the rest',
+        () async {
+      final state = await loadThree();
+      final id = (await state.createGroup('Majors')).id!;
+      await state.setGroupMembership(binance, id, true);
+      await state.setGroupMembership(bybitPerp, id, true);
+      expect(state.symbolsOf(ListId.group(id)), [binance, bybitPerp]);
+
+      await state.removeSymbol(bybitPerp);
+      for (final s in [state, await loadState()]) {
+        expect(s.watchlist, [binance, bybitSpot]);
+        expect(s.symbolsOf(ListId.group(id)), [binance]);
+      }
+      await state.removeSymbol(binance);
+      expect(state.watchlist, [bybitSpot]);
+      expect(state.symbolsOf(ListId.group(id)), isEmpty);
+    });
+
+    test('a store written by the 017 version loads unchanged as Binance spot',
+        () async {
+      // The values exactly as 017 wrote them (SC-002).
+      final stored = <String, Object>{
+        'watchlist': ['BTCUSDT', 'ETHUSDT', 'SOLUSDT'],
+        'groups': '{"v":1,"groups":[{"id":"g1","name":"Majors",'
+            '"symbols":["ETHUSDT","BTCUSDT"]}]}',
+        'listSorts': '{"v":1,"sorts":{"g1":"change-desc"}}',
+        'shownList': 'g1',
+        'setup.BTCUSDT':
+            '{"v":1,"rsi":{"enabled":true,"period":7},"paneOrder":["price"]}',
+        'view.ETHUSDT.4h': '{"v":1,"visible":40,"rightGap":2.0}',
+        'drawings.BTCUSDT': '{"v":1,"drawings":[{"id":"d1","type":"hline",'
+            '"price":51000.0,"alert":{"repeat":"once","state":"waiting",'
+            '"watching":"rising","lastFired":null}}]}',
+      };
+      SharedPreferences.setMockInitialValues(stored);
+      final state = await loadState();
+
+      expect(state.watchlist, ['BTCUSDT', 'ETHUSDT', 'SOLUSDT']);
+      expect(state.shownList, const ListId.group('g1'));
+      expect(state.symbolsOf(const ListId.group('g1')), ['ETHUSDT', 'BTCUSDT']);
+      expect(state.sortOf(const ListId.group('g1')),
+          const ListSort(SortKey.change, descending: true));
+      expect(state.setupFor('BTCUSDT').rsi, rsiOn);
+      expect(state.viewFor('ETHUSDT', '4h'), view);
+      expect(state.drawingsFor('BTCUSDT'), [
+        const HorizontalLine(
+          id: 'd1',
+          price: 51000,
+          alert: Alert(repeat: AlertRepeat.once, watching: AlertSide.rising),
+        ),
+      ]);
+      for (final key in state.watchlist) {
+        expect(Listing.parse(key)?.market, Market.binanceSpot, reason: key);
+      }
+      // Another market's BTCUSDT shares none of it.
+      expect(await state.addSymbol(bybitSpot), isTrue);
+      expect(state.drawingsFor(bybitSpot), isEmpty);
+      expect(state.setupFor(bybitSpot), state.defaultSetup);
+
+      // Loading rewrote nothing.
+      final prefs = await SharedPreferences.getInstance();
+      for (final key in stored.keys.where((k) => k != 'watchlist')) {
+        expect(prefs.get(key), stored[key], reason: key);
       }
     });
   });

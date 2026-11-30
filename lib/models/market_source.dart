@@ -8,11 +8,15 @@ import 'dart:convert';
 import 'package:characters/characters.dart';
 
 import 'indicator_config.dart';
+import 'listing.dart';
 import 'mvrv_day.dart';
 
 /// A provider of symbols, prices and candles.
 enum MarketSource {
-  binance('binance', 'Binance', 'assets/sources/binance.svg');
+  binance('binance', 'Binance', 'assets/sources/binance.svg'),
+  bybit('bybit', 'Bybit', 'assets/sources/bybit.svg'),
+  hyperliquid('hyperliquid', 'Hyperliquid', 'assets/sources/hyperliquid.svg'),
+  coinbase('coinbase', 'Coinbase', 'assets/sources/coinbase.svg');
 
   const MarketSource(this.id, this.displayName, this.iconAsset);
 
@@ -29,11 +33,6 @@ enum MarketSource {
 /// The kind of market a symbol trades on.
 enum MarketKind { spot, perpetual }
 
-/// Where the data of [symbol] comes from. Every symbol is Binance spot until
-/// 018 adds the source and market to the stored identity (research D7).
-({MarketSource source, MarketKind kind}) listingOf(String symbol) =>
-    (source: MarketSource.binance, kind: MarketKind.spot);
-
 /// The base coin of [symbol] in upper case, or null without a known quote
 /// suffix (research D5): the rule of [baseAssetOf], shared with MVRV Z.
 String? coinOf(String symbol) => baseAssetOf(symbol)?.toUpperCase();
@@ -43,11 +42,15 @@ const int badgeMaxLetters = 3;
 
 /// The letters of the fallback badge (research D6): the coin, or the symbol
 /// without one, cut to its first [badgeMaxLetters] user-perceived characters,
-/// in upper case.
-String badgeLetters(String symbol) => (coinOf(symbol) ?? symbol.toUpperCase())
-    .characters
-    .take(badgeMaxLetters)
-    .toString();
+/// in upper case. [symbol] is a listing key (018); a bare symbol gives the
+/// same letters as before.
+String badgeLetters(String symbol) {
+  final listing = Listing.parse(symbol);
+  return (iconCoinOf(symbol) ?? (listing?.symbol ?? symbol).toUpperCase())
+      .characters
+      .take(badgeMaxLetters)
+      .toString();
+}
 
 /// The badge colour of [key] as ARGB (research D6): an entry of
 /// [IndicatorConfig.palette] chosen by [fnv1a32], so the same key has the same
