@@ -30,7 +30,7 @@ details and the architecture conventions; it does not repeat the principles.
 | Purpose | Command |
 | --- | --- |
 | Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion and lock file reports) | `scripts/check.sh` |
-| Tests only (optionally with a path) | `scripts/test.sh [test/indicators]` |
+| Tests only (optionally with a path; without one the timing tests `*_perf_test.dart` run after the others, alone with `--concurrency=1`, 018) | `scripts/test.sh [test/indicators]` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |

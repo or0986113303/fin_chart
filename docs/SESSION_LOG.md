@@ -792,6 +792,9 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   a failure notice and retry per market; rows with the perpetual mark and `row-offline-<KEY>`; the chart's source line
   per listing; every alert message and the alert list name the listing (`listingTitle()`, Binance included: the two
   009 expectations of the bare symbol became `titleOf('BTCUSDT')`, recorded in the legacy-design Decision Log).
+- `scripts/test.sh` without arguments runs the timing tests (`*_perf_test.dart`) after the other tests, alone with
+  `--concurrency=1` (T003, owner choice: the 017 icons timing test failed under the load of parallel isolates); a new
+  timing test needs that suffix to get the quiet run (`candle_chart_paint_test.dart` is one without it).
 - Coinbase REST moved from the Advanced Trade API to the Exchange API during T041 (owner decision): the Advanced Trade
   REST API answers browsers of a few origins only, found by the headless Chrome integration run. 4 h and weekly
   candles are built from hours and days; live candles are folded from trades on a REST seed.
