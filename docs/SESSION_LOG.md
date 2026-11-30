@@ -772,3 +772,63 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge `develop` into `main` when the owner asks.
 2. 018: market sources (Bybit, Hyperliquid, Coinbase) through `MarketSource` / `listingOf()` and a symbol identity with
    source and market.
+
+## 2026-11-30 More market sources (018)
+
+**Done**
+- 018 `more-market-sources` (the second part of the request for more sources, after 017): Bybit spot and linear
+  perpetuals, Hyperliquid spot and perpetuals and Coinbase spot next to Binance spot; spec, plan, research (D1–D15,
+  measured on the live services), data model, contract, quickstart, dual design documents and tasks (67); all tasks
+  implemented in 8 phases, committed per phase (`15c9301` foundation and US1, `b1c372c` US2, `c1a1b4c` US3,
+  `efeff84` US4, `a3bad0c` SC-004 timing, then the documents).
+- Identity: every entry is a listing key (`Listing`: the bare symbol for Binance spot, `<market id>:<symbol>` for the
+  others) in every place that held a symbol; nothing migrated, a store written by 017 loads unchanged as Binance spot
+  (tested), and old links `/chart/<SYMBOL>` still open Binance spot.
+- `MarketHub` of six markets; `PriceFeed` and `AlertMonitor` per market (one fetch, stream and day-open loop each, own
+  status and errors, `statusOf()` / `errorOf()`), keys translated to source symbols and back; `CandleFeed` unchanged.
+  `LiveConnection` gained `subscribe` and `keepAlive`. Day opens: only rows without one are asked, answers merged,
+  missing rows retried like failures.
+- Screens: search across every market's catalog with source / kind chips, case-insensitive on both sides (`kPEPE`),
+  a failure notice and retry per market; rows with the perpetual mark and `row-offline-<KEY>`; the chart's source line
+  per listing; every alert message and the alert list name the listing (`listingTitle()`, Binance included: the two
+  009 expectations of the bare symbol became `titleOf('BTCUSDT')`, recorded in the legacy-design Decision Log).
+- Coinbase REST moved from the Advanced Trade API to the Exchange API during T041 (owner decision): the Advanced Trade
+  REST API answers browsers of a few origins only, found by the headless Chrome integration run. 4 h and weekly
+  candles are built from hours and days; live candles are folded from trades on a REST seed.
+- `MarketDataException.telling()`: in a batch of day-open requests an outage wins over a rejection, so an unknown
+  symbol never hides why a market failed.
+- New integration groups `bybit`, `hyperliquid`, `coinbase` (device and web); SC-001 catalogs and prices within 5 s
+  (measured 0.4–0.7 s on the emulator).
+- SC-004 timing (`test/widget/mixed_sources_perf_test.dart`): 200 entries over six markets vs 200 Binance entries:
+  about −120 to 290 µs per built row, 75 µs per scrolled row (budget 1 000 µs), live updates 1.06 times as long
+  (budget 1.10); `searchListings()` over 6 000 symbols at most 1.4 ms per keystroke.
+- T065, the quickstart "By hand" supplement on the web build (2026-11-30, by the owner): all five steps as described
+  (KAS search with both Bybit markets, three BTC entries with their own prices and drawings, the Hyperliquid perpetual
+  chart on five intervals with Delta "—", the old `/#/chart/ETHUSDT?interval=4h` link, Bybit blocked in DevTools
+  marking only Bybit rows and the search naming Bybit with a retry).
+- Documents: `specs/architecture.md` (principles, component diagram, flows incl. the new "Symbol search" and "Coinbase
+  live candle", class diagrams, Stored Data, Decision Log), `specs/README.md`, `CLAUDE.md` (architecture lines, Market
+  Data, the restated market principle, integration groups, Roadmap), `format-comparison.md` (actual scope, Verdict),
+  the legacy-design Decision Log.
+
+**Status**
+- Branch `018-more-market-sources`: all 67 tasks done; the phases are committed, the documents are committed with this
+  note.
+- `scripts/check.sh` passes: zero analyzer issues, all tests, language check and script tests; the assertion report
+  lists the changed assertions since `develop` (the two 009 alert-title expectations, the 017 `listingOf()` test turned
+  into the `Listing.parse` test, the integration manifest counts for the three new groups, and `price_feed_test`:
+  an empty set now fetches nothing (no market in use), prices hold the watched listings only (the key translation),
+  and the day-open fetch counts follow the per-market merge of only the missing rows; all made in US1 / US2 / US3 and
+  committed); lock file: no change.
+- `scripts/integration_test.sh` passed after the Coinbase move (both platforms, 91 cases, 142 s, owner data
+  unchanged); it runs again in the merge hook.
+- The watchlist timing tests (017 icons, 018 mixed sources) each failed once inside a full run (1 059 and 1 487 µs
+  against 1 000 µs per built row) because building was measured over the 7 rows of the default test view; with the
+  owner's approval both now use a tall view that builds 32 rows (at least 25 checked), budgets unchanged (legacy-design
+  Decision Log). This changes `watchlist_icons_perf_test.dart` from 017 (the view and one added assertion).
+
+**Next**
+1. Merge `018-more-market-sources` into `develop` when the owner asks (the merge hook runs the integration tests).
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets are a repository plus
+   a `Market` value and its source icon.
+3. Possibly: the watchlist `prices-error` banner names only the first failing market's error, without its source.

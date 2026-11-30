@@ -353,3 +353,9 @@ Where the implementation differs from this design, and why. (Filled in during an
   −120 to 290 µs more per built row, 75 µs per scrolled row (budget 1 000 µs) and live updates 1.06 times as long
   (budget 1.10). The search is measured on `searchListings()` over 6 000 symbols (1 000 per market): at most 1.4 ms per
   keystroke against a frame of 16.7 ms; the list of at most 100 results is built as before.
+- 2026-11-30 (T067, owner decision): the watchlist timing tests (017 `watchlist_icons_perf_test.dart` and 018
+  `mixed_sources_perf_test.dart`) measured building over the 7 rows of the default test view, so 7–10 ms of timer noise
+  in a 50 ms build was 1–1.4 ms per row and failed the 1 ms budget once each inside full runs (1 059 and 1 487 µs),
+  while passing alone. Both now use a tall view (800 × 2400 logical px), which builds 32 rows and checks that at least
+  25 were built; the budgets (1 ms per row, live within 10 %) are unchanged. Three runs after the change: 018 −375 to
+  179 µs per built row, 017 157 to 517 µs.

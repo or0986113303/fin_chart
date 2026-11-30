@@ -359,16 +359,16 @@ or no price; the search names the source with a retry; the other markets keep up
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T062 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, flows, class diagrams,
+- [x] T062 Update `specs/architecture.md` as listed in plan.md Design Delta (component diagram, flows, class diagrams,
   Stored Data, Decision Log, the restated market principle) and add 018 to the index in `specs/README.md`
-- [ ] T063 Dual design documents: update `format-comparison.md` with what the implementation actually changed, and the
+- [x] T063 Dual design documents: update `format-comparison.md` with what the implementation actually changed, and the
   Decision Log of `legacy-design.md`
-- [ ] T064 Update `CLAUDE.md`: Architecture lines, Market Data (three services), the market principle ("a new market is
+- [x] T064 Update `CLAUDE.md`: Architecture lines, Market Data (three services), the market principle ("a new market is
   a `MarketRepository` implementation plus a `Market` value and its source icon, without changing screens"),
   integration groups, Roadmap
-- [ ] T065 Run the manual supplement of quickstart.md "By hand" and record the result in `docs/SESSION_LOG.md`
-- [ ] T066 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T067 Run `scripts/check.sh`
+- [x] T065 Run the manual supplement of quickstart.md "By hand" and record the result in `docs/SESSION_LOG.md`
+- [x] T066 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [x] T067 Run `scripts/check.sh`
 
 ---
 

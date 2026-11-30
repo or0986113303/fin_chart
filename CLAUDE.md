@@ -239,9 +239,11 @@ content. It is for review only and never changes the result; whether an item wea
 
 ```
 lib/
-  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository, CoinMetricsRepository and
-                                 JsDelivrCoinIconRepository
+  main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository (repository) plus markets:
+                                 BybitRepository('spot' / 'linear'), HyperliquidRepository(spot / perpetual), CoinbaseRepository (018),
+                                 CoinMetricsRepository and JsDelivrCoinIconRepository
   app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute;
+                                 MarketHub of repository (Binance spot) + markets, passed to every screen and feed (018);
                                  rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates;
                                  owns AlertMonitor, the app-wide MvrvFeed (from the optional onChain repository), passed to ChartScreen, and the
                                  app-wide CoinIconFeed (from the optional coinIcons repository; none = badges only), passed to the watchlist (and
@@ -250,7 +252,8 @@ lib/
                                  delegate, appLocale() (zh + script Hant, en)
   l10n/app_strings_zh_hant.dart  AppStringsZhHant, the default; the text resource: the only file whose string literals may contain CJK
   l10n/app_strings_en.dart       AppStringsEn
-  routing/app_routes.dart        AppRoute (sealed): HomeRoute `/`, ChartRoute `/chart/<SYMBOL>?interval=<iv>`, AlertsRoute `/alerts`; parse() / location.
+  routing/app_routes.dart        AppRoute (sealed): HomeRoute `/`, ChartRoute(listing key) `/chart/<SYMBOL>?interval=<iv>` (Binance spot) or
+                                 `/chart/<market id>/<URI-encoded symbol>?interval=<iv>` (018), AlertsRoute `/alerts`; parse() / location (invalid → home).
                                  On the web the URL is the route name, so a reload restores the page; ChartRoute.intervals lists the intervals
   models/app_language.dart       AppLanguage (zhHant / en): tag (`zh-Hant` / `en`, the stored value), defaultLanguage zhHant, fromTag()
   models/candle.dart             candle (OHLCV + takerBuyVolume, the taker buy volume, nullable), Candle.fromBinance()
@@ -271,7 +274,7 @@ lib/
                                  of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
   models/day_open.dart           DayOpen (open, start = 00:00 UTC; isFor(now)) and dayChangePercent(price, open), pure
   models/list_sort.dart          SortKey (name / price / change), ListSort (manual or key + descending; storage form `manual`, `change-desc`, ...),
-                                 sortSymbols(manual, sort, prices, changes): stable, names ignoring case, missing values last, pure
+                                 sortSymbols(manual, sort, prices, changes): stable, names (the listing's symbol) ignoring case, missing values last, pure
   models/watch_group.dart        ListId (ListId.all or ListId.group(id); storage form `all` / `g<n>`), WatchGroup (id `g<n>`, name, symbols = its manual
                                  order), GroupNameError, validateGroupName() (trimmed, empty / > 40 / duplicate ignoring case), nextGroupId(), pure
   models/drawing.dart            ChartPoint (UTC moment + price), sealed Drawing (id, alert getter): sealed LineDrawing (owns the optional Alert,
@@ -286,9 +289,14 @@ lib/
   models/alert.dart              Alert (AlertRepeat once / everyTime, AlertState waiting / triggered / off, AlertSide watching, lastFired, quietPeriod 60 s),
                                  alertLevel(LineDrawing, at) (trend: along the line, null before its start), evaluateAlert() (side from the first price
                                  off the level; rising ≥, falling ≤), pure
-  models/market_source.dart      MarketSource (binance: id, displayName shown as is, iconAsset), MarketKind (spot / perpetual), listingOf(symbol)
-                                 (Binance spot for every symbol until 018), coinOf() (= baseAssetOf() upper case), badgeLetters() (3 user-perceived
-                                 characters), badgeColor() (IndicatorConfig.palette by fnv1a32(), web-safe), pure (017)
+  models/market_source.dart      MarketSource (binance / bybit / hyperliquid / coinbase: id, displayName shown as is, iconAsset), MarketKind (spot /
+                                 perpetual), coinOf() (= baseAssetOf() upper case), badgeLetters(key) (3 user-perceived characters of the coin or
+                                 the symbol), badgeColor() (IndicatorConfig.palette by fnv1a32(), web-safe), pure (017, 018)
+  models/listing.dart            Market (binanceSpot / bybitSpot / bybitPerpetual / hyperliquidSpot / hyperliquidPerpetual / coinbaseSpot: id, source,
+                                 kind, fromId()) and Listing (market + source symbol; of() checks the market's symbol pattern, Binance trimmed and
+                                 upper-cased, the others kept as the source names them; key = the bare symbol for Binance spot, else
+                                 `<market id>:<symbol>`; parse(key); coin per market: Bybit quote suffixes, Hyperliquid name / base token,
+                                 Coinbase before `-`), iconCoinOf(key), pure (018)
   indicators/moving_average.dart sma() / ema() / movingAverage(), pure functions
   indicators/macd.dart           macd() → MacdResult (macd / signal / histogram), pure function
   indicators/rsi.dart            rsi(): Wilder smoothing, values from index `period`, 50 when there is no change, pure function
@@ -300,15 +308,39 @@ lib/
                                  mvrvAxisRange() (visible values and 0, 8 % padding), pure
   data/market_repository.dart    market data interface (fetchCandles / fetchPrices / fetchDayOpens, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
                                  (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
-                                 + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text)
+                                 + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text;
+                                 isRejection (400 / 404 / a 200 that says so) and telling(first, next): an outage wins over a rejection, 018)
+  data/market_hub.dart           MarketHub (one MarketRepository per Market; repositoryOf() gives an UnavailableMarketRepository for a market not
+                                 offered: every fetch a network error, empty streams), markets (018)
   data/binance_repository.dart   Binance implementation; parseKlines() / parsePrices() / parseDayOpens() are testable top-level functions; watch* build a
                                  LiveConnection over binanceStreamUri(); fetchDayOpens(): ticker/tradingDay in chunks of 100, a rejected chunk asked
                                  again symbol by symbol; opaqueRejections (default kIsWeb, 015): a chunk's network error
                                  counts as a rejection once a request succeeded or /api/v3/ping does; optional streamBaseUrl
                                  and connect (tests)
   data/binance_stream.dart       binanceStreamUri() (combined streams, symbol part lower case), parseKlineMessage(), parseMiniTickerMessage() (null = skipped)
-  data/live_connection.dart      LiveSocket, connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
-                                 after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first
+  data/bybit_repository.dart     BybitRepository(category 'spot' / 'linear') (018): /v5/market tickers (catalog and prices; dated futures left out),
+                                 kline (newest first, reversed; no taker buy volume), day opens = kline D limit 1 per symbol (4 at once); a 200 with
+                                 retCode ≠ 0 is a rejection; live on /v5/public/<category>, one topic per subscribe message, ping every 20 s
+  data/bybit_stream.dart         bybitTickerTopic() / bybitKlineTopic() / bybitSubscribe() / bybitPing, parseBybitTickerMessage() (linear deltas without
+                                 lastPrice skipped), parseBybitKlineMessage() (018)
+  data/hyperliquid_repository.dart  HyperliquidRepository(MarketKind) (018): POST /info meta / spotMeta (HyperliquidCatalog: spot `BASE/QUOTE` of token
+                                 names ↔ API coin `@107`, loaded once per run), allMids (mid prices), candleSnapshot (candles, day opens 2 at once);
+                                 live on /ws: allMids + candle, only catalog coins (an unknown coin breaks later subscriptions), the catalog loaded
+                                 before subscribing (a failure = a failed connect), ping every 30 s
+  data/hyperliquid_stream.dart   hyperliquidAllMidsSubscription / hyperliquidCandleSubscription() / hyperliquidPing, hyperliquidCandle(),
+                                 hyperliquidMids(), parseHyperliquidMidsMessage() and the candle message parser (018); the info answers are parsed by
+                                 parseHyperliquidPerpCatalog() / parseHyperliquidSpotCatalog() / parseHyperliquidMids() / parseHyperliquidCandles()
+                                 in hyperliquid_repository.dart
+  data/coinbase_repository.dart  CoinbaseRepository (018): REST on the Exchange API (api.exchange.coinbase.com, CORS *): products (online, tradable) +
+                                 products/stats (`last`), candles in 300-candle windows (at most 5 at once), 15m / 1h / 1d native, 4h / 1w built by
+                                 aggregateCandles() from 1h / 1d (weeks from Monday); day opens 4 at once; live on the Advanced Trade WebSocket:
+                                 ticker, market_trades and heartbeats; watchCandles() folds trades into a REST seed and refetches a closed candle
+  data/coinbase_stream.dart      coinbaseSubscribe() / coinbaseHeartbeats, parseCoinbaseTickerMessage(), parseCoinbaseTradeMessage() (the
+                                 snapshot left out) (018)
+  data/trade_candle.dart         Trade, periodStart(time, interval) (weeks from Monday 00:00 UTC), foldTrade(newest, trade, interval), pure (018)
+  data/live_connection.dart      LiveSocket (send(), 018), connectWebSocket() (package:web_socket), LiveConnection<T>: reconnect waits 1, 2, 4, 8, 16, 30 s (back to 1 s
+                                 after a message), connection silent for 60 s replaced quietly, LiveResumed after every connect but the first;
+                                 optional subscribe (messages sent after every connect; a failure = a failed connect) and keepAlive (018)
   data/candle_merge.dart         mergeCandle() (same start time → replace newest, later → append, earlier → null) / mergeCandles(), pure
   data/onchain_repository.dart   OnChainRepository: fetchMvrvAssets() (catalog of asset ids) / fetchMvrvDays(asset) (whole daily history)
   data/coin_metrics_repository.dart  CoinMetricsRepository (Coin Metrics Community API, no key): parseMvrvAssets() / parseMvrvDays() top-level,
@@ -329,17 +361,21 @@ lib/
                                  return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
-  state/app_state.dart           ChangeNotifier: watchlist (= manual order of "All"), groups, one ListSort per list, shownList (symbolsOf(), sortOf(),
-                                 moveSymbol(), setSort(), group mutators, addSymbol(symbol, {groupId})), language, defaultSetup, one IndicatorSetup
+  state/app_state.dart           ChangeNotifier; every `symbol` parameter and stored symbol is a listing key (018): watchlist (= manual order of "All"),
+                                 groups, one ListSort per list, shownList (symbolsOf(), sortOf(), moveSymbol(), setSort(), group mutators,
+                                 addSymbol(key, {groupId}): Listing.parse(), stores listing.key), language, defaultSetup, one IndicatorSetup
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
                                  saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
                                  removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
                                  change); drawing styles (013: drawingStyleFor(kind), applied by addDrawing(); setDrawingStyle() restyles and
                                  remembers the style for the kind); saved on change
-  state/alert_monitor.dart       AlertMonitor (owned by FinChartApp): one watchPrices() for the symbols with a waiting alert, also while the app is
-                                 hidden; evaluates each price, firings in front (sync stream → SnackBar), a notification while hidden, queued
-                                 without permission; ensurePermission(); injectable now; no timers
-  state/mvrv_feed.dart           MvrvFeed (app-wide, owned by FinChartApp): support(symbol) (supported / unsupported / unknown from the catalog),
+  state/alert_monitor.dart       AlertMonitor (owned by FinChartApp, takes the hub): one watchPrices() per market for the source symbols of its listings
+                                 with a waiting alert (only a market whose set changed resubscribes), also while the app is hidden; each price turned
+                                 back into the listing key of its market (a symbol not asked for dropped); evaluates it, firings in front (sync stream →
+                                 SnackBar), a notification while hidden, queued without permission, all titled with titleOf(key); AlertFiring.symbol
+                                 = listing key; ensurePermission(); injectable now; no timers
+  state/mvrv_feed.dart           MvrvFeed (app-wide, owned by FinChartApp): support(key) (supported / unsupported / unknown from the catalog; the asset
+                                 is mvrvAssetOf(key) = the listing's coin lower case, 018),
                                  ensureCatalog() (once per run, a failure again after 1 h), ensure(asset) (no series, or yesterday (UTC) missing and
                                  the last try ≥ 1 h ago), retry(), stateOf() → sealed MvrvState (loading / ready(z) / failed); injectable now
   state/coin_icon_feed.dart      CoinIconFeed (app-wide, owned by FinChartApp, 017): ensure(coin) (never awaited: memory, else coinIcon.<COIN>, else
@@ -348,8 +384,11 @@ lib/
                                  keeps the icon for the run; raises the flutter_svg cache to 256; injectable repository, store, now, canRender
   state/candle_feed.dart         CandleFeed (chart page): stream before fetch, buffer during a fetch, request id, viewResetCount, catch-up on LiveResumed,
                                  pause() / resume()
-  state/price_feed.dart          PriceFeed (watchlist): fetched prices of every symbol overlaid with live watchlist prices, setSymbols(), pause() / resume();
-                                 day opens after every price fetch (retried after 2, 4, 8 s, refetched after 00:00 UTC), changes; injectable now
+  state/price_feed.dart          PriceFeed(hub) (watchlist): per market in use one fetch, one stream and one day-open loop (018), keys turned into
+                                 source symbols and back (others dropped); fetched prices overlaid with live prices, setSymbols() (only changed
+                                 markets resubscribe), pause() / resume(); statusOf(market) / errorOf(market), status (worst) / error (first);
+                                 day opens of rows without one for today after every price fetch, merged (missing rows and failures retried after
+                                 2, 4, 8 s, every row refetched after 00:00 UTC), changes; injectable now
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
                                  formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
                                  snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`),
@@ -359,10 +398,15 @@ lib/
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
                                  rename / delete dialogs; app bar menu → language dialog; not-live indication; CoinAvatar (40 px,
-                                 avatar-<SYMBOL>, source mark) as each row's leading (017)
-  screens/symbol_search_screen.dart  search among the symbols from fetchPrices() (at most 100 shown); CoinAvatar (32 px, search-avatar-<SYMBOL>,
-                                 source mark) per result (017)
-  screens/chart_screen.dart      interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
+                                 avatar-<KEY>, source mark) as each row's leading (017); rows keyed row-<KEY> show the source symbol, the perpetual
+                                 mark row-perp-<KEY> and, while the row's market reconnects, row-offline-<KEY> (semantics rowNotLive) (018)
+  screens/symbol_search_screen.dart  search across the catalogs of every offered market, loaded at once through the hub (fetchPrices());
+                                 searchListings(): the symbol or the coin ignoring case on both sides, at most 100; source chips
+                                 search-source-<all|id> and kind chips search-kind-<all|spot|perpetual>; search-failed-<market id> with
+                                 search-retry-<market id> (that market only); a typed symbol without a result is Binance spot; results
+                                 search-result-<KEY> with search-perp-<KEY>; CoinAvatar (32 px, search-avatar-<KEY>, source mark) (017, 018)
+  screens/chart_screen.dart      the chart of one listing key: its market's repository from the hub and the source symbol for the CandleFeed (018);
+                                 interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
                                  not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
                                  drawing-edit for notes, drawing-style → _StyleSheet (style-sheet, style-color-<i>, style-size-<i>; 013),
@@ -372,8 +416,8 @@ lib/
                                  and when the switch turns on; MvrvPane from the feed state;
                                  title (017): chart-title (one semantics node, chartTitleSemantics()) = chart-avatar (28 px) + symbol + chart-source
                                  line (chart-source-icon, sourceAndKind(source as is, translated market kind))
-  screens/alerts_screen.dart     `/alerts`: every alert of every symbol (type, level now, once / every time, state), switch and menu per row,
-                                 notifications-off banner
+  screens/alerts_screen.dart     `/alerts`: every alert of every listing, titled titleOf(key) (type, level now, once / every time, state), switch and
+                                 menu per row (alert-row-<KEY>-<id>), notifications-off banner
   widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text
                                  (each with its DrawingKind), newDrawingStyle (preview style, 013),
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove) +
@@ -387,7 +431,8 @@ lib/
                                  shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
-  widgets/coin_avatar.dart       CoinAvatar (017): the coin icon (coin-icon, SvgPicture.string, errorBuilder → badge) or the letter badge (coin-badge,
+  widgets/coin_avatar.dart       CoinAvatar (017; symbol holds the listing key, the coin from iconCoinOf(), the source mark from its market, 018):
+                                 the coin icon (coin-icon, SvgPicture.string, errorBuilder → badge) or the letter badge (coin-badge,
                                  badgeColor() / textColorOn()) at a fixed size; showSource overlays the source icon (coin-source / coin-source-icon,
                                  40 % + a 4 % ring of the scaffold background) at the bottom-right; listens to the feed but rebuilds only for its own
                                  coin; picture and letters excluded from semantics, the source mark reads its name
@@ -406,7 +451,10 @@ test/
                                  drawing styles and drawingStyles (013);
                                  parseDayOpens / fetchDayOpens (chunks, per-symbol retry); Coin Metrics parsing, paging and errors;
                                  coin icons (017): svgFromModule() on the recorded BTC module in fixtures/, isSvg(), jsDelivr URL / 404 /
-                                 errors, coinIcon / coinIconMisses keys and a storage whose calls throw
+                                 errors, coinIcon / coinIconMisses keys and a storage whose calls throw; Bybit, Hyperliquid and Coinbase (018):
+                                 parsers on recorded answers and stream messages in data/fixtures/, requests, errors and day opens with MockClient,
+                                 live subscriptions and pings with fake sockets; trade_candle (foldTrade, periodStart); market_hub; LiveConnection
+                                 subscribe / keepAlive
   state/                         AppState behavior and persistence (per symbol, views, reset and default, order and sort, groups); CandleFeed /
                                  PriceFeed (incl. day-open retries and the midnight timer on the testWidgets clock); drawings and alerts; AlertMonitor
                                  (subscriptions, delivery in front / hidden / queued, quiet period, reconnect, restart); MvrvFeed (catalog, shared
@@ -423,6 +471,11 @@ test/
                                  and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013);
                                  coin icons, the chart source line and the source marks with their semantics, the licence entry (017)
   widget/coin_avatar_test.dart   CoinAvatar states, badge letters / colours, fixed size, draw failure → badge, semantics, source overlay (017)
+  widget/market_sources_flow_test.dart  018 flows with one FakeRepository per market: search (chips, kPEPE, failures and retry), rows and charts of
+                                 other markets, the same pair on several markets (rows, drawings, old route, alerts by market), indicators /
+                                 MVRV / drawings / alert list on every market, one market failing; searchListings()
+  widget/mixed_sources_perf_test.dart  SC-004 (018): 200 entries over six markets vs 200 Binance entries, ≤ 1 ms more per row built or scrolled, live
+                                 updates within 10 %; searchListings() over 6 000 symbols within one frame per keystroke
   widget/watchlist_icons_perf_test.dart  SC-001 / SC-002 (017): 200 rows, ≤ 1 ms more per row built or scrolled with icons than with badges,
                                  live updates within 10 %, also with stored icons and a failing service
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
@@ -433,7 +486,8 @@ test/
                                  SC-004 (012): the MVRV sub-pane on 1 000 candles; SC-004 (013): 50 drawings of every kind in mixed styles
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
                                  day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
-                                 pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor)
+                                 pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor); takerBuyVolume = false for
+                                 candles without it (018); binanceHub(repository) for tests of one market
   support/fake_alert_notifier.dart  FakeAlertNotifier: settable permission, records requests and shown notifications
   support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
                                  (dayRequests(), assetRequests); mvrvDays() builds a series
@@ -443,7 +497,8 @@ test/
                                  quickstart says "verified / checked by hand"
 integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
                                  web_test.dart (headless Chrome) run the groups of src/ (notifier-device / notifier-web, market,
-                                 onchain, icons (017), app; each with negative controls); src/manifest.dart lists groups, platforms and the
+                                 onchain, icons (017), app, bybit / hyperliquid / coinbase (018, src/source_groups.dart: catalog and prices within
+                                 5 s, candles of every interval, day opens, live prices and candles); each with negative controls); src/manifest.dart lists groups, platforms and the
                                  wrappers they cover; src/integration_case.dart (every case a testWidgets: the browser binding
                                  records only widget tests); src/report.dart (web summary as report data); preferences use the
                                  itest. prefix so the owner's flutter. entries are never touched
@@ -468,7 +523,9 @@ Principles (architecture conventions; the general principles are in the constitu
   They return a `List<double?>` as long as the input, with `null` where there is not enough data (the chart skips those).
 - Screens never call HTTP directly; always through a repository interface (`MarketRepository` for market data, `OnChainRepository`
   for daily on-chain values, `CoinIconRepository` for coin icons), replaced by a fake in tests.
-- A new market (Taiwan stocks, US stocks, ...) is a new `MarketRepository` implementation, without changing screens.
+- A new market (Taiwan stocks, US stocks, ...) is a `MarketRepository` implementation plus a `Market` value and its source icon,
+  without changing screens (restated by 018, owner decision of 2026-11-29). Every entry is a listing key (`Listing`, 018): repositories
+  speak source symbols, feeds translate per market both ways; a bare key is Binance spot, as stored by earlier versions.
 - Keep dependencies minimal (Constitution IV).
 
 ## Implementation Conventions
@@ -532,12 +589,12 @@ Principles (architecture conventions; the general principles are in the constitu
   alert mark only. New drawings and previews start with `AppState.drawingStyleFor(kind)`, the style last chosen for that kind
   app-wide (`drawingStyles`); `addDrawing()` applies it, so callers need not. A new drawing kind adds a `DrawingKind` value and
   its default in `DrawingStyle.defaultFor()`.
-- **Coin and source icons** (017): only `CoinAvatar` shows a coin icon; it calls `CoinIconFeed.ensure(coinOf(symbol))` and never
+- **Coin and source icons** (017): only `CoinAvatar` shows a coin icon; it calls `CoinIconFeed.ensure(iconCoinOf(key))` (the listing's coin, 018) and never
   waits (the badge shows until the state is ready, at the same size). Nothing else downloads or stores icons. A widget test that
   wants icons passes `FinChartApp(coinIcons: FakeCoinIconRepository(...))`; without it the app shows badges only and never reaches
   the network. Source names (`MarketSource.displayName`) are shown as is; market kinds go through `AppStrings.marketKind()`.
   A new market source adds a `MarketSource` value with its bundled `assets/sources/<id>.svg` (the web3icons exchange
-  "background" variant, MIT) and changes `listingOf()`; the source of 018 replaces the Binance-only rule there.
+  "background" variant, MIT) and its `Market` values with their symbol pattern and coin rule in `lib/models/listing.dart` (018).
 - **Navigation**: pages that must survive a reload use named routes (`Navigator.pushNamed(ChartRoute(...).location)`),
   never an anonymous `MaterialPageRoute` push; a new page of this kind adds an `AppRoute` subclass plus `parse()` and `FinChartApp._buildRoute()`.
   When in-page state must show in the URL (e.g. switching the interval), use `SystemNavigator.routeInformationUpdated(..., replace: true)`.
@@ -609,6 +666,21 @@ Principles (architecture conventions; the general principles are in the constitu
 - Coin icons (017, `lib/data/coin_icon_repository.dart`): `https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.61/dist/svgs/tokens/background/<COIN>.svg.js`
   (web3icons, MIT, no key, `access-control-allow-origin: *`, immutable; an ES module holding the SVG as a string; 404 for an unknown
   ticker). The CDN sees which coins are requested (accepted by the owner). The version is pinned; a later one is a deliberate update
+- Bybit (018, `lib/data/bybit_repository.dart`): `https://api.bybit.com/v5/market/` (no key; CORS echoes the origin): `tickers?category=spot|linear`
+  (catalog and prices; linear dated futures with `-` left out), `kline?category=<c>&symbol=<S>&interval=15|60|240|D|W&limit=1000`
+  (newest first; daily from 00:00 UTC, also the day open with `limit=1`); a 200 with `retCode` ≠ 0 is a rejection. Live
+  `wss://stream.bybit.com/v5/public/spot|linear`: `{"op":"subscribe","args":[topic]}` one topic per message (one unknown topic rejects the
+  whole request), `tickers.<S>` and `kline.<iv>.<S>`, `{"op":"ping"}` every 20 s. No taker buy volume (Delta / CVD "—")
+- Hyperliquid (018, `lib/data/hyperliquid_repository.dart`): `POST https://api.hyperliquid.xyz/info` (no key, CORS `*`): `meta` (perpetuals,
+  delisted left out, names mixed case: `kPEPE`), `spotMeta` (spot pairs `@<index>` ↔ the app's `BASE/QUOTE` of token names), `allMids`
+  (mid prices of every coin: rows and alerts use mid prices), `candleSnapshot` (candles and day opens; about 20 weight of 1 200 per minute,
+  so at most 2 at once). Live `wss://api.hyperliquid.xyz/ws`: `allMids` and `candle` subscriptions, only catalog coins (an unknown coin
+  silently breaks the connection's later subscriptions), `{"method":"ping"}` every 30 s
+- Coinbase (018, `lib/data/coinbase_repository.dart`): REST on the Exchange API `https://api.exchange.coinbase.com/` (no key, CORS `*`; the
+  Advanced Trade REST API answers browsers of a few origins only): `products` (online, not trading_disabled), `products/stats` (`last`),
+  `products/<ID>/candles?granularity=900|3600|86400&start=&end=` (300 candles per window, newest first; 4 h and weekly are built from
+  hours and days); live `wss://advanced-trade-ws.coinbase.com`: `ticker`, `market_trades` (the live candle is folded from trades on a
+  REST seed) and `heartbeats` (without them quiet channels close after 60–90 s)
 
 ## Roadmap (following TradingView, by priority)
 
@@ -640,10 +712,13 @@ drawings, waiting alerts dashed in the line's own colour).
 Done: `017-market-sources-icons` (coin icons downloaded once and kept on the device, letter badges otherwise, the source icon on
 every symbol, the chart page naming the source and the translated market kind; Binance only).
 
+Done: `018-more-market-sources` (Bybit spot and perpetual, Hyperliquid spot and perpetual and Coinbase spot next to Binance; entries
+identified by listing keys without migrating stored data; search across every market; prices, live data, day opens and alerts per
+market, one failing market affecting only itself).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
-3. Other market data sources: `018` (Bybit spot and perpetual, Hyperliquid spot and perpetual, Coinbase spot; requirements kept
-   in `specs/017-market-sources-icons/spec.md` "Deferred to the next feature").
+3. Further markets (stocks, other exchanges): each a `MarketRepository` plus a `Market` value and its source icon.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.
 Its open source projects at https://github.com/tradingview (e.g. lightweight-charts) can be consulted for chart interaction design.

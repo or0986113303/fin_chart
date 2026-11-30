@@ -1,15 +1,17 @@
 # Architecture
 
-- Describes: `develop` (after Delta/CVD, pane order, URL routing, localization, live updates and per-symbol settings were
-  merged)
+- Describes: `develop` (after Delta/CVD, pane order, URL routing, localization, live updates, per-symbol settings and
+  more market sources (018) were merged)
 - Status: Implemented (written after the fact)
 
 ## Background and Goals
 
 A Flutter market chart app (Android, Web) whose interaction model follows the TradingView mobile
-app: watchlist → chart → indicators. Market data comes from the public Binance REST API (loads) and
-the public Binance WebSocket market streams (live updates of the newest candle and the prices); daily on-chain
-values for the MVRV Z-Score come from the key-free Coin Metrics Community API (012).
+app: watchlist → chart → indicators. Market data comes from six markets of four sources, all public and key-free (018):
+Binance spot, Bybit spot and perpetual, Hyperliquid spot and perpetual, and Coinbase spot, each through its REST API
+(loads) and its WebSocket streams (live updates of the newest candle and the prices); every watchlist entry, chart,
+setup, drawing and alert belongs to one listing (market + symbol). Daily on-chain values for the MVRV Z-Score come from
+the key-free Coin Metrics Community API (012).
 This document describes the current overall structure and is the reference for every plan's
 Design Delta. When a feature changes a component, flow or class drawn here, update this document
 on the same branch.
@@ -19,7 +21,8 @@ on the same branch.
 | Principle | Approach | Reason |
 | --- | --- | --- |
 | Indicators separate from UI | Indicators are pure functions in `lib/indicators/` that return a `List<double?>` as long as the input | Independent of Flutter and directly unit-testable; the chart only draws |
-| Replaceable data sources | Screens only know repository interfaces: `MarketRepository` for candles and prices, `OnChainRepository` for daily on-chain values (012) | Tests use `FakeRepository` / `FakeOnChainRepository`; a new market or on-chain source only adds an implementation |
+| Replaceable data sources | Screens only know repository interfaces: `MarketRepository` for candles and prices (one per market, reached through `MarketHub`, 018), `OnChainRepository` for daily on-chain values (012) | Tests use `FakeRepository` / `FakeOnChainRepository`; a new market is a `MarketRepository` implementation plus a `Market` value (and its source icon), without changing screens (restated by 018); a new on-chain source only adds an implementation |
+| Listings, not symbols | Every entry is a listing key: the bare symbol for Binance spot (as stored by earlier versions), `<market id>:<symbol>` for the others (`Listing.parse()` / `key`); `AppState`, feeds, routes and stored keys hold listing keys in the places that held symbols; repositories speak source symbols, and each feed translates per market both ways (018) | The same pair on two sources is two entries that share nothing; data of earlier versions are Binance spot keys as they are, so no migration exists |
 | No state management package | `AppState` (`ChangeNotifier`) is passed down through constructors; screens listen with `ListenableBuilder` | Few dependencies, obvious data flow |
 | Settings saved on change | `AppState` validates → updates → `notifyListeners()` → `SettingsStore` | Restored when the app reopens; corrupt data falls back to defaults |
 | Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
@@ -27,6 +30,7 @@ on the same branch.
 | UI text from a strings layer | Every user-visible text is a member of the abstract `AppStrings` (`lib/l10n/`), implemented by `AppStringsZhHant` (default) and `AppStringsEn`; widgets read `AppStrings.of(context)`; models and data carry no display text (`AppStrings.paneName()`, `cvdLabel()`, `errorText()`) | A text missing in one language is an analyzer error; the language follows only `AppState.language`, never the device; no generated code or new packages |
 | Live data through the repository | `MarketRepository.watchCandles()` / `watchPrices()` return `Stream<LiveEvent<T>>` (sealed: `LiveUpdate`, `LiveStatusChanged`, `LiveResumed`); `LiveConnection` turns a connect function into a reconnecting stream; a source without live data returns `Stream.empty()` | Pages do not know WebSockets; tests drive live data, loss and recovery with `StreamController`s in `FakeRepository` |
 | Page data in feeds | `CandleFeed` / `PriceFeed` (`ChangeNotifier`, one per page, `lib/state/`) open the live stream before every fetch, buffer updates during the fetch and merge them by start time (`mergeCandle()`), catch up on `LiveResumed`, pause while the page is not visible | No gaps between a fetch and the stream; the rules are unit-tested without widgets; screens only listen and forward user and lifecycle events |
+| One market fails alone | `PriceFeed` and `AlertMonitor` keep one fetch, one stream and one day-open loop per market in use, with its own status, error and retries (`statusOf()` / `errorOf()`); a repository of a market not offered is an `UnavailableMarketRepository`, never another market's (018) | A failing or reconnecting source changes only its own rows, search results, charts and alerts |
 | View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
 | Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, run by the merge hook before every merge into `develop` and `main`, 014) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded |
@@ -40,7 +44,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack,<br/>owns AlertMonitor, MvrvFeed and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
   end
 
   subgraph routingLayer["routing"]
@@ -48,10 +52,10 @@ flowchart TB
   end
 
   subgraph screenLayer["screens"]
-    watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger"]
-    search["SymbolSearchScreen<br/>symbol search"]
+    watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger;<br/>perpetual mark, not-live mark per market (018)"]
+    search["SymbolSearchScreen<br/>catalogs of every market at once, source / kind chips,<br/>failure notice and retry per market (018)"]
     chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools (line, trend, Fibonacci, text), selection,<br/>alert sheet (lines), note dialog (notes),<br/>style sheet (colour, size; 013)"]
-    alertsScr["AlertsScreen<br/>every alert of every symbol, switch, menu,<br/>notifications banner"]
+    alertsScr["AlertsScreen<br/>every alert of every listing (titled with listingTitle()), switch, menu,<br/>notifications banner"]
   end
 
   subgraph widgetLayer["widgets"]
@@ -73,17 +77,23 @@ flowchart TB
   subgraph stateLayer["state"]
     appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
-    priceFeed["PriceFeed<br/>watchlist prices: fetch, live, pause;<br/>day opens (retry 2/4/8 s, midnight timer), changes"]
-    monitor["AlertMonitor<br/>live prices of symbols with waiting alerts,<br/>never paused; firings in front / notification / queue"]
+    priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
+    monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
     mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
     iconFeed["CoinIconFeed (app-wide, 017)<br/>store first, else one download per coin, 4 at once,<br/>miss retried after 24 h, renders() check, never awaited"]
   end
 
   subgraph dataLayer["data"]
+    hub["MarketHub (018)<br/>one MarketRepository per Market;<br/>UnavailableMarketRepository for a market not offered"]
     repo["MarketRepository<br/>(interface)"]
     bin["BinanceRepository"]
-    liveConn["LiveConnection<br/>reconnect, backoff, silence"]
+    bybitRepo["BybitRepository (018)<br/>spot / linear: tickers, kline,<br/>day opens per symbol (4 at once)"]
+    hlRepo["HyperliquidRepository (018)<br/>spot / perpetual: POST info (meta, spotMeta, allMids, candleSnapshot),<br/>mid prices, catalog before subscribing, 2 day opens at once"]
+    cbRepo["CoinbaseRepository (018)<br/>Exchange API REST (products, stats, candles in 300-candle windows,<br/>4h from hours, 1w from days); live candles folded from trades"]
+    liveConn["LiveConnection<br/>reconnect, backoff, silence;<br/>subscribe messages and keep-alive (018)"]
     streamParse["binance_stream<br/>stream URI, message parsers"]
+    otherStreams["bybit_stream / hyperliquid_stream / coinbase_stream (018)<br/>subscribe messages, pings, message parsers"]
+    tradeCandle["trade_candle (pure, 018)<br/>foldTrade(), periodStart() (weeks from Monday)"]
     merge["candle_merge (pure)"]
     store["SettingsStore"]
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
@@ -114,7 +124,8 @@ flowchart TB
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
     drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
-    sourceM["MarketSource / MarketKind / listingOf() (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
+    sourceM["MarketSource (binance, bybit, hyperliquid, coinbase) / MarketKind (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
+    listingM["Market / Listing (pure, 018)<br/>listing key, parse(), of(), coin per market, iconCoinOf()"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -134,7 +145,7 @@ flowchart TB
     devTest["scripts/test_android_device.sh<br/>fake adb / usbipd"]
     itSh["scripts/integration_test.sh<br/>emulator → device run → chromedriver → web run;<br/>owner-data guard, lock, time budget (014)"]
     itChrome["scripts/integration_chrome.sh<br/>Chrome without --disable-notifications"]
-    itEntries["integration_test/device_test.dart, web_test.dart<br/>groups notifier-device / notifier-web / market / onchain / icons / app"]
+    itEntries["integration_test/device_test.dart, web_test.dart<br/>groups notifier-device / notifier-web / market / onchain / icons / app /<br/>bybit / hyperliquid / coinbase (018)"]
     itTest["scripts/test_integration_test.sh<br/>fake flutter / adb / emulator / chrome / chromedriver"]
     hookTest["scripts/test_git_hooks.sh<br/>throwaway repositories, fake scripts"]
     preCommit[("git pre-commit / pre-merge-commit")]
@@ -146,19 +157,26 @@ flowchart TB
   sourceAssets[("assets/sources/*.svg, assets/licenses/web3icons.txt")]
   binance[("Binance REST<br/>data-api.binance.vision")]
   binanceWs[("Binance WebSocket<br/>data-stream.binance.vision")]
+  bybitApi[("Bybit (018)<br/>api.bybit.com, stream.bybit.com")]
+  hlApi[("Hyperliquid (018)<br/>api.hyperliquid.xyz/info, /ws")]
+  cbApi[("Coinbase (018)<br/>api.exchange.coinbase.com,<br/>advanced-trade-ws.coinbase.com")]
   coinMetricsApi[("Coin Metrics Community API<br/>community-api.coinmetrics.io")]
   prefs[("SharedPreferences")]
 
   main -.-> appState
   main -.-> bin
+  main -. "markets" .-> bybitRepo
+  main -.-> hlRepo
+  main -.-> cbRepo
   main --> app
+  app -.-> hub
   app --> routes
   app --> watch
   app --> chart
   watch --> search
-  watch -- "pushNamed(/chart/SYMBOL)" --> routes
+  watch -- "pushNamed(/chart/KEY)" --> routes
   chart --> routes
-  browser[("browser address bar<br/>/#/chart/SYMBOL?interval=")]
+  browser[("browser address bar<br/>/#/chart/SYMBOL?interval= (Binance spot),<br/>/#/chart/market-id/SYMBOL?interval= (018)")]
   browser -- "defaultRouteName at startup" --> app
   chart -- "updated on interval switch" --> browser
   chart --> sheet
@@ -172,15 +190,37 @@ flowchart TB
   sheet -- "mutators with the symbol, resetSymbol(), makeDefault()" --> appState
   watch --> priceFeed
   chart --> candleFeed
-  priceFeed --> repo
-  candleFeed --> repo
+  priceFeed -- "per market: Listing.symbol out, listing keys back" --> hub
+  monitor -- "per market" --> hub
+  search -- "fetchPrices() of every market" --> hub
+  chart -- "repositoryOf(listing.market)" --> hub
+  hub --> repo
+  priceFeed --> listingM
+  monitor --> listingM
+  appState -- "addSymbol(): Listing.parse()" --> listingM
+  routes --> listingM
+  listingM --> sourceM
+  candleFeed -- "source symbol" --> repo
   candleFeed --> merge
   bin -. implements .-> repo
+  bybitRepo -. implements .-> repo
+  hlRepo -. implements .-> repo
+  cbRepo -. implements .-> repo
   bin --> binance
   bin --> liveConn
   bin --> streamParse
   liveConn --> binanceWs
   bin --> candle
+  bybitRepo --> otherStreams
+  hlRepo --> otherStreams
+  cbRepo --> otherStreams
+  bybitRepo --> liveConn
+  hlRepo --> liveConn
+  cbRepo --> liveConn
+  cbRepo --> tradeCandle
+  bybitRepo --> bybitApi
+  hlRepo --> hlApi
+  cbRepo --> cbApi
 
   app --> alertsScr
   app --> monitor
@@ -190,7 +230,7 @@ flowchart TB
   chart -- "addDrawing(), updateDrawing(), removeDrawing(), setAlert(),<br/>setDrawingStyle(), drawingStyleFor()" --> appState
   chart -- "ensurePermission()" --> monitor
   watch -- "pushNamed(/alerts)" --> routes
-  monitor -- "watchPrices(symbols with waiting alerts)" --> repo
+  monitor -- "watchPrices(source symbols with waiting alerts), per market" --> repo
   monitor -- "updateAlert()" --> appState
   monitor --> alertM
   monitor -- "show() while hidden" --> notifier
@@ -246,7 +286,7 @@ flowchart TB
   watch --> avatar
   search --> avatar
   chart --> avatar
-  chart -- "listingOf(): source line" --> sourceM
+  chart -- "Listing.parse(): source line" --> listingM
   avatar -- "ensure(coin), stateOf(); never awaited" --> iconFeed
   avatar --> sourceM
   avatar --> contrast
@@ -300,6 +340,9 @@ flowchart TB
   itSh -- "--chrome-binary" --> itChrome
   itEntries -. "real services" .-> binance
   itEntries -. "real services" .-> coinMetricsApi
+  itEntries -. "real services (groups bybit / hyperliquid / coinbase)" .-> bybitApi
+  itEntries -. "real services" .-> hlApi
+  itEntries -. "real services" .-> cbApi
   assertSh --> assertTool
   assertTool -. "git diff since merge-base with develop" .-> testDir[("test/")]
   stopHook[("Claude Code Stop hook<br/>stop_reply_language.sh")] -- "whole turn, final reply as fallback" --> replyTool
@@ -324,7 +367,7 @@ sequenceDiagram
   participant P as SharedPreferences
   participant W as WatchlistScreen
   participant PF as PriceFeed
-  participant R as MarketRepository
+  participant R as MarketRepository (one per market)
 
   M->>AS: AppState(SettingsStore())
   M->>AS: load()
@@ -336,32 +379,35 @@ sequenceDiagram
     AS->>SS: loadLegacySetup() (indicators, bollinger, ..., paneOrder; read only)
   end
   Note over AS: defaults are used for null (setup: IndicatorSetup.defaults, language: zh-Hant,<br/>no groups, every list in manual order, All shown); group symbols not in the watchlist<br/>and sorts or a shown list of missing groups are dropped
-  M->>W: runApp(FinChartApp(state, BinanceRepository()))
-  Note over W: MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
-  Note over M: FinChartApp creates the AlertMonitor: it subscribes watchPrices(symbols with a waiting alert)<br/>(none when there are none) and stays subscribed while the app is hidden (009)
-  W->>AS: read watchlist (ListenableBuilder, listener)
+  M->>W: runApp(FinChartApp(state, BinanceRepository(), markets: Bybit ×2, Hyperliquid ×2, Coinbase))
+  Note over W: FinChartApp builds the MarketHub of the six markets (018);<br/>MaterialApp.locale = appLocale(state.language),<br/>AppStrings.delegate + GlobalMaterialLocalizations.delegates
+  Note over M: FinChartApp creates the AlertMonitor: per market it subscribes watchPrices(source symbols of the<br/>listings with a waiting alert) (none when there are none) and stays subscribed while the app is hidden (009, 018)
+  W->>AS: read watchlist (listing keys; ListenableBuilder, listener)
   W->>PF: setSymbols(watchlist)
-  PF->>R: watchPrices(symbols) (live stream first)
+  Note over PF: keys grouped by market (Listing.parse); the steps below run per market in use,<br/>each with its own status, error and retries; a market whose listings did not change is left alone
+  PF->>R: watchPrices(source symbols) (live stream first)
   PF->>R: fetchPrices()
-  R-->>PF: Map symbol → price, or MarketDataException (kept as the error object)
-  Note over PF: prices = fetched ∪ buffered live prices
-  PF->>R: fetchDayOpens(watchlist) (also after a failed price fetch)
-  R-->>PF: Map symbol → DayOpen (ticker/tradingDay, chunks of 100), or MarketDataException
-  Note over R: a rejected chunk is asked symbol by symbol; in the browser a rejection arrives as a network error,<br/>so before anything succeeded a ping tells it from an outage (015)
-  alt failure
-    Note over PF: previous day opens kept; retried after 2, 4, 8 s;<br/>after the third failed retry, opens not for today are dropped ("—")
+  R-->>PF: Map source symbol → price, or MarketDataException (errorOf(market))
+  Note over PF: source symbols turned back into listing keys of that market, others dropped;<br/>prices = fetched ∪ buffered live prices
+  PF->>R: fetchDayOpens(rows without an open of today) (also after a failed price fetch)
+  R-->>PF: Map source symbol → DayOpen, or MarketDataException
+  Note over R: Binance: ticker/tradingDay, chunks of 100, a rejected chunk asked symbol by symbol (in the browser a<br/>rejection arrives as a network error, so a ping tells it from an outage, 015); Bybit, Hyperliquid, Coinbase:<br/>the daily candle from 00:00 UTC per symbol (4, 2 and 4 at once)
+  alt failure, or rows still missing after an answer
+    Note over PF: known opens kept and merged; the missing rows retried after 2, 4, 8 s;<br/>after the third retry, opens not for today are dropped ("—")
   end
-  Note over PF: a timer to the next 00:00 UTC + 1 s fetches the day opens again
-  R-->>PF: LiveUpdate(PriceUpdate) ... (miniTicker, about every second)
-  PF-->>W: notifyListeners() → rows show formatPrice(price) and<br/>formatPercent(dayChangePercent(price, dayOpen)) in the rising / falling / neutral colour
+  Note over PF: a timer to the next 00:00 UTC + 1 s fetches every row's day open again
+  R-->>PF: LiveUpdate(PriceUpdate) ... (Binance miniTicker, Bybit tickers, Hyperliquid allMids, Coinbase ticker)
+  R-->>PF: LiveStatusChanged(reconnecting) of one market → statusOf(market)
+  PF-->>W: notifyListeners() → rows show formatPrice(price) and<br/>formatPercent(dayChangePercent(price, dayOpen)) in the rising / falling / neutral colour;<br/>rows of a reconnecting market show row-offline-KEY, the app bar live-offline
 ```
 
 The watchlist is live only while its route is current and the app is visible
 (`ModalRoute.isCurrentOf`, `AppLifecycleListener`): a chart or the symbol search on top pauses the feed
 (`pause()` cancels the stream, the day-open retries and the midnight timer), coming back resumes it and
-fetches again. A watchlist change resubscribes with the new symbol set. A failed day-open fetch never sets
-`PriceFeed.error` (the banner is only for prices); refresh, resume and reconnect catch-up start a fresh
-attempt with three retries.
+fetches again. A watchlist change resubscribes only the markets whose listings changed. A failed day-open fetch never
+sets `PriceFeed.error` (the banner is only for prices; it shows the first failing market's error); refresh, resume and
+reconnect catch-up start a fresh attempt with three retries. Hyperliquid prices are mid prices (`allMids`): it publishes
+no last traded price for all pairs at once (018).
 
 ### Sorting and holding the order
 
@@ -459,22 +505,23 @@ lost; a request id discards results of a previous interval or of a fetch superse
 
 ```mermaid
 flowchart TD
-  A0["Tap a watchlist symbol"] --> A1["pushNamed(/chart/SYMBOL?interval=1d)<br/>the URL follows"]
-  R0["Reload or open a chart URL directly"] --> R1["AppRoute.parse(defaultRouteName)<br/>initial stack: home + chart"]
-  A1 --> A["onGenerateRoute → ChartScreen(symbol, initialInterval)"]
+  A0["Tap a watchlist row"] --> A1["pushNamed(ChartRoute(key).location)<br/>/chart/SYMBOL (Binance spot) or /chart/market-id/SYMBOL (018)<br/>the URL follows"]
+  R0["Reload or open a chart URL directly"] --> R1["AppRoute.parse(defaultRouteName)<br/>initial stack: home + chart; an invalid market or symbol → home"]
+  A1 --> A["onGenerateRoute → ChartScreen(key, initialInterval)"]
   R1 --> A
-  A --> B0["ChartScreen.initState(): AppState.openSymbol(symbol)<br/>first open: own copy of defaultSetup (no notification)"]
-  B0 --> B["CandleFeed.start()"]
-  B --> S["subscribe watchCandles(symbol, interval)"]
+  A --> B0["ChartScreen.initState(): AppState.openSymbol(key)<br/>first open: own copy of defaultSetup (no notification)"]
+  B0 --> B1["Listing.parse(key) → hub.repositoryOf(market) and the source symbol<br/>(unparsable key: UnavailableMarketRepository)"]
+  B1 --> B["CandleFeed.start()"]
+  B --> S["subscribe watchCandles(source symbol, interval)"]
   S --> C["load: id = ++requestId, buffering, loading = true (progress bar)"]
-  C --> D["repository.fetchCandles(symbol, interval)"]
+  C --> D["repository.fetchCandles(source symbol, interval)<br/>Coinbase: 300-candle windows, 4h / 1w built from 1h / 1d"]
   D --> F{"id still current?"}
   F -- no --> X["Discard the result"]
   F -- yes --> E{"Succeeded?"}
   E -- yes --> H["candles = mergeCandles(result, buffer)<br/>viewResetCount++"]
   E -- no --> I["error = error object, buffer cleared<br/>build shows AppStrings.errorText(error) and a retry button"]
   H --> J["_buildChart() (ListenableBuilder on the feed)"]
-  J --> K["setupFor(symbol): close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta"]
+  J --> K["setupFor(key): close prices → moving averages, Bollinger Bands<br/>volume and taker buy volume → Delta (only Binance has it; others show —)"]
   K --> K2["Walk the setup's paneOrder: append enabled sub-panes in order<br/>record pricePaneIndex at the price pane"]
   K2 --> L["CandleChart(candles, viewResetCount + manual resets, initialView: viewFor(symbol, interval),<br/>onViewChanged, overlays, bands, subPanes, pricePaneIndex)"]
   L --> V1{"viewResetCount changed?"}
@@ -490,7 +537,7 @@ flowchart TD
   RB["Refresh button / retry"] --> C
   B0 --> O1{"setupFor(symbol).mvrv on? (012)"}
   M3 --> O1
-  O1 -- yes --> O2["MvrvFeed.ensureCatalog(), then ensure(asset) unless unsupported<br/>never awaited: the candles do not wait"]
+  O1 -- yes --> O2["MvrvFeed.ensureCatalog(), then ensure(mvrvAssetOf(key)) unless unsupported<br/>(the listing's coin, so every market's BTC shares one series; never awaited)"]
   O2 --> O3["MvrvFeed notifies → _buildChart() (listens to the feed too)<br/>MvrvPane: ready (mvrvForCandles), loading, unavailable + retry, unsupported"]
 ```
 
@@ -503,7 +550,11 @@ flowchart TD
 ```mermaid
 flowchart TD
   WS["Binance kline message (about every 2 s)"] --> P["parseKlineMessage() → CandleUpdate"]
+  WS2["Bybit kline.IV.S / Hyperliquid candle message (018)"] --> P2["parseBybitKlineMessage() / hyperliquidCandle()"]
+  WS3["Coinbase market_trades update (018)"] --> P3["foldTrade(newest, trade, interval)<br/>see Coinbase live candle"]
   P --> LE["LiveUpdate(CandleUpdate)"]
+  P2 --> LE
+  P3 --> LE
   LE --> SI{"symbol and interval of the feed?"}
   SI -- no --> DROP["drop"]
   SI -- yes --> FB{"fetch running?"}
@@ -522,7 +573,8 @@ flowchart TD
 ```mermaid
 stateDiagram-v2
   [*] --> connecting: listen
-  connecting --> live: connect() succeeded
+  connecting --> live: connect() succeeded, then subscribe messages (if any, 018) sent before the first read
+  connecting --> reconnecting: preparing the subscribe messages failed (018, e.g. the Hyperliquid catalog)
   connecting --> reconnecting: connect() failed
   live --> live: message (emit update, wait back to 1 s, restart 60 s silence timer)
   live --> silentRetry: no message for 60 s
@@ -535,13 +587,67 @@ stateDiagram-v2
   reconnecting --> [*]: cancel (stop waiting)
 ```
 
+- Subscribe-style services (018): `LiveConnection` sends its `subscribe` messages after every connect (Bybit one topic
+  per message, since one unknown topic rejects the whole request; Hyperliquid only coins of its catalog, loaded before
+  the first subscription, a failed catalog load counting as a failed connect; Coinbase `ticker` / `market_trades` plus
+  `heartbeats`) and an optional `keepAlive` message (Bybit `ping` every 20 s, Hyperliquid every 30 s), which also keeps
+  the 60 s silence timer from replacing a quiet connection.
 - While the status is `reconnecting`, the page shows the not-live indication (`Icons.cloud_off`,
-  `Key('live-offline')`, tooltip `AppStrings.liveReconnecting`) in the app bar; the data stays.
+  `Key('live-offline')`, tooltip `AppStrings.liveReconnecting`) in the app bar; the data stays. On the watchlist the
+  rows of that market also show `row-offline-<KEY>` (018).
 - `LiveResumed` (every connect after the first) makes the feed catch up: the same fetch and buffering as
   a load, but `loading` stays false, `viewResetCount` is unchanged and a failure keeps the current data.
   During a load the load starts again instead.
 - `AppLifecycleListener.onHide` pauses both feeds (stream cancelled, running fetch discarded); `onShow`
   resumes and catches up. The chart stays live while the indicator sheet is open.
+
+### Symbol search (018)
+
+```mermaid
+sequenceDiagram
+  actor U as user
+  participant S as SymbolSearchScreen
+  participant H as MarketHub
+  participant R as MarketRepository (each offered market)
+  participant W as WatchlistScreen
+  participant AS as AppState
+
+  U->>W: add button
+  W->>S: push (temporary picker)
+  par every offered market at once
+    S->>H: repositoryOf(market).fetchPrices()
+    H->>R: fetchPrices()
+    R-->>S: source symbols (the catalog), or MarketDataException
+  end
+  Note over S: a failed market shows search-failed-MARKET (searchFailed(source · kind))<br/>with search-retry-MARKET, which loads that market only; the others list as usual
+  U->>S: types a query, taps source / kind chips
+  S->>S: searchListings(catalogs, query, source, kind): the symbol or the coin,<br/>ignoring case on both sides (kPEPE), at most 100 results
+  U->>S: taps a result (or confirms a typed symbol without a result = Binance spot)
+  S-->>W: pop(listing key)
+  W->>AS: addSymbol(key, groupId: the shown group)
+```
+
+### Coinbase live candle (018)
+
+Coinbase streams trades, not candles, so `CoinbaseRepository.watchCandles()` keeps the newest candle itself:
+
+```mermaid
+flowchart TD
+  C0["connect (and every reconnect)"] --> C1["subscribe market_trades + heartbeats"]
+  C1 --> C2["seed: the newest candle over REST<br/>(4h from hours, 1w from days: aggregateCandles())"]
+  C2 --> T0["market_trades update (the snapshot sent on subscribing is left out)"]
+  T0 --> T1{"trade period vs newest candle"}
+  T1 -- "same period" --> T2["high / low / close, volume + size"]
+  T1 -- "later period" --> T3["new candle opened at the trade price"]
+  T1 -- "earlier" --> T4["ignored"]
+  T2 --> E["emit CandleUpdate (whole candle) → CandleFeed as for every source"]
+  T3 --> E
+  T3 --> F["the finished candle fetched again once and emitted closed<br/>(the exchange's own volume)"]
+```
+
+`foldTrade()` and `periodStart()` (weeks start on Monday 00:00 UTC) are pure (`lib/data/trade_candle.dart`); high,
+low and close are exact from the first trade on, and only the open candle's volume may count a trade twice around the
+REST answer until the period closes.
 
 ### Changing indicator settings
 
@@ -726,7 +832,7 @@ sequenceDiagram
   participant R as JsDelivrCoinIconRepository
   participant SVG as flutter_svg
 
-  AV->>F: ensure(coinOf(symbol)) in initState / on a new symbol
+  AV->>F: ensure(iconCoinOf(key)) in initState / on a new key (the listing's coin, 018)
   AV->>AV: badge (letters on badgeColor()) while not ready, same size
   alt first look this run
     F->>SS: loadCoinIcon(coin)
@@ -750,8 +856,9 @@ sequenceDiagram
   AV->>SVG: SvgPicture.string (compiled once, cache of 256), errorBuilder → badge
 ```
 
-The feed is never awaited: rows, prices and charts show at once with badges. A coin without a quote suffix
-(`coinOf()` null) shows the symbol's letters and asks for nothing. Neither the picture nor the letters are read by a
+The feed is never awaited: rows, prices and charts show at once with badges. A listing without a known coin
+(`iconCoinOf()` null) shows the symbol's letters and asks for nothing; the same coin on several markets shares one
+icon, and the source mark comes from `Listing.market.source` (018). Neither the picture nor the letters are read by a
 screen reader; the source mark of a row is read as the source name, and the chart title is one semantics node
 (`chartTitleSemantics()`: symbol, source, market kind).
 
@@ -759,14 +866,15 @@ screen reader; the source mark of a row is read as the source name, and the char
 
 ```mermaid
 sequenceDiagram
-  participant R as MarketRepository
+  participant R as MarketRepository (of one market)
   participant AM as AlertMonitor
   participant AS as AppState
   participant N as AlertNotifier
   participant App as FinChartApp
 
-  R-->>AM: LiveUpdate(PriceUpdate(symbol, price))
-  loop each waiting alert of the symbol
+  R-->>AM: LiveUpdate(PriceUpdate(source symbol, price)) on that market's stream
+  AM->>AM: not watched on this market → dropped; else key = Listing.of(market, symbol).key (018)
+  loop each waiting alert of the listing key
     AM->>AM: level = alertLevel(drawing, now) (none before a trend line's start)
     AM->>AM: evaluateAlert(alert, level, price, now)
     AM->>AS: updateAlert() when changed (side, triggered, lastFired; persisted)
@@ -774,12 +882,15 @@ sequenceDiagram
   alt fired, app in front
     AM-->>App: firings → SnackBar alert-snackbar on any page (action opens the chart)
   else fired, hidden, notifications granted
-    AM->>N: show(alertTitle, alertBody, alertChannelName)
+    AM->>N: show(alertTitle(titleOf(key)), alertBody, alertChannelName)
   else fired, hidden, not granted
     Note over AM: queued; emitted on firings when the app is in front again
   end
-  Note over AM: the set of symbols with a waiting alert changed → watchPrices(new set);<br/>a reconnect needs nothing: the stored side fires on the next price
+  Note over AM: the source symbols of a market with waiting alerts changed → watchPrices(new set) of that market only;<br/>a reconnect needs nothing: the stored side fires on the next price
 ```
+
+Every message names the listing with `listingTitle()` (`BTCUSDT · Bybit · Perpetual` in English; Binance spot included,
+`BTCUSDT · Binance`, FR-008 of 018): the SnackBar, the notification title and the alerts screen rows.
 
 The monitor is the one deliberate exception to 005's pausing: it keeps its subscription while the app is hidden, because
 background delivery is what the owner chose (009 Q1). The watchlist and chart feeds still pause.
@@ -964,6 +1075,10 @@ classDiagram
   LiveStatusChanged --> LiveStatus
   LiveSocket <|.. WebSocketLiveSocket : private, connectWebSocket()
   MarketRepository <|.. BinanceRepository
+  MarketRepository <|.. BybitRepository
+  MarketRepository <|.. HyperliquidRepository
+  MarketRepository <|.. CoinbaseRepository
+  MarketRepository <|.. UnavailableMarketRepository
   Exception <|.. MarketDataException
   StatefulWidget <|-- FinChartApp
   AppRoute <|-- HomeRoute
@@ -1064,7 +1179,7 @@ classDiagram
   }
   class AlertMonitor {
     +AppState state
-    +MarketRepository repository
+    +MarketHub hub
     +AlertNotifier notifier
     +symbols Set~String~
     +notificationPermission NotificationPermission
@@ -1168,11 +1283,54 @@ classDiagram
     -http.Client _client
     -connect(uri) Future~LiveSocket~
   }
+  class MarketHub {
+    +repositoryFor(market) MarketRepository
+    +repositoryOf(market) MarketRepository
+    +markets List~Market~
+  }
+  class BybitRepository {
+    +String category
+    +String baseUrl
+    +String streamBaseUrl
+  }
+  class HyperliquidRepository {
+    +MarketKind kind
+    +String baseUrl
+    +String streamUrl
+    -HyperliquidCatalog _catalog
+  }
+  class CoinbaseRepository {
+    +String baseUrl
+    +String streamUrl
+  }
+  class Market {
+    <<enumeration>>
+    binanceSpot
+    bybitSpot
+    bybitPerpetual
+    hyperliquidSpot
+    hyperliquidPerpetual
+    coinbaseSpot
+    +String id
+    +MarketSource source
+    +MarketKind kind
+    +fromId(id)$ Market
+  }
+  class Listing {
+    +Market market
+    +String symbol
+    +key String
+    +coin String
+    +of(market, symbol)$ Listing
+    +parse(key)$ Listing
+  }
   class LiveConnection {
     +connect() Future~LiveSocket~
     +parse(message) T
     +List~Duration~ backoff
     +Duration silenceTimeout
+    +subscribe() List~String~
+    +keepAlive (every, message)
     +stream Stream~LiveEvent~
   }
   class CandleFeed {
@@ -1195,6 +1353,8 @@ classDiagram
     +Map changes
     +Object error
     +LiveStatus status
+    +statusOf(market) LiveStatus
+    +errorOf(market) Object
     +now() DateTime
     +dayOpenRetryDelays$ List~Duration~
     +afterMidnight$ Duration
@@ -1312,7 +1472,7 @@ classDiagram
   SettingsStore ..> WatchGroup : groups JSON, validateGroupName()
   SettingsStore ..> ListSort : listSorts JSON
   SettingsStore ..> ListId : shownList, listSorts keys
-  PriceFeed *-- DayOpen : one per watchlist symbol
+  PriceFeed *-- DayOpen : one per watchlist listing
   BinanceRepository ..> DayOpen : parseDayOpens()
   IndicatorSetup *-- IndicatorConfig
   IndicatorSetup *-- BollingerConfig
@@ -1343,10 +1503,21 @@ classDiagram
   BinanceRepository ..> LiveConnection : creates per watch call
   BinanceRepository ..> CandleUpdate : parseKlineMessage()
   BinanceRepository ..> PriceUpdate : parseMiniTickerMessage()
-  CandleFeed --> MarketRepository
-  PriceFeed --> MarketRepository
+  CandleFeed --> MarketRepository : the listing's market, source symbol
+  PriceFeed --> MarketHub : one fetch, stream, day-open loop per market
+  PriceFeed ..> Listing : keys ↔ source symbols
+  MarketHub --> Market
+  MarketHub o-- MarketRepository : one per market
+  Listing --> Market
+  Market --> MarketSource
+  Market --> MarketKind
+  BybitRepository ..> LiveConnection : subscribe one topic per message, ping 20 s
+  HyperliquidRepository ..> LiveConnection : catalog before subscribing, ping 30 s
+  CoinbaseRepository ..> LiveConnection : ticker / market_trades, heartbeats
+  CoinbaseRepository ..> Trade : foldTrade()
   AlertMonitor --> AppState
-  AlertMonitor --> MarketRepository : watchPrices()
+  AlertMonitor --> MarketHub : watchPrices() per market
+  AlertMonitor ..> Listing : source symbol → listing key
   AlertMonitor --> AlertNotifier
   AlertMonitor ..> Alert : evaluateAlert()
   AppState --> SettingsStore
@@ -1360,10 +1531,10 @@ classDiagram
 ```mermaid
 classDiagram
   class ChartScreen {
-    +String symbol
+    +String symbol (listing key)
     +String initialInterval
     +AppState state
-    +MarketRepository repository
+    +MarketHub hub
     +AlertMonitor monitor
     +MvrvFeed mvrv
     +CoinIconFeed icons
@@ -1502,17 +1673,21 @@ classDiagram
   }
 
   WatchlistScreen --> AppState
-  WatchlistScreen --> MarketRepository
-  WatchlistScreen *-- PriceFeed : owns, pauses when not current
+  WatchlistScreen --> MarketHub
+  WatchlistScreen *-- PriceFeed : owns, pauses when not current; statusOf() → row-offline-KEY
+  SymbolSearchScreen --> MarketHub : fetchPrices() of every market, retry per market
+  SymbolSearchScreen ..> Listing : searchListings()
   WatchlistScreen ..> ListSort : sortSymbols() of the shown list
   WatchlistScreen ..> WatchGroup : chips, name / delete / groups dialogs
   WatchlistScreen ..> SymbolSearchScreen : Navigator.push
   WatchlistScreen --> CoinAvatar : leading, 40 px, showSource
   SymbolSearchScreen --> CoinAvatar : leading, 32 px, showSource
   ChartScreen --> CoinAvatar : title, 28 px
-  ChartScreen ..> MarketSource : listingOf(), sourceAndKind()
+  ChartScreen ..> Listing : Listing.parse(), sourceAndKind()
   CoinAvatar --> CoinIconFeed : ensure(), stateOf(), addListener()
-  CoinAvatar ..> MarketSource : coinOf(), badgeLetters(), badgeColor()
+  CoinAvatar ..> Listing : iconCoinOf(), source mark of the market
+  CoinAvatar ..> MarketSource : badgeLetters(), badgeColor()
+  AlertsScreen ..> AppStrings : titleOf(key)
   WatchlistScreen ..> ChartRoute : pushNamed(location)
   FinChartApp ..> AppRoute : parse()
   FinChartApp ..> WatchlistScreen : creates
@@ -1528,7 +1703,7 @@ classDiagram
   CandleChartPainter ..> ChartFrame : paint coordinates
   ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
-  ChartScreen --> MarketRepository
+  ChartScreen --> MarketHub : repositoryOf(listing.market)
   ChartScreen *-- CandleFeed : owns
   ChartScreen ..> IndicatorSheet : showModalBottomSheet
   ChartScreen ..> CandleChart : creates
@@ -1574,9 +1749,15 @@ and [legacy/pane-order.md](legacy/pane-order.md).
 
 ## Stored Data
 
+Since 018 every value or key suffix that held a symbol holds a **listing key**: the bare symbol for Binance spot
+(`BTCUSDT`, exactly what earlier versions stored) and `<market id>:<symbol>` for the other markets
+(`bybit-perpetual:BTCUSDT`, `hyperliquid-spot:HYPE/USDC`, `coinbase-spot:BTC-USD`). No key or format changed and
+nothing is migrated: data of earlier versions are Binance spot entries as they are. `<SYMBOL>` below means the listing
+key; coin icons stay keyed by coin, so the same coin on several markets shares one stored icon.
+
 | Key | Type | Content |
 | --- | --- | --- |
-| `watchlist` | `List<String>` | Watchlist symbols, in the manual order of "All" (moved by `moveSymbol(ListId.all, ...)`) |
+| `watchlist` | `List<String>` | Watchlist listing keys, in the manual order of "All" (moved by `moveSymbol(ListId.all, ...)`) |
 | `groups` | JSON string (`"v": 1`) | `{"v":1,"groups":[{"id":"g1","name":"Majors","symbols":["BTCUSDT"]}]}` in creation order; written by the group mutators, `addSymbol` with a group and `removeSymbol`. Unreadable: no groups; groups with an invalid id (`g<n>`) or an empty or too long name are skipped, of groups sharing an id or a name (ignoring case) the first is kept; `AppState` drops symbols not in the watchlist and repeats |
 | `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
 | `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
@@ -1763,3 +1944,23 @@ and [legacy/pane-order.md](legacy/pane-order.md).
   (1 ms to build or scroll a row with its icon instead of its badge; live updates within 10 %) after the relative 10 %
   failed beside the other test files, with the owner's approval; the cost is `flutter_svg` drawing, the feed adds
   nothing measurable. New integration group `icons`. See [017-market-sources-icons](017-market-sources-icons/plan.md).
+- 2026-11-30: more market sources (`018-more-market-sources`): five markets next to Binance spot, three new external
+  services accepted by the owner, all public and key-free: Bybit spot and linear perpetuals (`api.bybit.com`,
+  `stream.bybit.com`), Hyperliquid spot and perpetuals (`api.hyperliquid.xyz`), Coinbase spot (REST on the Exchange API
+  `api.exchange.coinbase.com`, live data on the Advanced Trade WebSocket). An entry is a listing (`Market` + source
+  symbol) addressed by a listing key in every place that held a symbol (`watchlist`, groups, `setup.` / `view.` /
+  `drawings.` keys, routes, `AppState` parameters); a bare key is Binance spot, so nothing is migrated and old links
+  still open. `FinChartApp` builds a `MarketHub`; `PriceFeed` and `AlertMonitor` work per market (one fetch, stream and
+  day-open loop each, own status and errors, `statusOf()` / `errorOf()`) and translate keys to source symbols and back,
+  dropping symbols they did not ask for; `CandleFeed` is unchanged. `LiveConnection` gained `subscribe` messages and a
+  `keepAlive`. Hyperliquid rows and alerts use mid prices (`allMids`, no last trade price for all pairs at once); its
+  live connection subscribes only catalog coins (an unknown coin silently breaks later subscriptions). Coinbase
+  publishes no candle stream, so its live candle is folded from trades (`foldTrade()`) on a REST seed and refetched
+  when the period closes. The Advanced Trade REST API was replaced by the Exchange API during implementation (owner
+  decision): its CORS answers only a few origins, so the web app could not load it; the Exchange API has no 4 h or
+  weekly candles, which are built from hours and days. Day opens of rows without one are asked and merged per market,
+  missing rows retried like failures. Every alert message names its listing (`listingTitle()`, Binance included). The
+  principle "a new market is a new `MarketRepository`, without changing screens" is restated as "a repository plus a
+  `Market` value and its source icon"; the screens changed once, to address listings. New integration groups `bybit`,
+  `hyperliquid` and `coinbase`; SC-004 timing (`mixed_sources_perf_test.dart`): a watchlist mixed over six markets
+  stays within 1 ms per row and 10 % for live updates. See [018-more-market-sources](018-more-market-sources/plan.md).

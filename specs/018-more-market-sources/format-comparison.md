@@ -2,7 +2,7 @@
 
 - Feature: `specs/018-more-market-sources/`
 - Spec Kit documents: `spec.md`, `plan.md`, `research.md`, `data-model.md`, `contracts/market-sources.md`,
-  `quickstart.md`, `tasks.md` (not yet written)
+  `quickstart.md`, `tasks.md`
 - Legacy document: `legacy-design.md`
 - Required by the Constitution "Dual Design Documents" (every feature)
 
@@ -49,18 +49,21 @@ candle approaches.
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/listing.dart`, `market.dart` (new), `market_source.dart` | yes | yes | |
-| `lib/data/bybit_repository.dart`, `hyperliquid_repository.dart`, `coinbase_repository.dart` (new) | yes | yes | |
-| `lib/data/market_hub.dart` (new) | yes | yes (`MarketDirectory`) | |
-| `lib/data/live_connection.dart` | yes | yes | |
-| `lib/state/price_feed.dart`, `alert_monitor.dart`, `mvrv_feed.dart` | yes | yes | |
-| `lib/state/candle_feed.dart` | no | no | |
-| `lib/screens/watchlist_screen.dart`, `symbol_search_screen.dart`, `chart_screen.dart`, `alerts_screen.dart` | yes | yes | |
-| `lib/widgets/coin_avatar.dart` | yes (`listing:`) | no | |
-| `lib/routing/app_routes.dart`, `lib/app.dart`, `lib/main.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `assets/sources/` (three icons) | yes | yes | |
-| `integration_test/src/` (groups `bybit`, `hyperliquid`, `coinbase`), `specs/014-integration-tests/data-model.md` | yes | groups only | |
+| `lib/models/listing.dart`, `market.dart` (new), `market_source.dart` | yes | yes | `listing.dart` (new, holds `Market` too: no `market.dart`), `market_source.dart` (three sources, `badgeLetters()` by key) |
+| `lib/data/bybit_repository.dart`, `hyperliquid_repository.dart`, `coinbase_repository.dart` (new) | yes | yes | yes, with `bybit_stream.dart`, `hyperliquid_stream.dart`, `coinbase_stream.dart` and `trade_candle.dart`; Coinbase REST moved to the Exchange API during T041, with `aggregateCandles()` for 4 h / 1 w |
+| `lib/data/market_hub.dart` (new) | yes | yes (`MarketDirectory`) | yes, with `UnavailableMarketRepository` |
+| `lib/data/live_connection.dart` | yes | yes | yes (`subscribe`, `keepAlive`, `LiveSocket.send`) |
+| `lib/state/price_feed.dart`, `alert_monitor.dart`, `mvrv_feed.dart` | yes | yes | yes; `app_state.dart` too (`addSymbol()` validates listing keys) |
+| `lib/state/candle_feed.dart` | no | no | no |
+| `lib/screens/watchlist_screen.dart`, `symbol_search_screen.dart`, `chart_screen.dart`, `alerts_screen.dart` | yes | yes | yes (`alerts_screen.dart` one line: `titleOf()`) |
+| `lib/widgets/coin_avatar.dart` | yes (`listing:`) | no | yes, but `symbol:` kept and holding the key (no caller change) |
+| `lib/routing/app_routes.dart`, `lib/app.dart`, `lib/main.dart` | yes | yes | yes |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes |
+| `assets/sources/` (three icons) | yes | yes | yes |
+| `integration_test/src/` (groups `bybit`, `hyperliquid`, `coinbase`), `specs/014-integration-tests/data-model.md` | yes | groups only | yes (`source_groups.dart`, seven wrapper rows) |
+| `lib/widgets/indicator_sheet.dart` | yes (Design Delta) | no | no: `support(key)` kept its signature |
+| `lib/models/list_sort.dart` | no | no | yes: name sorting by the listing's symbol, not the key |
+| `lib/data/market_repository.dart` | no | no | yes: `MarketDataException.isRejection` / `telling()`, so an unknown symbol never hides an outage in a day-open batch |
 
 Diagrams: the legacy flow diagram of the watchlist (fetch → opens known? → request the missing rows → merge) is where
 gap 1 surfaced; the Spec Kit documents describe day opens per market but not what happens to a partial answer. The
@@ -82,10 +85,23 @@ contract is more precise on endpoints, message forms, keys and texts.
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (filled in after implementation)
+- Which document predicted the implementation better, and why: the Spec Kit documents. They named every file that
+  changed except `list_sort.dart` and `market_repository.dart` (`telling()`), predicted `coin_avatar.dart` and the
+  integration wrappers that the legacy document left out, and their measured service facts (one topic per Bybit
+  subscribe, Hyperliquid's silent breakage after an unknown coin, mid prices, trade-folded Coinbase candles) held in
+  the code and the integration runs. Both predicted `indicator_sheet.dart` would change; it did not. Neither predicted
+  the largest change during implementation: the Advanced Trade REST API's CORS had been measured from one origin only,
+  so the first integration run in headless Chrome (another port) failed and Coinbase REST moved to the Exchange API,
+  which also made 4 h and weekly candles synthetic. The three gaps the legacy document found (partial day-open answers,
+  mixed-case search, the Hyperliquid stream without a catalog) were all needed: each has a unit or widget test that
+  would fail without the rule.
 - What the other format caught that this one missed, before implementation: the legacy document caught three gaps
   (partial day-open answers, mixed-case search, the Hyperliquid stream without a catalog); the Spec Kit documents
   carried every service fact the legacy document only assumed (mid prices, one topic per subscribe, silent breakage by
   an unknown coin, 350-candle windows). The three gaps were folded into research D9 / D11 / D4, the data model (price
   feed) and the contract (§3 Hyperliquid, §4) on 2026-11-29, before `/speckit-tasks`.
-- Recommendation: (filled in after implementation)
+- Recommendation: keep both, as the constitution requires. For features that reach new external services, the
+  research should measure cross-origin access from more than one origin (another port, `127.0.0.1`), as the browser
+  integration run does, before the plan relies on it. The legacy document's flow diagrams keep finding the cases where
+  keys of one form meet answers of another (gap 1, and U1 of `/speckit-analyze`); that is worth one explicit question in
+  the plan template's Design Delta.
