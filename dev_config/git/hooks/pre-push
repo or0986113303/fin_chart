@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# Git pre-push hook (020 research D4, contract H3-H4): starts scripts/report_checks.sh
+# --after-push detached for the pushed heads, so their recorded local check results appear on
+# GitHub as local/<item> once GitHub has the commits (it refuses statuses before; git has no
+# post-push hook). Never blocks a push: always exits 0, at once.
+# Also prints a previous report that failed, with the command to send it again.
+#
+# FIN_CHART_REPORT_SCRIPT replaces the reporter for scripts/test_git_hooks.sh only.
+set -uo pipefail
+root="$(git rev-parse --show-toplevel)"
+report_script="${FIN_CHART_REPORT_SCRIPT:-$root/scripts/report_checks.sh}"
+log_dir="$root/.dev/logs"
+
+status_file="$log_dir/report-latest.status"
+if [ -f "$status_file" ] && ! grep -qx 'exit=0' "$status_file"; then
+  unsent="$(sed -n 's/^unsent=//p' "$status_file")"
+  echo "[pre-push] the previous report was not sent (${unsent:-see .dev/logs/report-latest.log});" \
+    "send it again with scripts/report_checks.sh <rev>" >&2
+fi
+
+heads=()
+zero="0000000000000000000000000000000000000000"
+while read -r _local_ref local_sha _remote_ref _remote_sha; do
+  [ -n "${local_sha:-}" ] && [ "$local_sha" != "$zero" ] && heads+=("$local_sha")
+done
+
+if [ "${#heads[@]}" -gt 0 ]; then
+  mkdir -p "$log_dir"
+  env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX \
+    setsid nohup bash "$report_script" --after-push "${heads[@]}" \
+    >> "$log_dir/report-push.log" 2>&1 < /dev/null &
+  echo "[pre-push] reporting the local check results of ${#heads[@]} head(s) to GitHub in the background" \
+    "(.dev/logs/report-latest.log)" >&2
+fi
+exit 0

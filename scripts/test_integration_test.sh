@@ -476,6 +476,23 @@ run_case "50 flutter drive failing without summary lines is a web build failure"
   env FAKE_DRIVE_EXIT=1 "$run_in" "$project" "$(new_state web-build)" --web-only
 run_case "51 a passing summary with a failing flutter drive is still a failure" 1 "[FAIL] web run" \
   env FAKE_DRIVE_OUTPUT="$web_pass_output" FAKE_DRIVE_EXIT=1 "$run_in" "$project" "$(new_state web-exit)" --web-only
+
+# --- A service refusing the runner's region (020 research D7)
+web_region_output="$tmp_root/web-region.txt"
+cat > "$web_region_output" <<'OUT'
+[pass] web market candles of BTCUSDT on all five intervals
+[FAIL] web bybit spot catalog and prices within 5 s: MarketDataException: status 403: The Amazon CloudFront distribution is configured to block access from your country.
+[FAIL] web coinbase spot candles: MarketDataException: status 451: Unavailable For Legal Reasons
+[FAIL] web hyperliquid perpetual candles: MarketDataException: status 500: internal error
+OUT
+region_out="$(env FAKE_DRIVE_OUTPUT="$web_region_output" FAKE_DRIVE_EXIT=1 "$run_in" "$project" \
+  "$(new_state web-region)" --web-only 2>&1)"
+check "65 a web failure with HTTP 403 or 451 is marked as a regional refusal" bash -c \
+  'grep -qF "[FAIL] web bybit spot catalog and prices within 5 s: regional refusal (HTTP 403): MarketDataException: status 403" <<< "$1" &&
+   grep -qF "[FAIL] web coinbase spot candles: regional refusal (HTTP 451): " <<< "$1"' _ "$region_out"
+check "66 other failures are not marked" bash -c \
+  'grep -qF "[FAIL] web hyperliquid perpetual candles: MarketDataException: status 500" <<< "$1" &&
+   ! grep -qF "hyperliquid perpetual candles: regional refusal" <<< "$1"' _ "$region_out"
 : > "$FAKE_CALLS"
 state="$(new_state web-nodriver)"
 run_case "52 a chromedriver that never starts is a failure naming it" 1 "[FAIL] web chromedriver" \

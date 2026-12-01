@@ -6,6 +6,11 @@ cd "${CLAUDE_PROJECT_DIR:-$(dirname "${BASH_SOURCE[0]}")/../..}" || exit 0
 
 bash scripts/session_show.sh 2>/dev/null || true
 
+# Verify pushed heads still unverified (a closed terminal, a timeout; 020 research D14), detached.
+if [ -f scripts/verify_pr_checks.sh ]; then
+  setsid nohup bash scripts/verify_pr_checks.sh > /dev/null 2>&1 < /dev/null &
+fi
+
 cat <<'EOF'
 
 [Instructions for Claude]

@@ -240,6 +240,8 @@ void main() {
         for (final folder in [
           'lib/', 'test/', 'integration_test/', 'tool/', 'specs/', //
           'scripts/', 'dev_config/', 'test_*',
+          // 020: the GitHub flow and the Flutter version pin.
+          '.github/workflows/', 'dev_config/flutter-version',
         ])
           if (!layout.contains(folder)) folder,
       ];
