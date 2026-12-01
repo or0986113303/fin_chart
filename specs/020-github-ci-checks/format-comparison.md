@@ -43,24 +43,28 @@ Alternatives considered: Spec Kit: 2–4 per decision in research D1–D11 vs Le
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `scripts/check_items.sh` | yes | yes | |
-| `scripts/check.sh` | yes | yes | |
-| `scripts/test.sh` | yes | no | |
-| `scripts/_env.sh` | yes | no | |
-| `scripts/integration_test.sh` | yes | yes | |
-| `scripts/report_checks.sh` | yes | yes | |
-| `scripts/github_protection.sh` | yes | yes | |
-| `scripts/publish_audit.sh` | yes | yes | |
-| `scripts/verify_pr_checks.sh` | yes (after analyze) | no | |
-| `integration_test/src/source_groups.dart` | yes (after analyze) | no | |
-| `dev_config/claude/hooks/session_start.sh` | yes (after analyze) | no | |
-| `scripts/test_check_report.sh` | yes | yes (unnamed) | |
-| `scripts/test_git_hooks.sh` | yes | yes | |
-| `dev_config/git/hooks/*` | yes | yes | |
-| `dev_config/flutter-version` | yes | yes (unnamed) | |
-| `.github/workflows/checks.yml` | yes | yes | |
-| `test/tool/check_items_test.dart`, `readme_test.dart` | yes | yes (unnamed) | |
-| README, CLAUDE.md, architecture, constitution | yes | yes | |
+| `scripts/check_items.sh` | yes | yes | yes (added; `--required` added during T025) |
+| `scripts/check.sh` | yes | yes | yes |
+| `scripts/test.sh` | yes | no | yes |
+| `scripts/_env.sh` | yes | no | no (changed in T010, reverted after the first GitHub run) |
+| `scripts/integration_test.sh` | yes | yes | yes |
+| `scripts/report_checks.sh` | yes | yes | yes |
+| `scripts/github_protection.sh` | yes | yes | yes |
+| `scripts/publish_audit.sh` | yes | yes | yes |
+| `scripts/verify_pr_checks.sh` | yes (after analyze) | no | yes |
+| `tool/verify_checks.dart`, `test/tool/verify_checks_test.dart` | no | no | yes (added in T025: no `jq` on the owner's machine) |
+| `scripts/check_flutter_version.sh` | no (an item, no file named) | no | yes |
+| `integration_test/src/source_groups.dart` | yes (after analyze) | no | no (the failure messages already carried the status) |
+| `dev_config/claude/hooks/session_start.sh`, `scripts/session_show.sh` | yes / no | no | yes / yes |
+| `scripts/install_dev_config.sh` | no | no | yes (its hook descriptions) |
+| `scripts/test_check_report.sh` | yes | yes (unnamed) | yes |
+| `scripts/test_git_hooks.sh`, `scripts/test_integration_test.sh` | yes / no | yes / no | yes / yes |
+| `dev_config/git/hooks/*` | yes | yes | yes (pre-commit, pre-push, check_session_log.sh; post-merge, post-commit, sync_develop.sh removed) |
+| `dev_config/flutter-version` | yes | yes (unnamed) | yes |
+| `.github/workflows/checks.yml`, `session-log.yml` | yes / no | yes / no | yes / yes (session-log moved to its own workflow in T019) |
+| `test/tool/check_items_test.dart`, `readme_test.dart` | yes | yes (unnamed) | yes |
+| `docs/history-rewrite.md` | yes (after the owner's choice A) | no | yes |
+| README, CLAUDE.md, architecture, constitution, templates, 014 contract, specs index | yes | yes (no templates) | yes |
 
 Diagrams: the legacy flow diagram shows the whole commit → push → merge path in one picture, which the Spec Kit
 documents spread over research D4, D8 and the data-model state sketch.
@@ -77,4 +81,16 @@ documents spread over research D4, D8 and the data-model state sketch.
 
 ## Verdict
 
-(after implementation)
+- **Which document predicted the implementation better**: the Spec Kit documents. They named 21 of the 25 changed
+  files or groups (4 only after `/speckit-analyze`); the legacy document named 13. The contract's rule tables turned
+  directly into test cases (115 cases in `test_check_report.sh` and `test_git_hooks.sh`, 2 in
+  `test_integration_test.sh`, 35 Dart tests), which the legacy test plan did not reach.
+- **What the other format caught that this one missed**: the legacy flow diagram showed the whole commit → push →
+  merge path at once, and its option table made the reporting trade-off (background reporter against git notes and a
+  push wrapper) easier to see than research D4. Neither format predicted the problems that only running the flow
+  found: the inherited `GIT_INDEX_FILE` and `FIN_CHART_RECORD_TREE`, the hook committed as `100644` on a
+  `core.fileMode false` mount, the job-wide variable leaking into a hook test, the CORS-less regional refusal in the
+  browser, GitHub's e-mail privacy setting refusing pushes, and the refused push confusing the verifier.
+- **Recommendation**: keep both. Add to the plan template a line asking which external services the feature depends on
+  in which region and from which machine (runner, owner), and whether file modes survive the repository's mount; both
+  questions would have caught issues before the first run.

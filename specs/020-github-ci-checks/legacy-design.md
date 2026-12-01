@@ -178,7 +178,8 @@ classDiagram
 
 ## Open Items
 
-- Whether `ci/integration-web` becomes required after its first runs (regional refusals expected for Bybit).
+- Resolved 2026-12-01 (T056): the web integration tests run only locally; on GitHub Bybit refused the runners' region on
+  every run.
 - Resolved 2026-12-01: the owner's e-mail address in the history. GitHub keeps pull request refs, so rewriting in
   place would leave the old commits fetchable; the history is rewritten to the noreply address and pushed to a new
   public repository, the old private one is renamed and kept as an archive.

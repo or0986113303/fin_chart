@@ -123,7 +123,7 @@ protection are all derived from that list (feature 020).
 | `flutter-version` | yes | yes | `local/flutter-version`, `ci/flutter-version` | `.dev/logs/flutter-version-latest.log` |
 | `github-settings` | yes | no | `local/github-settings` | `.dev/logs/github-settings-latest.log` |
 | `integration-device` | yes | no | `local/integration-device` | `.dev/logs/integration-device-latest.log` |
-| `integration-web` | yes | yes | `local/integration-web` (on GitHub some services refuse the runners' region) | `.dev/logs/integration-web-latest.log` |
+| `integration-web` | yes | no | `local/integration-web` (a market service refuses GitHub's runners' region) | `.dev/logs/integration-web-latest.log` |
 | `session-log` | no | pull requests into develop | `ci/session-log` (develop only) | `.dev/logs/session-log-latest.log` |
 
 `scripts/check.sh --list` prints the items, `scripts/check.sh --only <item>` runs one.

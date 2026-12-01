@@ -873,3 +873,50 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Commit the implementation and merge `019-fix-readme-emulator` into `develop` when the owner asks.
 2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.
+
+## 2026-12-01 Local and GitHub check flows, public repository (020)
+
+**Done**
+- 019 merged into `develop` and `main` through the old local flow (PR #1 of the old repository marked merged by the
+  push).
+- Feature `020-github-ci-checks` (spec with 7 clarifications, plan, research D1-D14, contract of 43 rules, tasks 60,
+  dual design documents; `/speckit-analyze` run four times, every finding fixed): constitution 2.2.0 (integration tests
+  on every commit, per-item reports, pull requests with green required checks, verification of development tooling).
+- One item list `scripts/check_items.sh` (16 items) drives: `scripts/check.sh` (every local item for every commit, the
+  integration tests on the emulator and in headless Chrome included, `--only`, `--list`, results recorded by tree in
+  `.dev/checks/`); `.github/workflows/checks.yml` (one `ci/<item>` job per item, pinned Flutter from
+  `dev_config/flutter-version`, GitHub-owned actions pinned by SHA, no secrets) and `session-log.yml` (`ci/session-log`
+  for pull requests into `develop`); the reports (`pre-push` -> `scripts/report_checks.sh`, one `local/<item>` status per
+  item, 17 s after a push in practice); the protection (`scripts/github_protection.sh`, applied to `develop` and `main`;
+  the `github-settings` item compares it on every commit).
+- Verification without a person: `scripts/verify_pr_checks.sh` + `tool/verify_checks.dart` check every pushed head's
+  required contexts, the time to `ci/*` (4-6 min) and `local/*` (15-18 s), and that GitHub blocks exactly when a
+  required check is not green (V3 confirmed on PR #1 of the new repository).
+- Removed with the owner's approval: the merge-only integration step and session-log check of the pre-commit hook, the
+  merge hook tests that covered them, `sync_develop.sh` with post-merge / post-commit.
+- The repository was published: history rewritten to the owner's GitHub noreply address in a mirror (git filter-repo,
+  `refs/pull/*` dropped, the audit test's planted password literal replaced), audited (0 findings in 165 commits,
+  1 260 blobs, also on what GitHub serves), pushed to a new public `fin_chart`; the old private one is
+  `fin_chart-archive`; local `origin`, branches and `user.email` switched (`docs/history-rewrite.md` with the SHA map).
+- Trial findings fixed on the way: the inherited `GIT_INDEX_FILE` (a `git commit -a` failed tests) and
+  `FIN_CHART_RECORD_TREE` reaching the items; a job-wide CI variable putting dart back on a hook test's `PATH`;
+  `pre-push` committed as `100644` (`core.fileMode false` on `/mnt/e`; case 33 checks every hook); a refused push
+  confusing the verifier; GitHub's e-mail privacy setting refusing a push (noreply address).
+- Owner decisions: timing tests required locally only (D6); after the trial the web integration tests run only locally
+  (T056: Bybit refuses the runners' region every time); the item results are reported one by one.
+- Documents: README "Checks: local and on GitHub" with the item table (tested against the list), CLAUDE.md (commands,
+  logs, "Git Branches" rewritten), `specs/architecture.md`, the 014 contract note, `specs/README.md`,
+  `format-comparison.md` with the Verdict.
+
+**Status**
+- Branch `020-github-ci-checks` on the new public repository, pull request #1 into `develop` (ready). Every commit of
+  the branch passed the full check in the pre-commit hook (16 items, both integration platforms); the required `ci/*`
+  checks pass on GitHub; `ci/test-timing` is informational and fails on slower runners as expected.
+- Assertion report: the changes to `scripts/test_git_hooks.sh` (approved in T026) are shell tests outside its scope;
+  the Dart assertions changed on the branch are its own new tests. Lock file: no change.
+- After this note `ci/session-log` passes; the merge is made on GitHub when every required check is green.
+
+**Next**
+1. Merge pull request #1 on GitHub when the owner asks (`gh pr merge 1 --merge`), then `git pull` on `develop`.
+2. Decide what to do with `fin_chart-archive` (keep private or delete).
+3. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.

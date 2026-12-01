@@ -252,9 +252,9 @@ required check is not green); `publish_audit.sh --repo` on the public repository
 - [X] T039 [US3] Create `scripts/github_protection.sh` (P1–P3; research D5; `--check` exit 3 when GitHub is unreachable): builds `Required check set.contexts`,
   `Required check set.strict`, `Required check set.enforce_admins` and the pull request rules (data-model.md) from
   `scripts/check_items.sh`
-- [ ] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
-- [ ] T041 [US3] With the owner's approval, install `git-filter-repo` (`uv tool install git-filter-repo`; research
+- [X] T041 [US3] With the owner's approval, install `git-filter-repo` (`uv tool install git-filter-repo`; research
   D13); push every local branch not on `origin` (research D13 step 1)
 - [X] T042 [US3] Rewrite a mirror clone in `.dev/publish/` to the owner's noreply address and drop `refs/pull/*`
   (research D13 steps 2–4); run `scripts/publish_audit.sh --repo .dev/publish/fin_chart.git` and show the owner the
@@ -302,7 +302,7 @@ automatically
 - [X] T052 [US4] CLAUDE.md: "Common Commands" (new scripts, `check.sh --only / --list`), "Development Workflow" and
   "Git Branches" rewritten for per-commit checks, reports, verification, pull requests merged on GitHub and no
   `develop` sync, the architecture lines of the new scripts and `.github/`, and the new logs in `CLAUDE.md`
-- [ ] T053 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T053 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 ---
@@ -311,16 +311,16 @@ automatically
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T054 Update `specs/architecture.md` as listed in plan.md Design Delta: principle row "Automated verification
+- [X] T054 Update `specs/architecture.md` as listed in plan.md Design Delta: principle row "Automated verification
   only", the tooling component diagram, a Decision Log entry for 020
-- [ ] T055 [P] Add a note to `specs/014-integration-tests/contracts/integration-run.md` "Merge hook" pointing to 020
+- [X] T055 [P] Add a note to `specs/014-integration-tests/contracts/integration-run.md` "Merge hook" pointing to 020
   (per-commit runs), and add 020 to the index in `specs/README.md`
-- [ ] T056 With the trial results of research.md, ask the owner whether `ci/integration-web` becomes required; apply the
+- [X] T056 With the trial results of research.md, ask the owner whether `ci/integration-web` becomes required; apply the
   answer in `scripts/check_items.sh` (and `scripts/github_protection.sh --apply` if it changes)
-- [ ] T057 Dual design documents: update `format-comparison.md` with what the implementation actually changed and the
+- [X] T057 Dual design documents: update `format-comparison.md` with what the implementation actually changed and the
   Verdict; record divergences in the Decision Log of `legacy-design.md`
-- [ ] T058 Update `CLAUDE.md` if commands, conventions or the architecture summary changed since T052
-- [ ] T059 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T058 Update `CLAUDE.md` if commands, conventions or the architecture summary changed since T052
+- [X] T059 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
 - [ ] T060 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass; push, and merge the 020 pull request on
   GitHub when the owner asks and every required check is green

@@ -71,14 +71,6 @@ jobs:
           git config --global user.email "checks@example.invalid"
           git config --global init.defaultBranch main
 
-      - name: Chrome and chromedriver for the web integration tests
-        if: matrix.item == 'integration-web'
-        run: |
-          sudo mkdir -p /etc/opt/chrome/policies/managed
-          echo '{"NotificationsAllowedForUrls": ["http://localhost:*"]}' |
-            sudo tee /etc/opt/chrome/policies/managed/fin_chart_tests.json
-          echo "FIN_CHART_CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"
-
       - name: ci/${{ matrix.item }}
         run: bash scripts/check.sh --only "${{ matrix.item }}"
 

@@ -37,7 +37,7 @@ holds README's check table, the workflow file and the list together.
 | `added-checks-time` | yes | no (budget of the owner's machine) | `local/added-checks-time` |
 | `flutter-version` (new, D3) | yes | yes | both |
 | `integration-device` | yes | no (emulator) | `local/integration-device` |
-| `integration-web` | yes | yes (D7) | `local/integration-web`; `ci/integration-web` after the trial (D7) |
+| `integration-web` | yes | no (D7: after the trial, owner decision) | `local/integration-web` |
 | `session-log` | no | pull requests into `develop` (own job, not in the matrix) | `ci/session-log` on `develop` (D9) |
 | `github-settings` (new, D14; listed once protection is applied) | yes | no (needs the owner's admin sign-in) | `local/github-settings` |
 
@@ -64,14 +64,14 @@ and `main`), with `concurrency: <workflow>-<ref>` and `cancel-in-progress: true`
 2. `check` (matrix over the items, `fail-fast: false`, job `name: ci/${{ matrix.item }}`): installs the pinned Flutter
    (D3), runs `scripts/check.sh --only <item>`, prints the same failure summary as locally, uploads `.dev/logs/` as an
    artifact (FR-003).
-3. `integration-web` (`name: ci/integration-web`): Flutter, the runner's Chrome and chromedriver, the policy file
+3. (Until T056; the web integration tests then moved to the local flow.) `integration-web` (`name: ci/integration-web`): Flutter, the runner's Chrome and chromedriver, the policy file
    written with `sudo`, `scripts/integration_test.sh --web-only`, logs uploaded.
 4. `session-log` (`name: ci/session-log`) in its own workflow `.github/workflows/session-log.yml`, triggered only by
    pull requests into `develop`: `check_session_log.sh --base <base sha> --head <head sha>`. (Changed during
    implementation: inside `checks.yml` the job would be skipped on every push, and GitHub counts a skipped required
    check as passed, so a push run could hide a failing pull-request run of the same commit.)
 
-`ci/integration-web` is a matrix job like the others; a step limited to that item writes the Chrome policy and
+Until T056, `ci/integration-web` was a matrix job like the others; a step limited to that item writes the Chrome policy and
 points `FIN_CHART_CHROMEDRIVER` at the runner's chromedriver.
 
 Only GitHub's own actions are used (`actions/checkout`, `actions/cache`, `actions/upload-artifact`), pinned by commit
@@ -178,7 +178,7 @@ GitHub (loses the information); larger budgets on CI (a weakened check).
 
 ## D7. Web integration tests on GitHub
 
-**Decision**: `ci/integration-web` runs `scripts/integration_test.sh --web-only` on `ubuntu-latest` (Chrome and a
+**Decision** (for the trial; see the outcome below): `ci/integration-web` runs `scripts/integration_test.sh --web-only` on `ubuntu-latest` (Chrome and a
 matching chromedriver are preinstalled; the workflow writes the policy file with `sudo` and points
 `FIN_CHART_CHROMEDRIVER` at the runner's chromedriver). It starts **not required**. The first runs of the
 implementation are the trial: the result per group is recorded in this file (Trial section, filled during
@@ -193,6 +193,11 @@ Risk known before the trial: Bybit refuses requests from the United States, wher
 Found in the first run (2026-12-01): in a browser the refusal is not visible as HTTP 403. CloudFront's block page has
 no CORS header, so the fetch fails as a network error ("Failed to fetch") and the 403 / 451 marking cannot see it;
 the marking still covers the device run and any service whose refusal carries CORS headers.
+
+**Outcome of the trial (T056, owner decision 2026-12-01)**: the web integration tests left GitHub (`where: local`): the
+`bybit` group failed on every run because the service refuses the runners' region, Coinbase hit public rate limits
+shared with other users of the runners, and the notification test failed intermittently in the runner's Chrome. Kept
+as a required local check (`local/integration-web`); the workflow has no Chrome step any more.
 
 **Rationale**: FR-013, US1 scenario 6.
 
@@ -366,9 +371,9 @@ checks finish).
 
 | Run | Commit | `ci/integration-web` groups failing | Cause | Owner decision |
 | --- | --- | --- | --- | --- |
-| [46587012426](https://github.com/or0986113303/fin_chart/actions/runs/46587012426) (push), 46587012591 (pull request) | `e388859` | `bybit` REST: spot and perpetual catalog, candles, day opens, and its negative control (7 of 11; the WebSocket cases pass); `notifier-web`: "a shown notification is listed by the service worker" (no active service worker) | Bybit refuses the runner's region, seen by the browser as "Failed to fetch"; the service worker is not active yet in the runner's headless Chrome (passes locally) | (T056) |
+| [46587012426](https://github.com/or0986113303/fin_chart/actions/runs/46587012426) (push), 46587012591 (pull request) | `e388859` | `bybit` REST: spot and perpetual catalog, candles, day opens, and its negative control (7 of 11; the WebSocket cases pass); `notifier-web`: "a shown notification is listed by the service worker" (no active service worker) | Bybit refuses the runner's region, seen by the browser as "Failed to fetch"; the service worker is not active yet in the runner's headless Chrome (passes locally) | runs locally only (owner decision 2026-12-01, T056) |
 
-| [46589759443](https://github.com/or0986113303/fin_chart/actions/runs/46589759443) (push) and the pull request run | `623d6ab` | `bybit` REST as before (7); `coinbase` "spot candles of BTC-USD on all five intervals": HTTP 429 "Public rate limit"; `notifier-web` passed this time | the region refusal is stable; the notifier failure is intermittent on the runner; hosted runners share IP addresses, so public rate limits are hit by others' traffic | (T056) |
+| [46589759443](https://github.com/or0986113303/fin_chart/actions/runs/46589759443) (push) and the pull request run | `623d6ab` | `bybit` REST as before (7); `coinbase` "spot candles of BTC-USD on all five intervals": HTTP 429 "Public rate limit"; `notifier-web` passed this time | the region refusal is stable; the notifier failure is intermittent on the runner; hosted runners share IP addresses, so public rate limits are hit by others' traffic | runs locally only (owner decision 2026-12-01, T056) |
 
 Other results of the first run, recorded for SC-002 / FR-012:
 

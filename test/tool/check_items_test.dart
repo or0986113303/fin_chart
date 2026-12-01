@@ -74,12 +74,14 @@ void main() {
       expect(names, expected);
       expect(names, isNot(contains('session-log')));
       expect(names, isNot(contains('integration-device')));
-      expect(names, contains('integration-web'));
+      // Owner decision 2026-12-01 (020 T056): the web integration tests run locally only.
+      expect(names, isNot(contains('integration-web')));
     });
 
     test('the timing tests and web integration are not required on GitHub', () {
       final byName = {for (final item in listItems()) item.name: item};
       expect(byName['test-timing']!.required, 'local');
+      expect(byName['integration-web']!.where, 'local');
       expect(byName['integration-web']!.required, 'local');
       expect(byName['session-log']!.where, 'ci-pr-develop');
       expect(byName['session-log']!.required, 'ci');
@@ -230,12 +232,14 @@ void main() {
           contains(r'run: bash scripts/check.sh --only "${{ matrix.item }}"'));
     });
 
-    test('W3: the web integration tests and the session-log rule have checks',
+    test('W3: the session-log rule has its check; no integration run on GitHub',
         () {
+      // Owner decision 2026-12-01 (020 T056): the web integration tests left GitHub
+      // (the runners' region is refused by a market service on every run).
       final ciItems =
           (jsonDecode(runItems(['--ci-json'])) as List<dynamic>).cast<String>();
-      expect(ciItems, contains('integration-web'));
-      expect(checksText(), contains("if: matrix.item == 'integration-web'"));
+      expect(ciItems, isNot(contains('integration-web')));
+      expect(checksText(), isNot(contains('integration')));
       final text = sessionLogText();
       expect(text, contains('name: ci/session-log'));
       expect(text, contains('pull_request:\n    branches: [develop]'));

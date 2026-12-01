@@ -755,6 +755,10 @@ Done: `018-more-market-sources` (Bybit spot and perpetual, Hyperliquid spot and 
 identified by listing keys without migrating stored data; search across every market; prices, live data, day opens and alerts per
 market, one failing market affecting only itself).
 
+Done: `020-github-ci-checks` (one check item list; every local item, integration tests included, on every commit and
+reported to GitHub per item; `ci/<item>` checks on GitHub; protected `develop` / `main` merged through pull requests with
+every required check green; the GitHub side verified by scripts; published as a new public repository).
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
 3. Further markets (stocks, other exchanges): each a `MarketRepository` plus a `Market` value and its source icon.

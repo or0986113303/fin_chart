@@ -22,7 +22,7 @@ Items of 020 (research D1): `analyze`, `test`, `test-timing`, `language`, `langu
 `emulator-script-tests`, `device-script-tests`, `integration-script-tests`, `git-hook-tests`, `check-report-tests`
 (own budget `FIN_CHART_CHECK_REPORT_BUDGET`, default 20 s, research D10), `added-checks-time` (derived: the time of
 `integration-script-tests` and `git-hook-tests`, budget `FIN_CHART_ADDED_CHECKS_BUDGET`, default 20 s, unchanged),
-`flutter-version`, `integration-device`, `integration-web`, `session-log` (`where: ci-pr-develop`, `required: ci`),
+`flutter-version`, `integration-device`, `integration-web` (`where: local` after the trial, T056), `session-log` (`where: ci-pr-develop`, `required: ci`),
 and, once protection is applied, `github-settings` (`where: local`, `required: local`, research D14). Validation: names
 unique; `required` never names a side the item does not run on (`required: ci` needs `where: ci|both|ci-pr-develop`,
 `required: local` needs `where: local|both`).

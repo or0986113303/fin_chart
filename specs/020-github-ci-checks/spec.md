@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-01
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "unit tests and integration tests: separate the test workflow on GitHub from the local
 test flow, and submit check items so that the GitHub side can confirm them" (given in Traditional Chinese).
@@ -60,6 +60,9 @@ Facts that bound the design:
 - Q: The protection comparison needs GitHub on every commit; what happens when GitHub is unreachable? → A: the item is
   marked "not verified": the commit proceeds, but that item has no recorded result, so the pull request shows it
   missing and stays blocked until it is checked again (FR-014, FR-017).
+- Q: After the trial runs, does the web integration check stay on GitHub? → A: no; a market service refuses the hosted
+  runners' region on every run, so the web integration tests run only locally (`local/integration-web`, required);
+  FR-013 changed accordingly (owner decision 2026-12-01, T056).
 - Q: Are the local results reported as two grouped checks (full check, integration tests) or item by item? → A: item
   by item: every step of the full check and each integration platform is its own local check, and all of them are
   required (FR-006, FR-009).
@@ -92,9 +95,8 @@ with a deliberately failing unit test: only the unit-test check fails; fix it an
    they reach the same verdict (the GitHub flow runs the same scripts, not a second copy of the rules).
 5. **Given** two commits are pushed in quick succession to one branch, **When** the second arrives, **Then** the
    checks still running for the first may be cancelled, and the result shown is for the newest commit.
-6. **Given** a branch is pushed, **When** the GitHub flow runs, **Then** the web integration tests run in a headless
-   browser on GitHub as their own check, apart from the regular checks, and a refusal by a service in the runners'
-   region is reported as such in its summary.
+6. **Given** a branch is pushed, **When** the GitHub flow runs, **Then** no GitHub check depends on a real market
+   service (the web integration tests ran on GitHub during the trial and were moved to the local flow, FR-013).
 
 ---
 
@@ -188,8 +190,8 @@ the GitHub workflow or the scripts, or the reverse.
 
 ### Edge Cases
 
-- A service used by the integration tests refuses requests from the hosted runners' region: the web integration tests
-  run on GitHub as their own check (`ci/integration-web`), so a regional refusal never turns the regular checks red.
+- A service used by the integration tests refuses requests from the hosted runners' region: the trial showed it on
+  every run, so the integration tests run only locally (FR-013) and no GitHub check depends on a service's region.
 - The timing tests (`*_perf_test.dart`) have budgets measured on the owner's machine; on a slower hosted runner they
   could fail without a code change. They must not be loosened (Constitution III); the GitHub flow either runs them as a
   separate check whose result is clearly attributed to the runner, or leaves them to the local flow, decided in the plan
@@ -269,8 +271,10 @@ the GitHub workflow or the scripts, or the reverse.
   where its output is; an automated test MUST fail when the table and the workflow or scripts disagree.
 - **FR-012**: No check is weakened or skipped to make the GitHub flow pass (Constitution III): a test that fails on a
   clean machine is fixed or reported to the owner, not excluded.
-- **FR-013**: The GitHub workflow MUST run the web integration tests (headless Chrome, real services) as their own
-  check, separate from the regular checks; the Android emulator integration tests stay in the local flow.
+- **FR-013**: The integration tests (Android emulator and headless Chrome, real services) MUST run in the local flow
+  and be reported and required as local checks; after the trial runs the web part was taken off GitHub (owner decision
+  2026-12-01: a market service refuses the hosted runners' region on every run), so no GitHub check depends on a
+  service's regional policy.
 - **FR-014**: Merges into `develop` and `main` MUST be made on GitHub through pull requests; the session-log handoff
   requirement MUST keep working under the protection of FR-009 (as a check GitHub requires for pull requests into
   `develop`), without bypassing it; the "develop follows main" fast-forward is dropped, since it would push to a
@@ -340,7 +344,7 @@ the GitHub workflow or the scripts, or the reverse.
 - GitHub-hosted Linux runners are used; no self-hosted runner on the owner's machine (in a public repository it would
   run code from pull requests on the owner's machine).
 - The Android emulator integration tests stay in the local flow; their result reaches GitHub only through the local
-  check reports of User Story 2. The web integration tests run both locally and on GitHub.
+  check reports of User Story 2. The web integration tests ran on GitHub during the trial only (FR-013).
 - A local report is a statement made with the owner's GitHub sign-in; GitHub cannot verify that the tests really ran.
   This is accepted: the repository has a single maintainer, and the reports are protected by the commit binding of
   FR-007, not by cryptography.
