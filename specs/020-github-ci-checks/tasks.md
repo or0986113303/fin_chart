@@ -83,7 +83,8 @@ changes by hand after a Spec Kit upgrade.
   and exits 0 only when all pass; the integration items show `not run` after an earlier failure while the other items
   still run; `--only <item>` runs one item, unknown item exits 2; `--fix` reaches the analyzer item;
   `added-checks-time` sums only the integration-script and git-hook tests; `check-report-tests` fails over its own
-  budget
+  budget; an item exiting 3 for "GitHub unreachable" (the later `github-settings`) shows `not verified`, does not fail
+  the run and gets no record line (P4)
 - [ ] T007 [P] Shell tests in `scripts/test_check_report.sh` for the `flutter-version` item: equal versions pass;
   a different `frameworkVersion` fails naming both (fake `flutter --version --machine`)
 - [ ] T008 Create `scripts/check_items.sh` with the items, fields and order of data-model.md "Check item"
@@ -175,8 +176,9 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
 - [ ] T025 [P] [US2] Cases V1–V4 in `scripts/test_check_report.sh` with a fake `gh` answering recorded GitHub
   responses: a head missing a required context, a `ci/*` completion after 15 minutes, a `local/*` status after 60 s,
   `mergeStateStatus` disagreeing with the contexts, each fails with the fields of data-model.md "Verification record"
-  (`sha`, `missing`, `ci_minutes`, `local_seconds`, `blocked_ok`); heads still running are left for later; a `gh`
-  failure is logged only
+  (`sha`, `missing`, `ci_minutes`, `local_seconds`, `blocked_ok`, `verified`); an unprotected base records
+  `not protected` and skips V3; the newest head is waited for up to `FIN_CHART_VERIFY_WAIT`, then left `verified: no`
+  for the next run; a `gh` failure is logged only
 - [ ] T026 [US2] List every case of `scripts/test_git_hooks.sh` that tests the merge-only integration step, the
   merge-time session-log check or `sync_develop.sh`, with the reason each goes or changes (H1–H5), and get the owner's
   approval (Constitution III); then rewrite the hook cases: every commit (merges included) runs the full item list and
@@ -195,13 +197,15 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   detached), `--run`, repository from `origin`, `FIN_CHART_GH`, `.dev/logs/report-latest.{log,status}`
 - [ ] T029 [US2] Create `scripts/verify_pr_checks.sh` (V1–V4; research D14): write `Verification record.sha`,
   `Verification record.missing`, `Verification record.ci_minutes`, `Verification record.local_seconds`,
-  `Verification record.blocked_ok` (data-model.md) to `.dev/logs/verify-latest.{log,status}`
+  `Verification record.blocked_ok`, `Verification record.verified` (data-model.md) to
+  `.dev/logs/verify-latest.{log,status}`, waiting for the newest head (V1) and skipping V3 on an unprotected base
 - [ ] T030 [US2] Simplify `dev_config/git/hooks/pre-commit` to run `scripts/check.sh` for every commit (H1, H2; research
   D10) and create `dev_config/git/hooks/pre-push` (H3, H4)
 - [ ] T031 [US2] Remove `dev_config/git/hooks/post-merge`, `post-commit` and `sync_develop.sh` (H5; research D8; the
   owner approved the matching test cases in T026)
 - [ ] T032 [US2] Show an unsent or failed report (`report-latest.status`) and a failed verification
-  (`verify-latest.status`) with the resend command in `dev_config/claude/hooks/session_start.sh`, then run
+  (`verify-latest.status`) with the resend command in `dev_config/claude/hooks/session_start.sh`, and start
+  `scripts/verify_pr_checks.sh` detached there for heads still `verified: no`; then run
   `scripts/install_dev_config.sh -y`
 - [ ] T033 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
@@ -231,7 +235,7 @@ required check is not green); `publish_audit.sh --repo` on the public repository
   `Required check set.contexts` for `develop` (with `ci/session-log`) and `main` (without), `Required check set.strict`
   `true` / `false`, `Required check set.enforce_admins` `true`, pull requests with 0 approvals, no force pushes or
   deletions (data-model.md), and prints the difference; `--apply` sends both PUTs; `--check` exits 1 on a difference,
-  0 when equal
+  0 when equal, 3 when the fake `gh` is offline or signed out
 - [ ] T037 [P] [US3] Dart test in `test/tool/check_items_test.dart`: the required contexts of
   `scripts/github_protection.sh --show` (fake `gh`) equal the required items of `scripts/check_items.sh --list`
   (FR-009)
@@ -239,7 +243,7 @@ required check is not green); `publish_audit.sh --repo` on the public repository
 ### Implementation for User Story 3
 
 - [ ] T038 [US3] Create `scripts/publish_audit.sh` (A1–A3; research D11)
-- [ ] T039 [US3] Create `scripts/github_protection.sh` (P1–P3; research D5): builds `Required check set.contexts`,
+- [ ] T039 [US3] Create `scripts/github_protection.sh` (P1–P3; research D5; `--check` exit 3 when GitHub is unreachable): builds `Required check set.contexts`,
   `Required check set.strict`, `Required check set.enforce_admins` and the pull request rules (data-model.md) from
   `scripts/check_items.sh`
 - [ ] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until

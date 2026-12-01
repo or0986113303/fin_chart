@@ -35,7 +35,7 @@ the index.
 | --- | --- |
 | file name `<tree>` | `git write-tree` of the index the results belong to |
 | `item` | check item name |
-| `state` | `success` or `failure` (an item not reached after an earlier failure has no line) |
+| `state` | `success` or `failure` (an item not reached after an earlier failure has no line; `github-settings` marked `not verified` because GitHub was unreachable has no line either) |
 | `summary` | one line, ≤ 140 characters: counts and duration (`412 tests, 3m40s`; `0 issues`; `web: 47 passed, 61s`) |
 | `time` | ISO 8601 UTC end time |
 
@@ -75,7 +75,8 @@ list of `sha:item`).
 | `missing` | required contexts absent on it (SC-004) |
 | `ci_minutes` | push → last `ci/*` completion; fails above 15 (SC-001) |
 | `local_seconds` | push → last `local/*` status; fails above 60 (SC-006) |
-| `blocked_ok` | GitHub's `mergeStateStatus` is `BLOCKED` exactly when a required context is not `success` (SC-005) |
+| `blocked_ok` | GitHub's `mergeStateStatus` is `BLOCKED` exactly when a required context is not `success` (SC-005); `not protected` when the base branch has no protection |
+| `verified` | `yes` once all checks above ran for the head; heads with `no` are verified again by the next run (newest head after its `ci/*` finish, or at session start) |
 
 The push time per pushed head is written by the reporter (`.dev/checks/pushes.tsv`: `sha<TAB>push time`).
 

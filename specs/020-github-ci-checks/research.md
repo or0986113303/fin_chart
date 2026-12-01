@@ -304,14 +304,21 @@ fake-`gh` tests of each script:
 - **`github-settings` item** (local, required): `scripts/github_protection.sh --check` compares GitHub's protection of
   `develop` and `main` with the planned one; any difference fails the commit (SC-005: direct pushes refused, pull
   requests required, the required contexts, `enforce_admins`). Added to the item list in the task that applies the
-  protection, so it never fails before protection exists.
+  protection, so it never fails before protection exists. When GitHub cannot be reached or `gh` is not signed in, the
+  item is `not verified` (owner decision 2026-12-01, option 2 of the second analysis): the commit proceeds, the result
+  table says so, and the record of the tree gets no line for it, so `local/github-settings` is missing on GitHub and
+  the pull request stays blocked until `scripts/report_checks.sh --run` checks it again. Nothing is treated as passed.
 - **`scripts/verify_pr_checks.sh`**, started detached by the reporter after it has posted (so after every push): for
-  the branch's open pull request, every head pushed earlier whose `ci/*` checks have completed is checked for
+  the branch's open pull request, every pushed head whose `ci/*` checks have completed is checked for; the newest head
+  is waited for (poll every 30 s, at most 20 minutes) so the head that is finally merged is verified too, and
+  `session_start.sh` runs it again for heads still unverified (a closed terminal, a timeout); the checks are
   (a) every required context present (SC-004),
   (b) the time from the push to the last `ci/*` completion ≤ 15 minutes (SC-001, GitHub's check-run timestamps against
   the push time the reporter recorded),
   (c) the time from the push to the last `local/*` status ≤ 1 minute (SC-006, status `created_at`),
-  (d) `mergeStateStatus` is `BLOCKED` exactly when a required context is missing, pending or failing (SC-005).
+  (d) `mergeStateStatus` is `BLOCKED` exactly when a required context is missing, pending or failing (SC-005); on a
+  branch without protection (before it is applied) (d) is recorded `not protected` and skipped, the other checks still
+  apply, and `github-settings` is what requires the protection to exist.
   Results go to `.dev/logs/verify-latest.{log,status}`; `session_start.sh` shows a failure. Its rules are tested with a
   fake `gh` answering recorded GitHub responses.
 - **SC-002, SC-003 by construction**: the workflow runs `scripts/check.sh --only <item>` and nothing else per item

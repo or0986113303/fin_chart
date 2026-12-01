@@ -57,6 +57,9 @@ Facts that bound the design:
   history with the author and committer set to the owner's GitHub noreply address and publish it as a **new** public
   repository (no old pull request refs); the current private repository is kept as an archive until the owner decides;
   future commits use the noreply address (FR-010, FR-016).
+- Q: The protection comparison needs GitHub on every commit; what happens when GitHub is unreachable? → A: the item is
+  marked "not verified": the commit proceeds, but that item has no recorded result, so the pull request shows it
+  missing and stays blocked until it is checked again (FR-014, FR-017).
 - Q: Are the local results reported as two grouped checks (full check, integration tests) or item by item? → A: item
   by item: every step of the full check and each integration platform is its own local check, and all of them are
   required (FR-006, FR-009).
@@ -73,9 +76,9 @@ check links to its output.
 **Why this priority**: it is the core of the request; it also catches what the local hooks miss (a machine without the
 hooks, an edit made on GitHub, a file that exists only in the owner's working tree).
 
-**Independent Test**: push a branch with a deliberately failing unit test: the pull request shows the unit-test check
-failed with a link to the failure; fix it and push: the same check turns green. Push a branch with an analyzer warning:
-only the analyzer check fails.
+**Independent Test**: verified automatically: the workflow runs exactly the single-item command per check and that
+command runs exactly one item, so a broken item reddens only its own check. Supplementary demonstration: push a branch
+with a deliberately failing unit test: only the unit-test check fails; fix it and push: it turns green.
 
 **Acceptance Scenarios**:
 
@@ -120,12 +123,12 @@ integration check (a result never carries over to another commit).
 3. **Given** the pre-commit hook passed the full check and the integration tests for commit C (FR-015) and C is
    pushed, **When** the push runs, **Then** the pull request shows every local check item passing on C, one check
    per item, without any extra command.
-6. **Given** one item of a local run failed (for example the language check) while the others passed, **When** the
+4. **Given** one item of a local run failed (for example the language check) while the others passed, **When** the
    results are reported, **Then** only that item's local check is red and its summary names the failure; the other
    items are green.
-4. **Given** the working tree had uncommitted changes when the local check ran, **When** results are reported,
+5. **Given** the working tree had uncommitted changes when the local check ran, **When** results are reported,
    **Then** no result is reported for a commit whose content differs from what was checked.
-5. **Given** GitHub cannot be reached or the owner is not signed in, **When** a report is attempted, **Then** the local
+6. **Given** GitHub cannot be reached or the owner is not signed in, **When** a report is attempted, **Then** the local
    flow (commit, push) is not blocked; the owner is told the report was not sent and how to send it again.
 
 ---
@@ -141,9 +144,10 @@ checks. Changes reach
 **Why this priority**: it is what the owner asked for ("a PR must have a fully passing local test report"); without
 it the reported checks are information only.
 
-**Independent Test**: open a pull request whose head has no local integration report: GitHub shows the merge blocked
-and names the missing check; run the integration tests, push: the check appears and, with every other check green, the
-merge is allowed. Try to push a commit directly to `develop`: GitHub refuses it.
+**Independent Test**: verified automatically: every local commit compares GitHub's protection with the planned one,
+and every pushed head is checked for GitHub calling the pull request blocked exactly when a required check is not
+green (FR-017). Supplementary demonstration: a pull request whose head has no local integration report is blocked;
+after the report it can be merged; a direct push to `develop` is refused.
 
 **Acceptance Scenarios**:
 
@@ -184,9 +188,8 @@ the GitHub workflow or the scripts, or the reverse.
 
 ### Edge Cases
 
-- A service used by the integration tests refuses requests from the hosted runners' region: those tests are not part
-  of the GitHub flow (or are reported as a separate, clearly named check), so a regional refusal never turns the
-  regular checks red.
+- A service used by the integration tests refuses requests from the hosted runners' region: the web integration tests
+  run on GitHub as their own check (`ci/integration-web`), so a regional refusal never turns the regular checks red.
 - The timing tests (`*_perf_test.dart`) have budgets measured on the owner's machine; on a slower hosted runner they
   could fail without a code change. They must not be loosened (Constitution III); the GitHub flow either runs them as a
   separate check whose result is clearly attributed to the runner, or leaves them to the local flow, decided in the plan
@@ -200,7 +203,7 @@ the GitHub workflow or the scripts, or the reverse.
   "develop follows main" fast-forward of `sync_develop.sh` were built for local merges and direct pushes. The plan
   states the new flow (for example: the branch is brought up to date with its target first, so the reported checks
   of its head cover exactly what the merge produces; the merge is made on GitHub; the session-log requirement becomes a
-  check GitHub can see) and how `develop` follows `main` after a release, without weakening any of today's checks.
+  check GitHub can see) and that `develop` no longer follows `main` (FR-014), without weakening any of today's checks.
 - The web integration tests on GitHub depend on real services that may refuse the runners' region or be briefly
   down: their check is separate from the regular checks, and whether it is required is decided by the owner from a
   trial run recorded in the plan; a regional refusal is reported as such, not as a code failure.
@@ -269,7 +272,10 @@ the GitHub workflow or the scripts, or the reverse.
   requirement MUST keep working under the protection of FR-009 (as a check GitHub requires for pull requests into
   `develop`), without bypassing it; the "develop follows main" fast-forward is dropped, since it would push to a
   protected branch: `develop` and `main` may differ by `main`'s merge commits (owner-confirmed design, 2026-12-01); the
-  local flow (pre-commit checks, logs in `.dev/logs/`) keeps working when GitHub is unreachable.
+  local flow (pre-commit checks, logs in `.dev/logs/`) keeps working when GitHub is unreachable: the one item that
+  needs GitHub (the protection comparison of FR-017) is then marked "not verified" instead of passing or failing, the
+  commit proceeds, and that item gets no recorded result, so the pull request shows it missing until it is checked
+  again (owner decision 2026-12-01).
 - **FR-015**: The pre-commit hook MUST run the full check and then the integration tests (Android emulator and
   headless Chrome) for every commit, and cancel the commit when either fails, as the merge hook did for merges until
   now; the local merge-only integration step is removed, since no merge into `develop` or `main` is made locally.
@@ -280,11 +286,12 @@ the GitHub workflow or the scripts, or the reverse.
   local git identity uses the noreply address, and a table maps every commit SHA cited in `docs/` and `specs/` to its
   new SHA.
 - **FR-017**: The GitHub side of the flow MUST be verified without a person: on every local commit, the protection of
-  `develop` and `main` on GitHub is compared with the planned one (a difference fails the commit); after every push,
-  each earlier pushed head of the branch's pull request is checked for every required context, the time GitHub took
+  `develop` and `main` on GitHub is compared with the planned one (a difference fails the commit; GitHub unreachable →
+  "not verified", FR-014); after every push, every pushed head of the branch's pull request, the newest included once
+  its GitHub checks have finished, is checked for every required context, the time GitHub took
   to show the `ci/*` results (SC-001) and the `local/*` reports (SC-006), and that GitHub calls the pull request
-  blocked exactly when a required check is not green (SC-005); the outcome is logged and shown at the next session
-  start.
+  blocked exactly when a required check is not green (SC-005, only where the branch is protected); the outcome is
+  logged and shown at the next session start.
 
 ### Key Entities
 

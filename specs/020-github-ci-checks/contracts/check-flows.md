@@ -50,15 +50,16 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | --- | --- | --- |
 | P1 | `--show` (default) prints the protection JSON of `develop` and `main` built from the item list (data-model "Required check set") and the difference to GitHub's current protection | `scripts/test_check_report.sh` (fake `gh`) |
 | P2 | `--apply` PUTs both; `enforce_admins: true`, pull requests required with 0 approvals, no force pushes, no deletions | same |
-| P3 | `--check` exits 1 and prints the difference when GitHub's protection differs from the planned one, 0 when equal; it is the command of the `github-settings` item | same |
+| P3 | `--check` exits 1 and prints the difference when GitHub's protection differs from the planned one, 0 when equal, 3 when GitHub cannot be reached or `gh` is not signed in; it is the command of the `github-settings` item | same |
+| P4 | In `scripts/check.sh`, exit 3 of `github-settings` shows `not verified`, does not fail the run, and leaves the item out of the record (no line, so GitHub shows it missing) | same |
 
 ## `scripts/verify_pr_checks.sh` (research D14)
 
 | # | Rule | Test |
 | --- | --- | --- |
-| V1 | For the branch's open pull request, checks every earlier pushed head (from `.dev/checks/pushes.tsv`) whose `ci/*` checks completed; heads still running are left for the next run | `scripts/test_check_report.sh` (fake `gh` with recorded answers) |
+| V1 | For the branch's open pull request, checks every pushed head (from `.dev/checks/pushes.tsv`) whose `ci/*` checks completed; waits for the newest head's `ci/*` (every 30 s, at most `FIN_CHART_VERIFY_WAIT` = 20 minutes); heads not verified stay `verified: no` and are taken up by the next run, including the one `session_start.sh` starts | `scripts/test_check_report.sh` (fake `gh` with recorded answers) |
 | V2 | Fails a head when a required context is missing (SC-004), when push → last `ci/*` completion exceeds 15 minutes (SC-001), or push → last `local/*` status exceeds 60 s (SC-006) | same |
-| V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005) | same |
+| V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005); records `not protected` and skips this rule when the base branch has no protection | same |
 | V4 | Writes `.dev/logs/verify-latest.{log,status}`; started detached by the reporter after posting; a `gh` failure is logged, never blocks anything; `session_start.sh` shows a failed verification | same, and `scripts/test_git_hooks.sh` for the detached start |
 
 ## `scripts/publish_audit.sh`
