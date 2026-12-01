@@ -91,16 +91,19 @@ for rev in "$@"; do
     continue
   }
   if [ "$mode" = after-push ]; then
-    (
-      flock 9
-      printf '%s\t%s\n' "$sha" "$(date -u +%s)" >> "$checks_dir/pushes.tsv"
-    ) 9>> "$checks_dir/pushes.lock"
+    pushed_at="$(date -u +%s)"
     if ! wait_visible "$sha"; then
       echo "[report] ${sha:0:12}: not on GitHub after ${FIN_CHART_REPORT_WAIT:-120} s; nothing sent" >> "$out"
       unsent+=("$sha:all")
       status=1
       continue
     fi
+    # Only a head GitHub has is recorded for the verifier: a refused push (a protected branch)
+    # must not become the "newest head" the verifier waits for.
+    (
+      flock 9
+      printf '%s\t%s\n' "$sha" "$pushed_at" >> "$checks_dir/pushes.tsv"
+    ) 9>> "$checks_dir/pushes.lock"
   fi
   record="$checks_dir/$(git -C "$root" rev-parse "$sha^{tree}").tsv"
   if [ ! -s "$record" ]; then

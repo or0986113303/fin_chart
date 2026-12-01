@@ -353,6 +353,8 @@ printf '#!/usr/bin/env bash\necho "verify $*" >> "%s/verify-calls"\n' "$tmp_root
 wait_status=$?
 expect "51 R2: --after-push gives up when the commit never appears on GitHub" bash -c \
   '[ "$1" -eq 1 ] && ! grep -q POST "$2"' _ "$wait_status" "$FAKE_GH_CALLS"
+expect "51a R2: a head GitHub never got is not recorded for the verifier (a refused push)" bash -c \
+  '! grep -q "^$2	" "$1/pushes.tsv" 2> /dev/null' _ "$FIN_CHART_CHECKS_DIR" "$sha"
 echo '{}' > "$fake_gh_dir/repos_o_r_commits_$sha.json"
 : > "$FAKE_GH_CALLS"
 (cd "$project" && FIN_CHART_REPORT_POLL=1 bash scripts/report_checks.sh --after-push "$sha" > /dev/null 2>&1)

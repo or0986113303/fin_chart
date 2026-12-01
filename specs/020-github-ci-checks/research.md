@@ -404,4 +404,6 @@ Supplementary trials on the public repository (T047), 2026-12-01:
 | --- | --- |
 | a direct push of an empty commit to `develop` | refused: "GH006: Protected branch update failed ... Changes must be made through a pull request. 26 of 26 required status checks are expected."; `develop` unchanged |
 | the pull request with `ci/session-log` failing and checks running | `mergeStateStatus` BLOCKED |
+| verification of `0100aa7` and `31a569f` | both pass (ci 6 / 4 min, local 15 / 18 s); V3 `n/a (draft)`: GitHub does not judge a draft, so V3 waits for the pull request to be ready |
+| a refused push's reporter | appended its head to `pushes.tsv`, so the verifier took a commit GitHub never had for the newest head and stopped waiting for `0100aa7`; the reporter now records a head only once GitHub has it (case 51a) |
 | `ci/git-hook-tests` on the first push of `0100aa7` | failed (cases 29, 30): `pre-push` was `100644` in git (`core.fileMode false` on the owner's mount), so no fresh clone would run it; fixed, case 33 added |

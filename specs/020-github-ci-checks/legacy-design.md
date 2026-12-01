@@ -214,3 +214,5 @@ classDiagram
   lives on a mount with `core.fileMode false`, so `chmod +x` was not recorded, and git ignores a hook that is not
   executable on any fresh clone (cases 29 and 30 of `ci/git-hook-tests`). Fixed with `git update-index --chmod=+x`;
   case 33 checks that every hook is executable in git.
+- 2026-12-01 (T047): the reporter records a pushed head for the verifier only after GitHub has it; the head of a
+  refused push had become the "newest head" and the verifier stopped waiting for the real one (case 51a).
