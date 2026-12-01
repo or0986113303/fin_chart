@@ -32,6 +32,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | R3 | `--run <rev>`: requires a clean tree at `<rev>` checked out (else exit 2 with the reason); runs every local item without stopping, records, reports | same |
 | R4 | Any `gh` failure: exit 1, `report-latest.status` lists the unsent `sha:item` pairs; never retries silently | same |
 | R5 | Descriptions are cut to 140 characters; nothing from `.dev/logs/` but the summary leaves the machine | same |
+| R6 | Two reporters at once (two quick pushes): both lines reach `.dev/checks/pushes.tsv` (append under `pushes.lock`), and `report-latest.*` is always a complete file (written to a temporary file and renamed) | same |
 
 ## Git hooks (`dev_config/git/hooks/`)
 
@@ -61,6 +62,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | V2 | Fails a head when a required context is missing (SC-004), when push → last `ci/*` completion exceeds 15 minutes (SC-001), or push → last `local/*` status exceeds 60 s (SC-006) | same |
 | V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005); records `not protected` and skips this rule when the base branch has no protection | same |
 | V4 | Writes `.dev/logs/verify-latest.{log,status}`; started detached by the reporter after posting; a `gh` failure is logged, never blocks anything; `session_start.sh` shows a failed verification | same, and `scripts/test_git_hooks.sh` for the detached start |
+| V5 | One verifier at a time: a second one started while `.dev/checks/verify.lock` is held exits 0 at once without writing; the running one verifies every head still `verified: no`, including heads added after it started | same |
 
 ## `scripts/publish_audit.sh`
 

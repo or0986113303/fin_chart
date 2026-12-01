@@ -71,14 +71,16 @@ list of `sha:item`).
 
 | Field | Meaning |
 | --- | --- |
-| `sha` | an earlier pushed head of the branch's pull request |
+| `sha` | a pushed head of the branch's pull request |
 | `missing` | required contexts absent on it (SC-004) |
 | `ci_minutes` | push → last `ci/*` completion; fails above 15 (SC-001) |
 | `local_seconds` | push → last `local/*` status; fails above 60 (SC-006) |
 | `blocked_ok` | GitHub's `mergeStateStatus` is `BLOCKED` exactly when a required context is not `success` (SC-005); `not protected` when the base branch has no protection |
 | `verified` | `yes` once all checks above ran for the head; heads with `no` are verified again by the next run (newest head after its `ci/*` finish, or at session start) |
 
-The push time per pushed head is written by the reporter (`.dev/checks/pushes.tsv`: `sha<TAB>push time`).
+The push time per pushed head is written by the reporter (`.dev/checks/pushes.tsv`: `sha<TAB>push time`, appended
+under the lock `.dev/checks/pushes.lock`). One verifier runs at a time (`.dev/checks/verify.lock`); a verifier started
+while another holds the lock exits at once, since the running one takes up every head still `verified: no`.
 
 ## Flutter version pin (`dev_config/flutter-version`)
 

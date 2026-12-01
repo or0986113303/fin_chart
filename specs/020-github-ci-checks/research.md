@@ -319,7 +319,10 @@ fake-`gh` tests of each script:
   (d) `mergeStateStatus` is `BLOCKED` exactly when a required context is missing, pending or failing (SC-005); on a
   branch without protection (before it is applied) (d) is recorded `not protected` and skipped, the other checks still
   apply, and `github-settings` is what requires the protection to exist.
-  Results go to `.dev/logs/verify-latest.{log,status}`; `session_start.sh` shows a failure. Its rules are tested with a
+  Results go to `.dev/logs/verify-latest.{log,status}`; `session_start.sh` shows a failure. Concurrency: one verifier
+  at a time (`flock` on `.dev/checks/verify.lock`; a second one exits at once, the running one takes up every head
+  still unverified); the reporter appends to `.dev/checks/pushes.tsv` under `.dev/checks/pushes.lock`, and two
+  reporters write `report-latest.*` through a temporary file renamed into place, so neither file is ever half written. Its rules are tested with a
   fake `gh` answering recorded GitHub responses.
 - **SC-002, SC-003 by construction**: the workflow runs `scripts/check.sh --only <item>` and nothing else per item
   (W2, Dart test) and `--only` runs exactly one item (K2, script test); together they prove that a shared check runs the
@@ -331,7 +334,8 @@ first draft (push and look) were manual.
 
 **Alternatives considered**: a CI job reading protection with `GITHUB_TOKEN` (the token cannot read branch protection);
 a scheduled workflow (needs a stored admin token: a secret, against FR-005); running the verification inside `pre-push`
-before the push (the new head has no results yet; earlier heads are checked instead).
+before the push (the new head has no results yet; earlier heads are checked instead, and the newest after its
+checks finish).
 
 ## Trial (filled during implementation)
 

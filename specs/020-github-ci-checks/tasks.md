@@ -157,7 +157,7 @@ item (K2), so a broken item reddens only its own check (SC-002, SC-003 by constr
 ## Phase 4: User Story 2 - Local-only checks are reported to GitHub (Priority: P1)
 
 **Goal**: every commit records its per-item results by tree; `git push` reports them as `local/<item>` and verifies
-the earlier heads
+the pushed heads
 
 **Independent Test**: K3 and R1–R5 with a fake `gh`; after every push `verify_pr_checks.sh` confirms every required
 context and the 1-minute report time on GitHub (SC-004, SC-006)
@@ -172,13 +172,15 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   record line with `Local check report.context`, `Local check report.state`, `Local check report.description` and no
   `target_url` (data-model.md); a commit without a record posts nothing and is listed; `--after-push` waits until the
   commit is visible, gives up after `FIN_CHART_REPORT_WAIT` and appends `sha<TAB>push time` to `.dev/checks/pushes.tsv`;
-  `--run` refuses a dirty tree; a failing `gh` leaves the unsent pairs in `report-latest.status`
+  `--run` refuses a dirty tree; a failing `gh` leaves the unsent pairs in `report-latest.status`; two reporters at
+  once keep both `pushes.tsv` lines and a complete `report-latest.*` (R6)
 - [ ] T025 [P] [US2] Cases V1–V4 in `scripts/test_check_report.sh` with a fake `gh` answering recorded GitHub
   responses: a head missing a required context, a `ci/*` completion after 15 minutes, a `local/*` status after 60 s,
   `mergeStateStatus` disagreeing with the contexts, each fails with the fields of data-model.md "Verification record"
   (`sha`, `missing`, `ci_minutes`, `local_seconds`, `blocked_ok`, `verified`); an unprotected base records
   `not protected` and skips V3; the newest head is waited for up to `FIN_CHART_VERIFY_WAIT`, then left `verified: no`
-  for the next run; a `gh` failure is logged only
+  for the next run; a `gh` failure is logged only; a second verifier exits at once while the first holds
+  `.dev/checks/verify.lock`, and the first also verifies heads added after it started (V5)
 - [ ] T026 [US2] List every case of `scripts/test_git_hooks.sh` that tests the merge-only integration step, the
   merge-time session-log check or `sync_develop.sh`, with the reason each goes or changes (H1–H5), and get the owner's
   approval (Constitution III); then rewrite the hook cases: every commit (merges included) runs the full item list and
@@ -191,11 +193,11 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
 - [ ] T027 [US2] Record results in `scripts/check.sh` after a full run with a clean tree (K3): write
   `Local result record.item`, `Local result record.state`, `Local result record.summary`, `Local result record.time`
   to `.dev/checks/<tree>.tsv` (data-model.md), prune to the 200 newest
-- [ ] T028 [US2] Create `scripts/report_checks.sh` (R1–R5; research D4): post `Local check report.context`
+- [ ] T028 [US2] Create `scripts/report_checks.sh` (R1–R6; research D4): post `Local check report.context`
   (`local/<item>`), `Local check report.state`, `Local check report.description` per record line (data-model.md);
   `<rev>...`, `--after-push` (also appends to `.dev/checks/pushes.tsv` and then starts `scripts/verify_pr_checks.sh`
   detached), `--run`, repository from `origin`, `FIN_CHART_GH`, `.dev/logs/report-latest.{log,status}`
-- [ ] T029 [US2] Create `scripts/verify_pr_checks.sh` (V1–V4; research D14): write `Verification record.sha`,
+- [ ] T029 [US2] Create `scripts/verify_pr_checks.sh` (V1–V5; research D14): write `Verification record.sha`,
   `Verification record.missing`, `Verification record.ci_minutes`, `Verification record.local_seconds`,
   `Verification record.blocked_ok`, `Verification record.verified` (data-model.md) to
   `.dev/logs/verify-latest.{log,status}`, waiting for the newest head (V1) and skipping V3 on an unprotected base
