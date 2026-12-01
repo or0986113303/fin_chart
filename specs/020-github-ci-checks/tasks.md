@@ -159,7 +159,7 @@ item (K2), so a broken item reddens only its own check (SC-002, SC-003 by constr
 **Goal**: every commit records its per-item results by tree; `git push` reports them as `local/<item>` and verifies
 the pushed heads
 
-**Independent Test**: K3 and R1–R5 with a fake `gh`; after every push `verify_pr_checks.sh` confirms every required
+**Independent Test**: K3 and R1–R6 with a fake `gh`; after every push `verify_pr_checks.sh` confirms every required
 context and the 1-minute report time on GitHub (SC-004, SC-006)
 
 ### Tests for User Story 2

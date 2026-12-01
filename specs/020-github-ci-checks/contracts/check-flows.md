@@ -83,7 +83,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | W3 | Jobs `ci/integration-web` and `ci/session-log` (pull requests into `develop`) exist | same |
 | W4 | `permissions: contents: read`; no `secrets.` reference; every `uses:` is an `actions/*` action pinned to a 40-character SHA | same |
 | W5 | Flutter comes from `dev_config/flutter-version` | same |
-| W6 | On GitHub, a pushed commit shows every `ci/*` check and, with a local record, every `local/*` check; a pull request lacking one cannot be merged | V1–V4 after every push, P3 on every commit (research D14) |
+| W6 | On GitHub, a pushed commit shows every `ci/*` check and, with a local record, every `local/*` check; a pull request lacking one cannot be merged | V1–V5 after every push, P3 on every commit (research D14) |
 | W7 | Workflow jobs that create git repositories set a git identity first (`git config --global user.name/user.email` with a fixed non-personal value) | `test/tool/check_items_test.dart` |
 
 ## Documents
