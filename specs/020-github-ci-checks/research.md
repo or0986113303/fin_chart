@@ -1,0 +1,288 @@
+# Research: Separate GitHub and Local Test Flows with Checks GitHub Can Confirm
+
+**Feature**: `020-github-ci-checks` | **Date**: 2026-12-01 | **Spec**: [spec.md](spec.md)
+
+Facts gathered on 2026-12-01 from the repository and from GitHub (`gh api`):
+
+- `origin` is private; `GET repos/<owner>/fin_chart/branches/develop/protection` answers HTTP 403 "Upgrade to
+  GitHub Pro or make this repository public to enable this feature".
+- No `.github/` folder exists. Local Flutter: 3.50.0 stable (framework revision `ab2912035e`).
+- `scripts/check.sh` runs nine steps (analyzer, tests, language check, tests of the language check, emulator script
+  tests, device script tests, integration script tests, git hook tests, the 20 s budget of the last two) in about
+  4 minutes; `scripts/integration_test.sh` takes 129–149 s (emulator running) for both platforms.
+- The web run of `scripts/integration_test.sh` needs Chrome, a chromedriver of the same major version and a Chrome
+  policy file under `/etc/opt/chrome/policies/managed` (notifications for `http://localhost:*`).
+- All 150 commits carry the author `mir` with the owner's personal e-mail address.
+
+## D1. Where each check runs (one item list)
+
+**Decision**: one versioned item list, `scripts/check_items.sh`, names every check item with its command, its log, and
+where it runs (`local`, `ci` or `both`) and whether GitHub requires it. Everything else derives from it:
+`scripts/check.sh` runs the local items, the GitHub workflow builds its job matrix from it (`--ci-json`), the reporter
+reports the local items, and the protection script builds the required set. A Dart test (`test/tool/check_items_test.dart`)
+holds README's check table, the workflow file and the list together.
+
+| Item | Local (pre-commit) | GitHub | Required on GitHub |
+| --- | --- | --- | --- |
+| `analyze` | yes | yes | `local/analyze`, `ci/analyze` |
+| `test` (all but timing tests) | yes (with `test-timing`, as today) | yes | both |
+| `test-timing` (`*_perf_test.dart`) | yes | yes | `local/test-timing` only (D6) |
+| `language` | yes | yes | both |
+| `language-check-tests` | yes | yes | both |
+| `emulator-script-tests` | yes | yes | both |
+| `device-script-tests` | yes | yes | both |
+| `integration-script-tests` | yes | yes | both |
+| `git-hook-tests` | yes | yes | both |
+| `check-report-tests` (new, D4) | yes | yes | both |
+| `added-checks-time` | yes | no (budget of the owner's machine) | `local/added-checks-time` |
+| `flutter-version` (new, D3) | yes | yes | both |
+| `integration-device` | yes | no (emulator) | `local/integration-device` |
+| `integration-web` | yes | yes (D7) | `local/integration-web`; `ci/integration-web` after the trial (D7) |
+| `session-log` | no | pull requests into `develop` | `ci/session-log` on `develop` (D9) |
+
+`test` and `test-timing` are split into two items (today `scripts/test.sh` already runs the timing tests separately,
+after the others); locally both run as before, so nothing local changes but the report granularity.
+
+**Rationale**: FR-002 (one set of rules), FR-006 (one list; a new step is reported and required without a second edit),
+FR-009 (required set in one place). A bash list keeps the scripts the source of truth, needs no package and can be read
+by the workflow and by Dart tests alike.
+
+**Alternatives considered**: a YAML or JSON file read by the scripts (needs a parser in bash or a package); job names
+written out in the workflow (a second list that drifts; the matrix is generated instead).
+
+## D2. GitHub workflow shape
+
+**Decision**: `.github/workflows/checks.yml`, triggered by `push` (every branch) and `pull_request` (into `develop`
+and `main`), with `concurrency: <workflow>-<ref>` and `cancel-in-progress: true` (spec US1 scenario 5). Jobs:
+
+1. `items`: checks out, prints the CI items as JSON (`scripts/check_items.sh --ci-json`) as a job output.
+2. `check` (matrix over the items, `fail-fast: false`, job `name: ci/${{ matrix.item }}`): installs the pinned Flutter
+   (D3), runs `scripts/check.sh --only <item>`, prints the same failure summary as locally, uploads `.dev/logs/` as an
+   artifact (FR-003).
+3. `integration-web` (`name: ci/integration-web`): Flutter, the runner's Chrome and chromedriver, the policy file
+   written with `sudo`, `scripts/integration_test.sh --web-only`, logs uploaded.
+4. `session-log` (`name: ci/session-log`, pull requests into `develop` only): `check_session_log.sh --base
+   <base sha> --head <head sha>`.
+
+Only GitHub's own actions are used (`actions/checkout`, `actions/cache`, `actions/upload-artifact`), pinned by commit
+SHA; no secret is read; `permissions: contents: read`.
+
+**Rationale**: one job per item gives one check per item (SC-003); the matrix comes from D1; first-party actions only
+(Constitution IV spirit; the reason is recorded here). Duplicate runs for a pull request branch (push and
+pull_request) are accepted: a public repository has no minute limit on standard runners, and both carry the same
+names, which is what branch protection reads.
+
+**Alternatives considered**: `subosito/flutter-action` (third-party; D3 does the same with `git clone`); one job running
+`scripts/check.sh` (one check for everything: against SC-003); only `pull_request` triggers (spec FR-001 asks for every
+push).
+
+## D3. Flutter version pin
+
+**Decision**: `dev_config/flutter-version` holds `3.50.0`. The workflow clones `https://github.com/flutter/flutter.git`
+at that tag (`--depth 1`), caches it with `actions/cache` keyed by the version, runs `flutter --version` and
+`flutter precache --web`. The new item `flutter-version` (local and CI) compares `flutter --version --machine`'s
+`frameworkVersion` with the file and fails naming both. `scripts/_env.sh` adds `$FIN_CHART_FLUTTER_HOME/bin` to `PATH`
+when set (the workflow sets it), as it already does for `~/development/flutter/bin`.
+
+**Rationale**: FR-004; a local upgrade without updating the file turns `local/flutter-version` red, so the bump is
+deliberate and CI follows it.
+
+**Alternatives considered**: `pubspec.yaml` `environment: flutter:` (a lower bound, not a pin); a third-party action
+reading `.fvmrc`.
+
+## D4. Local results and reporting them on push
+
+**Decision**:
+
+- **Recording** (`pre-commit`): the hook runs every local item in list order through `scripts/check.sh` (which now
+  also runs the integration items, FR-015). As today every item of the full check runs even after a failing one; the
+  two integration items are skipped after an earlier failure (`not run`; the commit is cancelled anyway, and they cost
+  minutes and the emulator). When the working tree equals the
+  index (`git diff --quiet` and no untracked, not ignored file), the results are written to
+  `.dev/checks/<tree>.tsv` (`item<TAB>state<TAB>summary<TAB>time`), where `<tree>` is `git write-tree`. Otherwise
+  nothing is recorded and the hook says why and how to report later (FR-007). The commit itself proceeds or is
+  cancelled exactly as the checks decide.
+- **Key by tree, not commit**: the commit SHA does not exist yet in `pre-commit`; the tree does, and a commit with the
+  same tree has the same content. So an amended message, or a rebase or cherry-pick that reproduces a checked tree,
+  keeps valid results; a new tree has none (spec edge case).
+- **Reporting** (`pre-push`): GitHub's status API answers 422 for a commit it does not have yet, and git has no
+  post-push hook. The new `pre-push` hook reads the pushed refs from stdin, lists the pushed commits not yet on
+  `origin` (`git rev-list <local> --not --remotes=origin`, at most 50, plus each pushed tip) and starts
+  `scripts/report_checks.sh --after-push <sha>...` detached (`setsid nohup`), logging to
+  `.dev/logs/report-latest.log`. The reporter waits until each commit is visible on GitHub (poll every 2 s, up to
+  120 s), then posts one commit status per recorded item: context `local/<item>`, state `success` / `failure`,
+  description = summary (≤ 140 characters). A tree without results posts nothing, so GitHub shows the required local
+  checks as "Expected" and the pull request stays blocked.
+- **Failures** (FR-008): the push is never blocked; the reporter writes `report-latest.status`; the next `pre-push`
+  and the SessionStart summary print a failed or unsent report with the command to resend:
+  `scripts/report_checks.sh <rev>` (posts the recorded results of `<rev>`) or `scripts/report_checks.sh --run <rev>`
+  (with a clean working tree at `<rev>`: runs every local item without stopping at the first failure, records,
+  reports; the way to give a rebased commit its results and the only source of failing local reports).
+- `gh` is the only GitHub client (already installed and the credential helper); `FIN_CHART_GH` replaces it in tests.
+
+**Rationale**: SC-006 (no command besides `git push`, visible within a minute), FR-007 (tree binding), FR-008.
+
+**Alternatives considered**: posting in `pre-push` synchronously (the commit is not on GitHub yet: 422); git notes
+pushed with the branch and turned into statuses by a workflow with `GITHUB_TOKEN` (more moving parts, and a workflow
+would be posting "local" results); a `scripts/push.sh` wrapper (the owner asked for plain `git push`).
+
+## D5. Branch protection
+
+**Decision**: `scripts/github_protection.sh` (`--show` default, `--apply`) builds the protection of `develop` and
+`main` from D1 and applies it with `gh api -X PUT repos/<repo>/branches/<b>/protection`:
+
+- `required_status_checks.contexts` = every required item of D1 (`local/*`, `ci/*`; `ci/session-log` for `develop`
+  only);
+- `required_status_checks.strict` = `true` for `develop` (the head must contain `develop`, so the checks of the head
+  cover exactly what the merge produces); `false` for `main` (D8);
+- `required_pull_request_reviews` with `required_approving_review_count: 0` (changes only through pull requests, no
+  second reviewer exists); `enforce_admins: true` (the owner cannot bypass); `allow_force_pushes: false`,
+  `allow_deletions: false`; `restrictions: null`.
+
+`--show` prints the JSON and the difference to what GitHub has; tests run it against a fake `gh`.
+
+**Rationale**: FR-009, SC-005; `enforce_admins` keeps Constitution III's "no bypass" on GitHub too.
+
+**Alternatives considered**: repository rulesets (same effect; the classic protection API is simpler to show and
+diff); setting it by hand in the web UI (not versioned, not testable).
+
+## D6. Timing tests on hosted runners
+
+**Decision**: the timing tests keep their budgets and stay required through `local/test-timing` (run on the owner's
+machine, where the budgets were measured, as today). On GitHub they run as `ci/test-timing`, shown but **not
+required**, so a slow or noisy runner cannot block a merge, and their numbers stay visible. Approved by the owner on 2026-12-01;
+owner approval was requested
+at the design confirmation (Constitution III: no budget is loosened; a check that never ran on GitHub is not
+weakened by adding it as information).
+
+**Alternatives considered**: required on GitHub (blocks merges on runner noise; pressure to loosen budgets); not run on
+GitHub (loses the information); larger budgets on CI (a weakened check).
+
+## D7. Web integration tests on GitHub
+
+**Decision**: `ci/integration-web` runs `scripts/integration_test.sh --web-only` on `ubuntu-latest` (Chrome and a
+matching chromedriver are preinstalled; the workflow writes the policy file with `sudo` and points
+`FIN_CHART_CHROMEDRIVER` at the runner's chromedriver). It starts **not required**. The first runs of the
+implementation are the trial: the result per group is recorded in this file (Trial section, filled during
+implementation) and the owner decides whether it becomes required, as the spec states (approach approved by the owner on 2026-12-01). A service that refuses the
+runner's region answers 403 or 451; the integration summary marks such group failures "regional refusal (HTTP <code>)"
+from the status code of the `MarketDataException` in the failing case's output (whether every source group prints it
+today is checked during implementation; where it does not, the case's failure message gains the status code).
+
+Risk known before the trial: Bybit refuses requests from the United States, where hosted runners usually are; the
+`bybit` group may then fail every time on GitHub. Its local result stays required (`local/integration-web`).
+
+**Rationale**: FR-013, US1 scenario 6.
+
+**Alternatives considered**: a self-hosted runner in the owner's region (runs pull request code on the owner's machine
+in a public repository; rejected in the spec); skipping the `bybit` group on CI (a skipped test, Constitution III).
+
+## D8. Merge flow, `develop` following `main`
+
+**Decision**:
+
+- Feature branch → `develop`: bring the branch up to date with `develop` (`git merge develop` on the branch; the
+  pre-commit hook runs every local item for the merge commit), push, then merge the pull request on GitHub
+  (`gh pr merge --merge`), as `strict` requires.
+- `develop` → `main`: a pull request from `develop`; `main` only ever receives merges of `develop`, so the tree of the
+  merge equals `develop`'s head tree, which carries the local reports; `strict: false` on `main` avoids having to
+  merge `main` back into `develop` first.
+- "`develop` follows `main`" (`sync_develop.sh` with `post-merge` / `post-commit`) is removed: it pushed `develop` to
+  the merge commit of `main` directly, which protection refuses, and with merges made on GitHub it never runs.
+  `develop` and `main` then differ by `main`'s merge commits only, whose trees equal earlier `develop` trees.
+- After a merge on GitHub the owner updates locally with `git pull` on `develop` / `main` (the pre-commit hook does not
+  run for a fast-forward).
+
+**Rationale**: FR-014; nothing bypasses protection; the local checks of the merged content are the head's.
+
+**Alternatives considered**: keep local merges and push them (refused by protection; the merge commit has no reports);
+`strict: true` on `main` (every release would need a `main` → `develop` pull request first, each adding a merge
+commit); "Rebase and merge" (rewrites commits, new trees may lack results).
+
+## D9. Session-log requirement
+
+**Decision**: `check_session_log.sh` gains `--base <rev> --head <rev>`: the pull request's branch must have changed
+`docs/SESSION_LOG.md` since its merge base with the base branch. The workflow runs it as `ci/session-log` for pull
+requests into `develop`; it is required there. The local merge-time call in `pre-commit` is removed with local merges.
+
+**Rationale**: FR-014 (the handoff note stays required, now visible on GitHub); `develop` → `main` pull requests are
+not feature branches and have no note of their own, as today.
+
+## D10. Pre-commit runs everything; the merge-only step goes
+
+**Decision**: `pre-commit` runs `scripts/check.sh`, which now includes `integration-device` and `integration-web`
+(each `scripts/integration_test.sh --device-only` / `--web-only`, so each platform has its own result and budget).
+The "merge into `develop` / `main` runs the integration tests" branch of `pre-commit` and its tests are replaced by
+"every commit runs them". `pre-merge-commit` keeps calling `pre-commit` (merging `develop` into a branch is a commit
+too). `scripts/check.sh` keeps its flags for development use: `--only <item>` (one item, used by CI), `--list`.
+`scripts/check.sh` without options and the hook run the same thing, so "run `scripts/check.sh` after every change"
+in CLAUDE.md now includes the integration tests.
+
+**Rationale**: FR-015 (owner decision 2026-12-01); every local commit has results for every local item.
+
+**Consequence accepted by the owner**: a commit takes the full check plus both integration runs (about 4 + 2.5
+minutes today, more when the emulator must boot) and needs the emulator, Chrome and the real services.
+
+## D11. Audit before making the repository public
+
+**Decision**: `scripts/publish_audit.sh` scans every blob reachable from any ref (`git rev-list --objects --all`) and
+every commit's author and committer for: private key headers, GitHub / AWS / Slack / OpenAI style tokens, `password=`
+/ `secret=` / `api_key=` assignments with a literal value, files named `.env`, `*.jks`, `*.keystore`,
+`key.properties`, `google-services.json`, and every author / committer address that is not a GitHub noreply address
+(`*@users.noreply.github.com`). It prints findings (path or commit, rule; never a secret value, only its first 4
+characters) and exits 1 when anything matched, 0 otherwise. `--repo <path or URL>` audits another repository (a fresh
+`--mirror` clone, so every ref the server has, pull request refs included, is scanned). Tests use a throwaway
+repository with planted findings. It runs twice: on the rewritten mirror before publishing (D13), and on a mirror clone
+of the public repository afterwards (SC-007).
+
+**Alternatives considered**: `gitleaks` / `trufflehog` (third-party binaries; the patterns needed here are few).
+
+## D13. Publishing: rewritten history in a new public repository
+
+**Decision** (owner choice A, 2026-12-01):
+
+1. Push every local branch not yet on `origin` (this feature's branch) to the old private repository, so the rewrite
+   covers all work.
+2. Make a fresh `git clone --mirror` of the old repository under `.dev/publish/` (not `/tmp`, CLAUDE.md).
+3. Rewrite it with `git filter-repo --mailmap <file>`: the owner's personal address → `<id>+<login>@users.noreply.github.com`
+   for author and committer, names unchanged (`<id>` from `gh api user`; the address is not sent anywhere but GitHub,
+   which already knows it). `git filter-repo` also rewrites abbreviated SHAs inside commit messages; it writes
+   `filter-repo/commit-map` (old → new).
+4. Drop `refs/pull/*` from the mirror (GitHub-owned refs; they cannot be pushed and must not carry old objects).
+5. Run `scripts/publish_audit.sh` on the mirror; findings go to the owner; stop on any.
+6. Owner confirms. Rename the old repository (`gh repo rename fin_chart-archive`, stays private), create the new public
+   `fin_chart` (`gh repo create --public`, default branch `develop`), push `develop`, `main` and the feature branch.
+7. Run `scripts/publish_audit.sh --repo <new URL>` (a mirror of what GitHub serves): 0 findings (SC-007).
+8. Local repository: `origin` → new URL, `git fetch`, reset each local branch to its rewritten counterpart (the
+   working tree is clean; `.dev/` is untouched), `git config user.email <noreply>`; the owner turns on "Block command
+   line pushes that expose my email" in GitHub settings.
+9. `docs/history-rewrite.md`: why and when, and a table old SHA → new SHA for every SHA cited in `docs/` and `specs/`
+   (found by a scan of 7–40 hex characters that resolve in the commit map). Documents keep the old SHAs as written.
+
+`git filter-repo` is a development tool, not an app dependency (Constitution IV concerns packages; the reason is
+recorded here anyway): the git project recommends it over `filter-branch`, which is slow and error-prone. It is
+installed with `uv tool install git-filter-repo` (uv is already used for Spec Kit), named by the task with the
+owner's approval; nothing else uses it afterwards.
+
+**Rationale**: FR-016, SC-007: GitHub keeps pull request refs forever (`refs/pull/1/head` exists), so a force push to
+the same repository would leave the old commits fetchable; a new repository has no such refs.
+
+**Alternatives considered**: rewrite in place and ask GitHub Support to purge (slow, not guaranteed); an orphan commit
+without history (owner chose to keep the history); `git filter-branch --env-filter` (deprecated by git for this use).
+
+## D12. Constitution and documents
+
+**Decision**: amend the constitution (`/speckit-constitution`, owner approval) from 2.1.0 to 2.2.0 (MINOR: the
+integration-test rule changes where and when it runs): Principle II and Development Workflow say the integration tests
+run in the pre-commit hook for every commit, their results and the full check are reported to GitHub per item, and
+`develop` / `main` accept changes only through pull requests whose required checks are green. CLAUDE.md ("Common
+Commands", "Git Branches", "Development Workflow", architecture lines for the new scripts and `.github/`), README (the
+two flows with the check table of FR-011; layout entries for every new script, as `readme_test.dart` R9 requires),
+`specs/architecture.md` (principle row "Automated verification only", the tooling component diagram, a Decision Log
+entry).
+
+## Trial (filled during implementation)
+
+| Run | Commit | `ci/integration-web` groups failing | Cause | Owner decision |
+| --- | --- | --- | --- | --- |
+| (none yet) | | | | |

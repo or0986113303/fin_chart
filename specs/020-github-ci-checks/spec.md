@@ -52,6 +52,11 @@ Facts that bound the design:
   the local check flow moves to every commit: the pre-commit hook runs the full check and the integration tests
   (emulator and headless Chrome) for every commit, so every commit made locally has its local results to report
   (FR-015).
+- Q: Every commit carries the owner's personal e-mail address, and GitHub keeps pull request refs (`refs/pull/1/head`)
+  that a history rewrite cannot remove; how is the address kept out of the public repository? → A: rewrite the whole
+  history with the author and committer set to the owner's GitHub noreply address and publish it as a **new** public
+  repository (no old pull request refs); the current private repository is kept as an archive until the owner decides;
+  future commits use the noreply address (FR-010, FR-016).
 - Q: Are the local results reported as two grouped checks (full check, integration tests) or item by item? → A: item
   by item: every step of the full check and each integration platform is its own local check, and all of them are
   required (FR-006, FR-009).
@@ -149,10 +154,11 @@ merge is allowed. Try to push a commit directly to `develop`: GitHub refuses it.
    local run, **Then** the pull request is blocked again (reports never carry over to another commit).
 4. **Given** someone pushes directly to `develop` or `main` (not through a pull request), **When** the push arrives,
    **Then** GitHub refuses it.
-5. **Given** the repository is about to become public, **When** the switch is made, **Then** an audit has confirmed
-   beforehand that the repository and its whole history contain no secret, key, token, password or private personal
-   data beyond what the owner accepts (for example the commit author name and e-mail), and the owner confirmed the
-   switch.
+5. **Given** the public repository is about to be created, **When** it is published, **Then** an audit of the
+   rewritten history has confirmed that it contains no secret, key, token, password or private personal data, that no
+   commit carries the owner's personal e-mail address, and the owner confirmed the publication.
+6. **Given** the public repository exists, **When** anyone fetches every ref it has, **Then** no object carries the
+   owner's personal e-mail address (no pull request ref or branch of the old repository was carried over).
 
 ---
 
@@ -199,7 +205,10 @@ the GitHub workflow or the scripts, or the reverse.
   down: their check is separate from the regular checks, and whether it is required is decided by the owner from a
   trial run recorded in the plan; a regional refusal is reported as such, not as a code failure.
 - Making the repository public exposes its whole history: the audit (User Story 3, scenario 5) covers every commit,
-  not only the current tree; anything found is reported to the owner before the switch, never silently rewritten.
+  not only the current tree; anything found is reported to the owner before publication, never silently rewritten.
+- Rewriting changes every commit SHA: documents that cite old SHAs keep them as written (history is not edited), and
+  the mapping table of FR-016 resolves them; local branches not pushed before the rewrite (for example this feature's
+  own branch) are included in the rewrite, so no work is left on the old history.
 - Pushes of `develop` or `main` themselves (the merge commits GitHub makes) also run the GitHub checks.
 - Commits made without the pre-commit hook (a rebase, which git does not hook per commit; a cherry-pick; a commit on
   a machine without the hooks): they have no local results, so their pull request stays blocked until the owner runs
@@ -249,8 +258,13 @@ the GitHub workflow or the scripts, or the reverse.
   every required check of the newest commit is green; the required set MUST include every local check item of FR-006,
   and is listed in one versioned place in the repository together with a way to apply it; an automated test fails
   when the required set and the local item list disagree.
-- **FR-010**: Before the repository is made public, an audit of the current tree and the whole history MUST report any
-  secret, key, token, password or private personal data to the owner; the switch happens only after the owner confirms.
+- **FR-010**: Before publication, an audit of the current tree and the whole history MUST report any secret, key,
+  token, password or private personal data to the owner; publication happens only after the owner confirms.
+- **FR-016**: The public repository MUST be a new GitHub repository holding the whole history rewritten so that every
+  author and committer address is the owner's GitHub noreply address (names, dates, messages and contents unchanged);
+  `origin` then points at it, the old private repository is kept (renamed) as an archive until the owner decides, the
+  local git identity uses the noreply address, and a table maps every commit SHA cited in `docs/` and `specs/` to its
+  new SHA.
 - **FR-011**: README and CLAUDE.md MUST describe the two flows with a table of every check: where it runs, when, and
   where its output is; an automated test MUST fail when the table and the workflow or scripts disagree.
 - **FR-012**: No check is weakened or skipped to make the GitHub flow pass (Constitution III): a test that fails on a
@@ -294,7 +308,8 @@ the GitHub workflow or the scripts, or the reverse.
 - **SC-006**: Pushing a branch whose head passed the local checks shows every local check item on GitHub within 1 minute of
   the push, with no command besides `git push`.
 - **SC-007**: The pre-publication audit finds no secret in the tree or history, or every finding is resolved with the
-  owner, before the repository becomes public.
+  owner, before the repository becomes public; a fetch of every ref of the public repository finds 0 commits carrying
+  the owner's personal e-mail address.
 
 ## Assumptions
 
