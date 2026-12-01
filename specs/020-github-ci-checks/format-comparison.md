@@ -67,7 +67,7 @@ documents spread over research D4, D8 and the data-model state sketch.
 
 ## Effort
 
-- Spec Kit documents: about 5 files, the bulk in research (14 decisions) and the contract (42 rules); legacy: one file.
+- Spec Kit documents: about 5 files, the bulk in research (14 decisions) and the contract (43 rules); legacy: one file.
 - Issues found by `/speckit-analyze` (2 critical, 1 high, 4 medium, 4 low; all fixed on 2026-12-01): manual-only
   verification of success criteria (C1) and test removal without prior approval (C2) were in both formats; the
   `session-log` list membership (M1) and the budget composition (M3) were Spec Kit only; the legacy document did not

@@ -43,6 +43,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | H3 | `pre-push` starts the reporter detached for the pushed commits not on `origin` and returns 0 at once, even when `gh` is missing or offline | same |
 | H4 | `pre-push` prints the previous report's failure (from `report-latest.status`) with the resend command | same |
 | H5 | `post-merge`, `post-commit` and `sync_develop.sh` are removed; `scripts/install_dev_config.sh` needs no change (hooks are used in place) | same (no hook moves `develop`) |
+| H7 | `pre-commit` computes the tree and the clean-tree check with the environment git gives it (a `git commit -a` records the tree of the temporary index) and runs `scripts/check.sh` with `GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_PREFIX` and `GIT_REFLOG_ACTION` unset; a `git commit -a` in a throwaway repository whose check creates its own repository passes | `scripts/test_git_hooks.sh` |
 | H6 | `check_session_log.sh --base <rev> --head <rev>`: exit 0 when `docs/SESSION_LOG.md` changed between the merge base and the head, else exit 1 naming the file | same |
 
 ## `scripts/github_protection.sh`

@@ -221,6 +221,9 @@ the GitHub workflow or the scripts, or the reverse.
   check, never let through.
 - A failing local check cancels the commit, so a commit made through the hook normally carries passing local results;
   failing local reports come only from the explicit command of the previous case.
+- `git commit -a` (and `git commit <paths>`) hands the hook a temporary index through git's environment: the
+  results belong to the tree of that index, and the checks themselves must not inherit it (on 2026-12-01 a
+  `git commit -a` failed tests that create throwaway repositories, exit 128, because they read the inherited index).
 - Pushes that only change documents still run the checks (the README test reads documents); no path filters that
   could skip a test that reads a changed file.
 - The Flutter version on GitHub differs from the owner's: the GitHub flow pins the same Flutter version as the local

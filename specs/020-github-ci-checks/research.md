@@ -107,6 +107,12 @@ reading `.fvmrc`.
   `.dev/checks/<tree>.tsv` (`item<TAB>state<TAB>summary<TAB>time`), where `<tree>` is `git write-tree`. Otherwise
   nothing is recorded and the hook says why and how to report later (FR-007). The commit itself proceeds or is
   cancelled exactly as the checks decide.
+- **The index git hands the hook**: `git commit -a` / `git commit <paths>` run `pre-commit` with `GIT_INDEX_FILE`
+  pointing at a temporary index. The hook computes `<tree>` and the clean-tree comparison with that environment
+  (it is the content being committed), then runs `scripts/check.sh` with git's repository variables unset
+  (`GIT_INDEX_FILE`, `GIT_DIR`, `GIT_WORK_TREE`, `GIT_PREFIX`, `GIT_REFLOG_ACTION`), as `test_git_hooks.sh` already does
+  for its own cases. Found on 2026-12-01: a `git commit -a` failed `assertion_report_test`, `lock_report_test` and case
+  64 of `test_integration_test.sh` (exit 128 in their throwaway repositories).
 - **Key by tree, not commit**: the commit SHA does not exist yet in `pre-commit`; the tree does, and a commit with the
   same tree has the same content. So an amended message, or a rebase or cherry-pick that reproduces a checked tree,
   keeps valid results; a new tree has none (spec edge case).

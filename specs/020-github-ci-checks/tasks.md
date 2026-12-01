@@ -186,7 +186,8 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   approval (Constitution III); then rewrite the hook cases: every commit (merges included) runs the full item list and
   is cancelled when it fails; no merge-only integration step and no session-log check in `pre-commit`; `pre-push`
   returns 0 at once with `gh` missing, prints a previous failed report and starts the reporter detached; no hook moves
-  `develop`
+  `develop`; H7: `git commit -a` records the tree of the temporary index and the checks run without git's repository
+  variables (a check creating its own repository passes)
 
 ### Implementation for User Story 2
 
@@ -202,7 +203,7 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   `Verification record.blocked_ok`, `Verification record.verified` (data-model.md) to
   `.dev/logs/verify-latest.{log,status}`, waiting for the newest head (V1) and skipping V3 on an unprotected base
 - [ ] T030 [US2] Simplify `dev_config/git/hooks/pre-commit` to run `scripts/check.sh` for every commit (H1, H2; research
-  D10) and create `dev_config/git/hooks/pre-push` (H3, H4)
+  D10), computing the tree with git's environment and running the checks without it (H7; research D4) and create `dev_config/git/hooks/pre-push` (H3, H4)
 - [ ] T031 [US2] Remove `dev_config/git/hooks/post-merge`, `post-commit` and `sync_develop.sh` (H5; research D8; the
   owner approved the matching test cases in T026)
 - [ ] T032 [US2] Show an unsent or failed report (`report-latest.status`) and a failed verification
