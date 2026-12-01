@@ -397,3 +397,11 @@ Phase 4 end to end (T033, T034), commit `4a813f1` on 2026-12-01:
 | first push | refused by GitHub: "push declined due to email privacy restrictions" (the owner had turned on the setting of research D13 step 8); the repository's `user.email` became the noreply address and the commit was amended with `--reset-author` |
 | report | 14 `local/*` statuses posted 17 s after the push, none unsent |
 | verification | `4a813f1 pass, missing -, ci 6 min, local 16 s, not protected` (V3 skipped until protection, F2); the amended-away `1bdf844` skipped as not part of the pull request |
+
+Supplementary trials on the public repository (T047), 2026-12-01:
+
+| Trial | Result |
+| --- | --- |
+| a direct push of an empty commit to `develop` | refused: "GH006: Protected branch update failed ... Changes must be made through a pull request. 26 of 26 required status checks are expected."; `develop` unchanged |
+| the pull request with `ci/session-log` failing and checks running | `mergeStateStatus` BLOCKED |
+| `ci/git-hook-tests` on the first push of `0100aa7` | failed (cases 29, 30): `pre-push` was `100644` in git (`core.fileMode false` on the owner's mount), so no fresh clone would run it; fixed, case 33 added |

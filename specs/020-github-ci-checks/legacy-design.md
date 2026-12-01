@@ -210,3 +210,7 @@ classDiagram
 - 2026-12-01 (T042): the audit of the rewritten mirror found the audit test's own planted password literal; the test now
   builds it at run time and the rewrite also replaces the line in history (owner decision), so the published history
   audits clean.
+- 2026-12-01 (T047, first CI run on the public repository): `pre-push` had been committed as `100644`: the repository
+  lives on a mount with `core.fileMode false`, so `chmod +x` was not recorded, and git ignores a hook that is not
+  executable on any fresh clone (cases 29 and 30 of `ci/git-hook-tests`). Fixed with `git update-index --chmod=+x`;
+  case 33 checks that every hook is executable in git.

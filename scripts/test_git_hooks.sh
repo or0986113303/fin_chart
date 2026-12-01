@@ -242,6 +242,12 @@ expect "31 a merge into main leaves develop where it was (H5)" \
 expect "32 no post-merge, post-commit or sync_develop.sh hook exists (H5)" bash -c \
   '! ls "$1"/dev_config/git/hooks | grep -qE "^(post-merge|post-commit|sync_develop\.sh)$"' _ "$repo"
 
+# --- 14: every hook is executable in git, so a fresh clone runs it (found on GitHub, 020: the
+# repository lives on a mount with core.fileMode false, and pre-push was committed as 100644)
+expect "33 every hook of dev_config/git/hooks is executable in git" bash -c \
+  'cd "$1" && [ -n "$(git ls-files -s dev_config/git/hooks)" ] && ! git ls-files -s dev_config/git/hooks | grep -v "^100755"' \
+  _ "$root"
+
 # --- 10: the session-log rule as a GitHub check (020 contract H6): --base / --head
 repo="$(new_repo r10)"
 feature "$repo" with-note note
