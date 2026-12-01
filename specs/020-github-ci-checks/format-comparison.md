@@ -25,6 +25,7 @@
 | Flutter version pin (FR-004) | found (`flutter-version` item) | found (no check named) | legacy has no local check of the pin |
 | Session-log rule on GitHub | found (`ci/session-log`) | found (one line) | |
 | Rebased commits without results | found (`--run`) | missing | |
+| Automated verification of the GitHub side (FR-017, Constitution II) | added after `/speckit-analyze` (C1): `github-settings`, `verify_pr_checks.sh` | missing (test plan: "the feature's own pull request shows every check") | both formats first relied on manual trials |
 
 ## Decisions
 
@@ -50,6 +51,9 @@ Alternatives considered: Spec Kit: 2–4 per decision in research D1–D11 vs Le
 | `scripts/report_checks.sh` | yes | yes | |
 | `scripts/github_protection.sh` | yes | yes | |
 | `scripts/publish_audit.sh` | yes | yes | |
+| `scripts/verify_pr_checks.sh` | yes (after analyze) | no | |
+| `integration_test/src/source_groups.dart` | yes (after analyze) | no | |
+| `dev_config/claude/hooks/session_start.sh` | yes (after analyze) | no | |
 | `scripts/test_check_report.sh` | yes | yes (unnamed) | |
 | `scripts/test_git_hooks.sh` | yes | yes | |
 | `dev_config/git/hooks/*` | yes | yes | |
@@ -63,8 +67,11 @@ documents spread over research D4, D8 and the data-model state sketch.
 
 ## Effort
 
-- Spec Kit documents: about 5 files, the bulk in research (12 decisions) and the contract (31 rules); legacy: one file.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Spec Kit documents: about 5 files, the bulk in research (14 decisions) and the contract (39 rules); legacy: one file.
+- Issues found by `/speckit-analyze` (2 critical, 1 high, 4 medium, 4 low; all fixed on 2026-12-01): manual-only
+  verification of success criteria (C1) and test removal without prior approval (C2) were in both formats; the
+  `session-log` list membership (M1) and the budget composition (M3) were Spec Kit only; the legacy document did not
+  catch any of them.
 
 ## Verdict
 

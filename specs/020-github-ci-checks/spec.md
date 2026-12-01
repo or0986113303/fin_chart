@@ -126,7 +126,7 @@ integration check (a result never carries over to another commit).
 4. **Given** the working tree had uncommitted changes when the local check ran, **When** results are reported,
    **Then** no result is reported for a commit whose content differs from what was checked.
 5. **Given** GitHub cannot be reached or the owner is not signed in, **When** a report is attempted, **Then** the local
-   flow (commit, merge, push) is not blocked; the owner is told the report was not sent and how to send it again.
+   flow (commit, push) is not blocked; the owner is told the report was not sent and how to send it again.
 
 ---
 
@@ -244,9 +244,8 @@ the GitHub workflow or the scripts, or the reverse.
 - **FR-005**: The GitHub workflow MUST NOT need any secret, and its regular checks (FR-002) MUST NOT contact the real
   market, on-chain or icon services.
 - **FR-006**: Every local check item MUST be reported to GitHub as its own check, automatically when a branch is
-  pushed, on the exact commit it ran on: each step of the full check (today: analyzer, unit and widget tests, language
-  check, tests of the language check, emulator script tests, device script tests, integration script tests, git hook
-  tests, the time budget of the added checks) and each integration platform (Android emulator, headless Chrome). Names
+  pushed, on the exact commit it ran on: each step of the full check and each integration platform (Android emulator,
+  headless Chrome); the items are those of the item list (data-model.md "Check item"). Names
   are recognisably local (for example `local/analyze`, `local/integration-web`); each carries a short summary (pass /
   fail, counts, duration). The list of items comes from one place, so a step added to the full check is reported and
   required without a second edit; the owner can also resend the reports of a commit by one command.
@@ -260,11 +259,6 @@ the GitHub workflow or the scripts, or the reverse.
   when the required set and the local item list disagree.
 - **FR-010**: Before publication, an audit of the current tree and the whole history MUST report any secret, key,
   token, password or private personal data to the owner; publication happens only after the owner confirms.
-- **FR-016**: The public repository MUST be a new GitHub repository holding the whole history rewritten so that every
-  author and committer address is the owner's GitHub noreply address (names, dates, messages and contents unchanged);
-  `origin` then points at it, the old private repository is kept (renamed) as an archive until the owner decides, the
-  local git identity uses the noreply address, and a table maps every commit SHA cited in `docs/` and `specs/` to its
-  new SHA.
 - **FR-011**: README and CLAUDE.md MUST describe the two flows with a table of every check: where it runs, when, and
   where its output is; an automated test MUST fail when the table and the workflow or scripts disagree.
 - **FR-012**: No check is weakened or skipped to make the GitHub flow pass (Constitution III): a test that fails on a
@@ -272,12 +266,25 @@ the GitHub workflow or the scripts, or the reverse.
 - **FR-013**: The GitHub workflow MUST run the web integration tests (headless Chrome, real services) as their own
   check, separate from the regular checks; the Android emulator integration tests stay in the local flow.
 - **FR-014**: Merges into `develop` and `main` MUST be made on GitHub through pull requests; the session-log handoff
-  requirement and the "develop follows main" step MUST keep working under the protection of FR-009, without bypassing
-  it; the local flow (pre-commit checks, logs in `.dev/logs/`) keeps working when GitHub is unreachable.
+  requirement MUST keep working under the protection of FR-009 (as a check GitHub requires for pull requests into
+  `develop`), without bypassing it; the "develop follows main" fast-forward is dropped, since it would push to a
+  protected branch: `develop` and `main` may differ by `main`'s merge commits (owner-confirmed design, 2026-12-01); the
+  local flow (pre-commit checks, logs in `.dev/logs/`) keeps working when GitHub is unreachable.
 - **FR-015**: The pre-commit hook MUST run the full check and then the integration tests (Android emulator and
   headless Chrome) for every commit, and cancel the commit when either fails, as the merge hook did for merges until
   now; the local merge-only integration step is removed, since no merge into `develop` or `main` is made locally.
   Nothing skips either step (Constitution III).
+- **FR-016**: The public repository MUST be a new GitHub repository holding the whole history rewritten so that every
+  author and committer address is the owner's GitHub noreply address (names, dates, messages and contents unchanged);
+  `origin` then points at it, the old private repository is kept (renamed) as an archive until the owner decides, the
+  local git identity uses the noreply address, and a table maps every commit SHA cited in `docs/` and `specs/` to its
+  new SHA.
+- **FR-017**: The GitHub side of the flow MUST be verified without a person: on every local commit, the protection of
+  `develop` and `main` on GitHub is compared with the planned one (a difference fails the commit); after every push,
+  each earlier pushed head of the branch's pull request is checked for every required context, the time GitHub took
+  to show the `ci/*` results (SC-001) and the `local/*` reports (SC-006), and that GitHub calls the pull request
+  blocked exactly when a required check is not green (SC-005); the outcome is logged and shown at the next session
+  start.
 
 ### Key Entities
 
@@ -294,19 +301,24 @@ the GitHub workflow or the scripts, or the reverse.
 ### Measurable Outcomes
 
 - **SC-001**: Every pull request into `develop` or `main` shows a result for every check of the GitHub flow within
-  15 minutes of the push.
-- **SC-002**: On the same commit, the GitHub flow and the local full check agree on pass / fail for every shared check
-  in 10 of 10 trial runs (no check that passes locally and fails on GitHub without a code reason, or the reverse).
-- **SC-003**: A deliberately broken analyzer rule, unit test, language rule and script test each turn exactly their
-  own GitHub check red, and the failure summary names the broken file or test.
+  15 minutes of the push, measured automatically from GitHub's own timestamps for every pushed head.
+- **SC-002**: The GitHub flow and the local flow cannot disagree by construction: every shared check runs the same
+  project command on both sides (`scripts/check.sh --only <item>`), and an automated test fails when the workflow runs
+  anything else for an item; a difference on the same commit can then only come from the machine, and such a
+  difference is reported to the owner (FR-012).
+- **SC-003**: Each check item runs alone in its own GitHub check, so a deliberately broken analyzer rule, unit test,
+  language rule or script test turns exactly its own check red, with the failure summary naming the broken file or
+  test; verified by automated tests of the single-item run and of the workflow's one-job-per-item shape, and shown once
+  on GitHub.
 - **SC-004**: After a local run on a pushed commit, the pull request shows one local check per item of FR-006 for that
   commit (all of them, none merged into another); on a commit without a local run, none is shown; a run where one item
   failed shows exactly that item red.
 - **SC-005**: A pull request into `develop` or `main` whose newest commit has a red, missing or running required check
-  cannot be merged, and a direct push to either branch is refused, in every trial (at least one trial per required
-  check, recorded in the plan's verification).
-- **SC-006**: Pushing a branch whose head passed the local checks shows every local check item on GitHub within 1 minute of
-  the push, with no command besides `git push`.
+  cannot be merged, and a direct push to either branch is refused. Verified automatically on every local commit (the
+  protection GitHub applies equals the planned one) and for every pushed head of a pull request (GitHub reports it
+  blocked whenever a required check is not green).
+- **SC-006**: Pushing a branch whose head passed the local checks shows every local check item on GitHub within 1 minute
+  of the push, with no command besides `git push`, measured automatically for every push.
 - **SC-007**: The pre-publication audit finds no secret in the tree or history, or every finding is resolved with the
   owner, before the repository becomes public; a fetch of every ref of the public repository finds 0 commits carrying
   the owner's personal e-mail address.

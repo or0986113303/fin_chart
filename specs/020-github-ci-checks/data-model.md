@@ -12,17 +12,19 @@ One line per item, in the order `scripts/check.sh` runs them:
 | Field | Values | Rule |
 | --- | --- | --- |
 | `name` | kebab-case, unique | becomes `local/<name>` and `ci/<name>` |
-| `where` | `local`, `ci`, `both` | `local` items run in `scripts/check.sh` and the hook; `ci` / `both` in the workflow matrix |
+| `where` | `local`, `ci`, `both`, `ci-pr-develop` | `local` / `both` items run in `scripts/check.sh` and the hook; `ci` / `both` in the workflow matrix; `ci-pr-develop` only in its own job for pull requests into `develop` (never in `--ci-json`) |
 | `required` | `local`, `ci`, `both`, `none` | which of `local/<name>` / `ci/<name>` branch protection requires |
 | `command` | a command run from the project root | `scripts/check.sh --only <name>` runs exactly this |
 | `log` | path under `.dev/logs/` | the full output; printed on failure, uploaded by CI |
 
 Items of 020 (research D1): `analyze`, `test`, `test-timing`, `language`, `language-check-tests`,
-`emulator-script-tests`, `device-script-tests`, `integration-script-tests`, `git-hook-tests`, `check-report-tests`,
-`added-checks-time` (derived: the time of the two items before it plus `check-report-tests`, budget
-`FIN_CHART_ADDED_CHECKS_BUDGET`, default 20 s), `flutter-version`, `integration-device`, `integration-web`; plus the
-CI-only `session-log` (develop pull requests). Validation: names unique; `required` never names a side the item does
-not run on (`required: ci` needs `where: ci|both`).
+`emulator-script-tests`, `device-script-tests`, `integration-script-tests`, `git-hook-tests`, `check-report-tests`
+(own budget `FIN_CHART_CHECK_REPORT_BUDGET`, default 20 s, research D10), `added-checks-time` (derived: the time of
+`integration-script-tests` and `git-hook-tests`, budget `FIN_CHART_ADDED_CHECKS_BUDGET`, default 20 s, unchanged),
+`flutter-version`, `integration-device`, `integration-web`, `session-log` (`where: ci-pr-develop`, `required: ci`),
+and, once protection is applied, `github-settings` (`where: local`, `required: local`, research D14). Validation: names
+unique; `required` never names a side the item does not run on (`required: ci` needs `where: ci|both|ci-pr-develop`,
+`required: local` needs `where: local|both`).
 
 ## Local result record (`.dev/checks/<tree>.tsv`)
 
@@ -57,8 +59,25 @@ list of `sha:item`).
 
 ## Required check set (derived, `scripts/github_protection.sh`)
 
-`develop`: every `local/<item>` with `required ∈ {local, both}`, every `ci/<item>` with `required ∈ {ci, both}`, and
-`ci/session-log`. `main`: the same without `ci/session-log`. `strict`: `true` on `develop`, `false` on `main`.
+| Field | Value |
+| --- | --- |
+| `contexts` (`develop`) | every `local/<item>` with `required ∈ {local, both}` and every `ci/<item>` with `required ∈ {ci, both}`, `ci/session-log` included |
+| `contexts` (`main`) | the same without items whose `where` is `ci-pr-develop` |
+| `strict` | `true` on `develop`, `false` on `main` |
+| `enforce_admins` | `true` |
+| pull requests | required, 0 approvals; no force pushes, no deletions |
+
+## Verification record (`.dev/logs/verify-latest.{log,status}`, research D14)
+
+| Field | Meaning |
+| --- | --- |
+| `sha` | an earlier pushed head of the branch's pull request |
+| `missing` | required contexts absent on it (SC-004) |
+| `ci_minutes` | push → last `ci/*` completion; fails above 15 (SC-001) |
+| `local_seconds` | push → last `local/*` status; fails above 60 (SC-006) |
+| `blocked_ok` | GitHub's `mergeStateStatus` is `BLOCKED` exactly when a required context is not `success` (SC-005) |
+
+The push time per pushed head is written by the reporter (`.dev/checks/pushes.tsv`: `sha<TAB>push time`).
 
 ## Flutter version pin (`dev_config/flutter-version`)
 

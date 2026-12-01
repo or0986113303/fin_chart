@@ -9,8 +9,8 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 
 | # | Rule | Test |
 | --- | --- | --- |
-| C1 | `--list` prints `name where required log` per item in run order; `--ci-json` prints a JSON array of the item names with `where ∈ {ci, both}` | `test/tool/check_items_test.dart` |
-| C2 | Names are unique; `required` never names a side the item does not run on | same |
+| C1 | `--list` prints `name where required log` per item in run order, `session-log` included; `--ci-json` prints a JSON array of the item names with `where ∈ {ci, both}` (never `ci-pr-develop`) | `test/tool/check_items_test.dart` |
+| C2 | Names are unique; `required` never names a side the item does not run on (data-model.md "Check item" validation) | same |
 | C3 | Every script an item's command names exists | same |
 
 ## `scripts/check.sh`
@@ -21,6 +21,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | K2 | `--only <item>`: runs that item alone, same output and log; unknown item → exit 2 | same |
 | K3 | After a full run with a clean tree (worktree = index, no untracked unignored file) writes `.dev/checks/<tree>.tsv`; otherwise writes nothing and prints `[check] results not recorded: the working tree differs from the index` | same |
 | K4 | `--fix` is passed to the analyzer item as today | same |
+| K5 | `added-checks-time` sums only `integration-script-tests` and `git-hook-tests` (budget unchanged); `check-report-tests` fails when it exceeds its own budget `FIN_CHART_CHECK_REPORT_BUDGET` | same |
 
 ## `scripts/report_checks.sh`
 
@@ -49,6 +50,16 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | --- | --- | --- |
 | P1 | `--show` (default) prints the protection JSON of `develop` and `main` built from the item list (data-model "Required check set") and the difference to GitHub's current protection | `scripts/test_check_report.sh` (fake `gh`) |
 | P2 | `--apply` PUTs both; `enforce_admins: true`, pull requests required with 0 approvals, no force pushes, no deletions | same |
+| P3 | `--check` exits 1 and prints the difference when GitHub's protection differs from the planned one, 0 when equal; it is the command of the `github-settings` item | same |
+
+## `scripts/verify_pr_checks.sh` (research D14)
+
+| # | Rule | Test |
+| --- | --- | --- |
+| V1 | For the branch's open pull request, checks every earlier pushed head (from `.dev/checks/pushes.tsv`) whose `ci/*` checks completed; heads still running are left for the next run | `scripts/test_check_report.sh` (fake `gh` with recorded answers) |
+| V2 | Fails a head when a required context is missing (SC-004), when push → last `ci/*` completion exceeds 15 minutes (SC-001), or push → last `local/*` status exceeds 60 s (SC-006) | same |
+| V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005) | same |
+| V4 | Writes `.dev/logs/verify-latest.{log,status}`; started detached by the reporter after posting; a `gh` failure is logged, never blocks anything; `session_start.sh` shows a failed verification | same, and `scripts/test_git_hooks.sh` for the detached start |
 
 ## `scripts/publish_audit.sh`
 
@@ -68,11 +79,12 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | W3 | Jobs `ci/integration-web` and `ci/session-log` (pull requests into `develop`) exist | same |
 | W4 | `permissions: contents: read`; no `secrets.` reference; every `uses:` is an `actions/*` action pinned to a 40-character SHA | same |
 | W5 | Flutter comes from `dev_config/flutter-version` | same |
-| W6 | On GitHub, a pushed commit shows every `ci/*` check and, with a local record, every `local/*` check; a pull request lacking one cannot be merged | the repository's own pull requests after `--apply` (every merge exercises it; recorded in quickstart) |
+| W6 | On GitHub, a pushed commit shows every `ci/*` check and, with a local record, every `local/*` check; a pull request lacking one cannot be merged | V1–V4 after every push, P3 on every commit (research D14) |
+| W7 | Workflow jobs that create git repositories set a git identity first (`git config --global user.name/user.email` with a fixed non-personal value) | `test/tool/check_items_test.dart` |
 
 ## Documents
 
 | # | Rule | Test |
 | --- | --- | --- |
-| D1 | README has a check table with one row per item (name, local / GitHub, required, log); rows = `check_items.sh --list` plus `session-log` | `test/tool/check_items_test.dart` |
+| D1 | README has a check table with one row per item (name, local / GitHub, required, log); rows = `check_items.sh --list` | `test/tool/check_items_test.dart` |
 | D2 | README's layout names every new script (`readme_test.dart` R9 already) | `test/tool/readme_test.dart` |

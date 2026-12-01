@@ -38,7 +38,12 @@ holds README's check table, the workflow file and the list together.
 | `flutter-version` (new, D3) | yes | yes | both |
 | `integration-device` | yes | no (emulator) | `local/integration-device` |
 | `integration-web` | yes | yes (D7) | `local/integration-web`; `ci/integration-web` after the trial (D7) |
-| `session-log` | no | pull requests into `develop` | `ci/session-log` on `develop` (D9) |
+| `session-log` | no | pull requests into `develop` (own job, not in the matrix) | `ci/session-log` on `develop` (D9) |
+| `github-settings` (new, D14; listed once protection is applied) | yes | no (needs the owner's admin sign-in) | `local/github-settings` |
+
+Every item, `session-log` included, is a line of `scripts/check_items.sh`; `session-log` has `where: ci-pr-develop`,
+which `--ci-json` leaves out of the matrix (its job needs the pull request's base) and the protection script requires
+on `develop` only.
 
 `test` and `test-timing` are split into two items (today `scripts/test.sh` already runs the timing tests separately,
 after the others); locally both run as before, so nothing local changes but the report granularity.
@@ -139,7 +144,8 @@ would be posting "local" results); a `scripts/push.sh` wrapper (the owner asked 
   second reviewer exists); `enforce_admins: true` (the owner cannot bypass); `allow_force_pushes: false`,
   `allow_deletions: false`; `restrictions: null`.
 
-`--show` prints the JSON and the difference to what GitHub has; tests run it against a fake `gh`.
+`--show` prints the JSON and the difference to what GitHub has; `--check` prints the difference and exits 1 when there
+is one (the `github-settings` item, D14); tests run all three modes against a fake `gh`.
 
 **Rationale**: FR-009, SC-005; `enforce_admins` keeps Constitution III's "no bypass" on GitHub too.
 
@@ -223,6 +229,12 @@ in CLAUDE.md now includes the integration tests.
 **Consequence accepted by the owner**: a commit takes the full check plus both integration runs (about 4 + 2.5
 minutes today, more when the emulator must boot) and needs the emulator, Chrome and the real services.
 
+**Time budget of the added script tests**: `added-checks-time` keeps its 20 s budget over the integration-script and
+git-hook tests (13–14 s today). The new `check-report-tests` item gets its own budget instead of joining that sum
+(`FIN_CHART_CHECK_REPORT_BUDGET`, 20 s, measured inside the item), so 014's budget is neither loosened nor pushed over
+by unrelated tests. If a budget is exceeded during implementation, the work stops and the owner is asked; no budget is
+raised without their approval (Constitution III).
+
 ## D11. Audit before making the repository public
 
 **Decision**: `scripts/publish_audit.sh` scans every blob reachable from any ref (`git rev-list --objects --all`) and
@@ -275,11 +287,44 @@ without history (owner chose to keep the history); `git filter-branch --env-filt
 **Decision**: amend the constitution (`/speckit-constitution`, owner approval) from 2.1.0 to 2.2.0 (MINOR: the
 integration-test rule changes where and when it runs): Principle II and Development Workflow say the integration tests
 run in the pre-commit hook for every commit, their results and the full check are reported to GitHub per item, and
-`develop` / `main` accept changes only through pull requests whose required checks are green. CLAUDE.md ("Common
+`develop` / `main` accept changes only through pull requests whose required checks are green. Principle II also gains
+one sentence for development tooling: scripts that call external tools or services (GitHub, the Android SDK) are
+covered by script tests with fake tools plus automated verification of the real service where one exists (D14),
+as the emulator and device scripts already are. CLAUDE.md ("Common
 Commands", "Git Branches", "Development Workflow", architecture lines for the new scripts and `.github/`), README (the
 two flows with the check table of FR-011; layout entries for every new script, as `readme_test.dart` R9 requires),
 `specs/architecture.md` (principle row "Automated verification only", the tooling component diagram, a Decision Log
 entry).
+
+## D14. Verifying the GitHub side without a person (Constitution II)
+
+**Decision**: the behaviour that only GitHub shows is checked by scripts that run on their own, in addition to the
+fake-`gh` tests of each script:
+
+- **`github-settings` item** (local, required): `scripts/github_protection.sh --check` compares GitHub's protection of
+  `develop` and `main` with the planned one; any difference fails the commit (SC-005: direct pushes refused, pull
+  requests required, the required contexts, `enforce_admins`). Added to the item list in the task that applies the
+  protection, so it never fails before protection exists.
+- **`scripts/verify_pr_checks.sh`**, started detached by the reporter after it has posted (so after every push): for
+  the branch's open pull request, every head pushed earlier whose `ci/*` checks have completed is checked for
+  (a) every required context present (SC-004),
+  (b) the time from the push to the last `ci/*` completion ≤ 15 minutes (SC-001, GitHub's check-run timestamps against
+  the push time the reporter recorded),
+  (c) the time from the push to the last `local/*` status ≤ 1 minute (SC-006, status `created_at`),
+  (d) `mergeStateStatus` is `BLOCKED` exactly when a required context is missing, pending or failing (SC-005).
+  Results go to `.dev/logs/verify-latest.{log,status}`; `session_start.sh` shows a failure. Its rules are tested with a
+  fake `gh` answering recorded GitHub responses.
+- **SC-002, SC-003 by construction**: the workflow runs `scripts/check.sh --only <item>` and nothing else per item
+  (W2, Dart test) and `--only` runs exactly one item (K2, script test); together they prove that a shared check runs the
+  same command on both sides and that a broken item reddens only its own check. The one-off trial on GitHub (a
+  deliberately broken item per kind) supplements these tests.
+
+**Rationale**: Constitution II requires every success criterion to be verified without a person; the trials of the
+first draft (push and look) were manual.
+
+**Alternatives considered**: a CI job reading protection with `GITHUB_TOKEN` (the token cannot read branch protection);
+a scheduled workflow (needs a stored admin token: a secret, against FR-005); running the verification inside `pre-push`
+before the push (the new head has no results yet; earlier heads are checked instead).
 
 ## Trial (filled during implementation)
 

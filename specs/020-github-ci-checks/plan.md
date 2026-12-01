@@ -18,7 +18,10 @@ session-log rule for pull requests into `develop`. The history is rewritten to t
 published as a new public repository after an audit (the old private one is kept as an archive), so `develop` and
 `main` can be protected: changes only through pull requests whose required checks (every local item, the CI items)
 are green; merges move to GitHub, and the local merge-time steps (integration on merge, session-log on merge,
-"develop follows main") are replaced. Research: [research.md](research.md) D1–D12.
+"develop follows main") are replaced. The GitHub side is verified without a person: the protection is compared with
+the plan on every commit (`local/github-settings`) and every pushed head of a pull request is checked for its
+contexts, timings and blocked state after the next push (`scripts/verify_pr_checks.sh`). Research:
+[research.md](research.md) D1–D14.
 
 ## Technical Context
 
@@ -46,7 +49,8 @@ workflow YAML; Flutter 3.50.0 stable pinned in `dev_config/flutter-version`
 public repository is created only after the audit of the rewritten history and the owner's confirmation; the owner's
 personal e-mail address never reaches the public repository (no old pull request refs, research D13)
 
-**Scale/Scope**: 14 local items + `session-log`; 2 protected branches; 0 files in `lib/`
+**Scale/Scope**: 16 items (14 local, `session-log` on GitHub, `github-settings` once protected); 2 protected
+branches; 0 files in `lib/`
 
 ## Constitution Check
 
@@ -55,8 +59,8 @@ personal e-mail address never reaches the public repository (no old pull request
 | Principle | Gate | Status |
 | --- | --- | --- |
 | I. Design First | Spec on `020-github-ci-checks` with 5 clarifications; Design Delta below; design to be confirmed by the owner before tasks | pass |
-| II. Testability First | Every contract rule (C1–C3, K1–K4, R1–R5, H1–H6, P1–P2, A1–A2, W1–W5, D1–D2) has a script or Dart test with fakes. W6 (GitHub really shows the statuses and refuses a merge) is exercised by every pull request once protection is applied: a broken reporter or workflow blocks the merge itself, so it cannot fail silently. No Dart wrapper is added, so no new `integration_test` group | pass; wrappers: no new wrapper (the `gh` calls are covered by fake-`gh` tests and by protection on every pull request, see Complexity Tracking) |
-| III. Never Weaken Checks | Nothing removed or loosened: the merge-time integration run becomes a per-commit run (stricter); the merge-time session-log check becomes a required GitHub check; timing tests stay required locally (`local/test-timing`) and are only *added* as information on GitHub (D6, owner approval asked); `ci/integration-web` starts unrequired until the trial (spec edge case) while `local/integration-web` is required; `sync_develop.sh` is not a check. Tests of the removed merge-only behaviour (`test_git_hooks.sh` cases 1–15 on merges) are rewritten for the new rules and appear in the assertion report for the owner | pass (owner review of the assertion report and D6) |
+| II. Testability First | Every contract rule (C1–C3, K1–K5, R1–R5, H1–H6, P1–P3, V1–V4, A1–A4, W1–W7, D1–D2) has a script or Dart test with fakes. Every success criterion is verified without a person: SC-001, SC-004, SC-005, SC-006 by `verify_pr_checks.sh` after every push and `local/github-settings` on every commit (research D14); SC-002, SC-003 by construction (W2 + K2); SC-007 by `publish_audit.sh --repo` on the public repository. The GitHub trials of the tasks only supplement them. No Dart wrapper is added, so no new `integration_test` group; tooling that calls GitHub follows the emulator / device script precedent (fake tools + real-service verification), written into Principle II by the amendment | pass; wrappers: no new wrapper |
+| III. Never Weaken Checks | Nothing removed or loosened: the merge-time integration run becomes a per-commit run (stricter); the merge-time session-log check becomes a required GitHub check; timing tests stay required locally (`local/test-timing`) and are only *added* as information on GitHub (D6, approved by the owner on 2026-12-01); `ci/integration-web` starts unrequired until the trial (spec edge case) while `local/integration-web` is required; `sync_develop.sh` is not a check. Tests of the removed merge-only behaviour (`test_git_hooks.sh` merge cases) and of `sync_develop.sh` are removed or rewritten only after the owner approved the list of cases and the reason (Constitution III: approval before the change), and appear in the assertion report; no budget is raised (`check-report-tests` has its own, research D10) | pass (owner approval per task T026 / T031) |
 | IV. Minimal Dependencies | No package; three GitHub-owned actions (research D2) and the one-time development tool `git-filter-repo` (research D13), each with its reason | pass |
 
 Constitution text changes (D12): Principle II and Development Workflow say the merge hook runs the integration tests
@@ -74,7 +78,7 @@ before merges; this feature moves them to every commit and adds GitHub protectio
 
 | Area | Current design | This plan | Implementation impact |
 | --- | --- | --- | --- |
-| Components | Local only: `scripts/check.sh` (9 steps hard-coded), pre-commit / pre-merge-commit hooks, integration on merges into `develop` / `main`, `check_session_log.sh` on merges, `sync_develop.sh` (post-merge / post-commit) | Item list `scripts/check_items.sh`; `check.sh` driven by it (+ `--only`, `--list`, recording); `scripts/report_checks.sh`; `pre-push` hook; `scripts/github_protection.sh`; `scripts/publish_audit.sh`; `.github/workflows/checks.yml`; `dev_config/flutter-version` | Added: `scripts/check_items.sh`, `scripts/report_checks.sh`, `scripts/github_protection.sh`, `scripts/publish_audit.sh`, `scripts/test_check_report.sh`, `dev_config/git/hooks/pre-push`, `dev_config/flutter-version`, `.github/workflows/checks.yml`, `test/tool/check_items_test.dart`. Changed: `scripts/check.sh`, `scripts/test.sh` (`--timing-only`, `--no-timing` for the split items), `scripts/_env.sh` (`FIN_CHART_FLUTTER_HOME`), `dev_config/git/hooks/pre-commit`, `check_session_log.sh`, `scripts/test_git_hooks.sh`, `scripts/integration_test.sh` (regional refusal in the summary, D7), `test/tool/readme_test.dart`. Removed: `dev_config/git/hooks/post-merge`, `post-commit`, `sync_develop.sh` |
+| Components | Local only: `scripts/check.sh` (9 steps hard-coded), pre-commit / pre-merge-commit hooks, integration on merges into `develop` / `main`, `check_session_log.sh` on merges, `sync_develop.sh` (post-merge / post-commit) | Item list `scripts/check_items.sh`; `check.sh` driven by it (+ `--only`, `--list`, recording); `scripts/report_checks.sh`; `pre-push` hook; `scripts/github_protection.sh`; `scripts/publish_audit.sh`; `.github/workflows/checks.yml`; `dev_config/flutter-version` | Added: `scripts/check_items.sh`, `scripts/report_checks.sh`, `scripts/github_protection.sh`, `scripts/publish_audit.sh`, `scripts/test_check_report.sh`, `dev_config/git/hooks/pre-push`, `dev_config/flutter-version`, `.github/workflows/checks.yml`, `test/tool/check_items_test.dart`. Added too: `scripts/verify_pr_checks.sh` (D14). Changed: `scripts/check.sh`, `scripts/test.sh` (`--timing-only`, `--no-timing` for the split items), `scripts/_env.sh` (`FIN_CHART_FLUTTER_HOME`), `dev_config/git/hooks/pre-commit`, `check_session_log.sh`, `scripts/test_git_hooks.sh`, `scripts/integration_test.sh` (regional refusal in the summary, D7), `integration_test/src/source_groups.dart` (HTTP status in a source group's failure message where missing, D7), `dev_config/claude/hooks/session_start.sh` (unsent reports, failed verification), `test/tool/readme_test.dart`. Removed: `dev_config/git/hooks/post-merge`, `post-commit`, `sync_develop.sh` |
 | Flows | Commit → check.sh; merge into develop/main → check.sh + session log + integration; merge into main → develop fast-forwarded; push = plain push | Commit (merges included) → every item incl. integration → record by tree; push → detached reporter → `local/*` statuses; GitHub → `ci/*` jobs, `ci/integration-web`, `ci/session-log`; merge on GitHub when required checks are green; release by pull request `develop` → `main` | Hooks and scripts above; CLAUDE.md "Git Branches" and "Development Workflow" rewritten |
 | Classes | — (no Dart class) | `test/tool/check_items_test.dart` reads scripts and files only | No `lib/` change |
 | Stored data | `.dev/logs/*` | + `.dev/checks/<tree>.tsv` (200 newest), `.dev/logs/report-latest.{log,status}`; GitHub: commit statuses, branch protection | `.dev/` is ignored already; no app data |
@@ -132,8 +136,11 @@ scripts/
 ├── report_checks.sh                # new: local results → GitHub statuses (D4)
 ├── github_protection.sh            # new: branch protection (D5)
 ├── publish_audit.sh                # new: audit before publishing (D11)
+├── verify_pr_checks.sh             # new: GitHub-side verification after every push (D14)
 ├── test_check_report.sh            # new: tests of the four new scripts
 └── test_git_hooks.sh               # rules H1–H6
+integration_test/src/source_groups.dart   # HTTP status in failure messages where missing (D7)
+dev_config/claude/hooks/session_start.sh  # shows unsent reports and failed verifications
 test/tool/
 ├── check_items_test.dart           # new: C1–C3, W1–W5, D1
 └── readme_test.dart                # layout and check table
@@ -148,5 +155,5 @@ reports and the protection (research D1).
 
 | Violation | Why Needed | Simpler Alternative Rejected Because |
 |-----------|------------|-------------------------------------|
-| The `gh` calls (statuses, protection) are not covered by `scripts/integration_test.sh` | They talk to GitHub, not to the app; the integration runner tests the app on a device and in a browser | A GitHub integration group would post statuses to real commits from every test run; instead fake-`gh` tests cover the calls, and protection exercises the real calls on every pull request (a failure blocks the merge visibly) |
+| The `gh` calls (statuses, protection) are not covered by `scripts/integration_test.sh` | They talk to GitHub, not to the app; the integration runner tests the app on a device and in a browser | A GitHub integration group would post statuses to real commits from every test run; instead fake-`gh` tests cover the calls and `verify_pr_checks.sh` / `local/github-settings` verify the real service automatically (research D14) |
 | Detached background reporter in `pre-push` | GitHub refuses statuses for commits it does not have yet, and git has no post-push hook | Synchronous posting fails with 422; a push wrapper replaces plain `git push`, which the owner chose |
