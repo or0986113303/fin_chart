@@ -190,3 +190,6 @@ classDiagram
   separate logs (`integration_test.sh` always writes `integration-latest.log`). Recorded in data-model.md.
 - 2026-12-01 (T019): `ci/session-log` lives in its own workflow (`session-log.yml`, pull requests only): GitHub counts
   a skipped required job as passed, and inside `checks.yml` it would be skipped on every push of the same commit.
+- 2026-12-01 (T021, first GitHub run): Flutter reaches `PATH` through `$GITHUB_PATH` instead of a job-wide variable
+  read by `scripts/_env.sh`: the variable leaked into the 006 hook test that hides dart. In the browser, Bybit's
+  regional refusal is a CORS-less network failure, so the 403 / 451 marking cannot see it (research D7, Trial).

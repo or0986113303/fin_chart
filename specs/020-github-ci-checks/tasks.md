@@ -93,7 +93,8 @@ changes by hand after a Spec Kit upgrade.
   (`FIN_CHART_CHECK_ITEMS`)
 - [X] T009 Add `--no-timing` and `--timing-only` to `scripts/test.sh` for the `test` and `test-timing` items (without
   options it behaves as today); logs `test-latest.log` and `test-timing-latest.log`
-- [X] T010 [P] Add `FIN_CHART_FLUTTER_HOME` to `scripts/_env.sh` (its `bin` first on `PATH` when set; research D3)
+- [X] T010 [P] Add `FIN_CHART_FLUTTER_HOME` to `scripts/_env.sh` (its `bin` first on `PATH` when set; research D3);
+  removed again after the first GitHub run, the workflow uses `$GITHUB_PATH` instead (research D3, Trial)
 - [X] T011 Rewrite `scripts/check.sh` to run the local items of `scripts/check_items.sh` in order (K1, K2, K4, K5):
   the `flutter-version` item (reads `dev_config/flutter-version`), `added-checks-time` over `integration-script-tests`
   and `git-hook-tests` only (budget unchanged), `integration-device` / `integration-web` as
@@ -137,11 +138,11 @@ item (K2), so a broken item reddens only its own check (SC-002, SC-003 by constr
   failure message lacks the HTTP status, add it to the case's message in `integration_test/src/source_groups.dart`
   (research D7)
 - [X] T019 [US1] Create `.github/workflows/checks.yml` as research D2: `items` job (`--ci-json` output), matrix job
-  `ci/<item>` (Flutter clone at `dev_config/flutter-version` cached with `actions/cache`, `FIN_CHART_FLUTTER_HOME`,
+  `ci/<item>` (Flutter clone at `dev_config/flutter-version` cached with `actions/cache`, on `PATH` through `$GITHUB_PATH`,
   `git config --global user.name/user.email` with a fixed non-personal value, `scripts/check.sh --only`, logs uploaded
   with `actions/upload-artifact`), `ci/integration-web` (runner Chrome and chromedriver, policy file written with
   `sudo`), `ci/session-log` (pull requests into `develop`); actions pinned by SHA
-- [ ] T020 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T020 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 - [ ] T021 [US1] With the owner's go-ahead, push `020-github-ci-checks` to the current (private) `origin` and open a
   draft pull request into `develop`; read every `ci/*` result; fix what fails only on a clean machine (FR-012: fixed or

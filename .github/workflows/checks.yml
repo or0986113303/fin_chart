@@ -38,8 +38,6 @@ jobs:
       fail-fast: false
       matrix:
         item: ${{ fromJSON(needs.items.outputs.items) }}
-    env:
-      FIN_CHART_FLUTTER_HOME: /home/runner/flutter-sdk
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -52,16 +50,20 @@ jobs:
           path: /home/runner/flutter-sdk
           key: flutter-${{ steps.flutter.outputs.version }}-${{ runner.os }}
 
+      # Flutter goes on PATH through GITHUB_PATH, not a job-wide variable: tests that hide dart
+      # by replacing PATH (the 006 hook tests) must not get it back from an inherited variable.
       - name: Install Flutter
         run: |
-          if [ ! -x "$FIN_CHART_FLUTTER_HOME/bin/flutter" ]; then
+          flutter_home=/home/runner/flutter-sdk
+          if [ ! -x "$flutter_home/bin/flutter" ]; then
             git clone --depth 1 --branch "${{ steps.flutter.outputs.version }}" \
-              https://github.com/flutter/flutter.git "$FIN_CHART_FLUTTER_HOME"
+              https://github.com/flutter/flutter.git "$flutter_home"
           fi
-          "$FIN_CHART_FLUTTER_HOME/bin/flutter" config --no-analytics
-          "$FIN_CHART_FLUTTER_HOME/bin/flutter" --version
-          "$FIN_CHART_FLUTTER_HOME/bin/flutter" precache --web
-          "$FIN_CHART_FLUTTER_HOME/bin/flutter" pub get
+          "$flutter_home/bin/flutter" config --no-analytics
+          "$flutter_home/bin/flutter" --version
+          "$flutter_home/bin/flutter" precache --web
+          "$flutter_home/bin/flutter" pub get
+          echo "$flutter_home/bin" >> "$GITHUB_PATH"
 
       - name: Git identity for the script tests (throwaway repositories)
         run: |

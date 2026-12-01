@@ -90,9 +90,10 @@ push).
 
 **Decision**: `dev_config/flutter-version` holds `3.50.0`. The workflow clones `https://github.com/flutter/flutter.git`
 at that tag (`--depth 1`), caches it with `actions/cache` keyed by the version, runs `flutter --version` and
-`flutter precache --web`. The new item `flutter-version` (local and CI) compares `flutter --version --machine`'s
-`frameworkVersion` with the file and fails naming both. `scripts/_env.sh` adds `$FIN_CHART_FLUTTER_HOME/bin` to `PATH`
-when set (the workflow sets it), as it already does for `~/development/flutter/bin`.
+`flutter precache --web`, and puts its `bin` on `PATH` through `$GITHUB_PATH`. The new item `flutter-version` (local and
+CI) compares `flutter --version --machine`'s `frameworkVersion` with the file and fails naming both.
+(Changed after the first run: the plan had a job-wide `FIN_CHART_FLUTTER_HOME` read by `scripts/_env.sh`; the 006 hook
+tests hide dart by replacing `PATH`, and the inherited variable put it back, so `ci/test` failed on GitHub only.)
 
 **Rationale**: FR-004; a local upgrade without updating the file turns `local/flutter-version` red, so the bump is
 deliberate and CI follows it.
@@ -188,6 +189,10 @@ today is checked during implementation; where it does not, the case's failure me
 
 Risk known before the trial: Bybit refuses requests from the United States, where hosted runners usually are; the
 `bybit` group may then fail every time on GitHub. Its local result stays required (`local/integration-web`).
+
+Found in the first run (2026-12-01): in a browser the refusal is not visible as HTTP 403. CloudFront's block page has
+no CORS header, so the fetch fails as a network error ("Failed to fetch") and the 403 / 451 marking cannot see it;
+the marking still covers the device run and any service whose refusal carries CORS headers.
 
 **Rationale**: FR-013, US1 scenario 6.
 
@@ -352,4 +357,13 @@ checks finish).
 
 | Run | Commit | `ci/integration-web` groups failing | Cause | Owner decision |
 | --- | --- | --- | --- | --- |
-| (none yet) | | | | |
+| [46587012426](https://github.com/or0986113303/fin_chart/actions/runs/46587012426) (push), 46587012591 (pull request) | `e388859` | `bybit` REST: spot and perpetual catalog, candles, day opens, and its negative control (7 of 11; the WebSocket cases pass); `notifier-web`: "a shown notification is listed by the service worker" (no active service worker) | Bybit refuses the runner's region, seen by the browser as "Failed to fetch"; the service worker is not active yet in the runner's headless Chrome (passes locally) | (T056) |
+
+Other results of the first run, recorded for SC-002 / FR-012:
+
+| Check | Result | Cause | Action |
+| --- | --- | --- | --- |
+| `ci/test` | 1 failure: `reply_language_test` "the pre-tool hook exits 0 without dart (006)" | the job-wide `FIN_CHART_FLUTTER_HOME` put dart back on the test's `PATH` (D3) | workflow uses `$GITHUB_PATH`; `_env.sh` change removed |
+| `ci/test-timing` (not required, D6) | `watchlist_icons_perf_test` "ready icons": live updates 416 581 µs over the 401 187 µs budget (+14 %) | slower runner, as D6 expected | none; budgets unchanged, `local/test-timing` stays required |
+| `ci/session-log` | failure | the branch has no handoff note yet (T059) | expected |
+| the other 9 items | passed on both runs | | |

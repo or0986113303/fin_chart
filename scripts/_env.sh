@@ -9,11 +9,6 @@ export PROJECT_DIR
 if [ -d "$HOME/development/flutter/bin" ]; then
   export PATH="$HOME/development/flutter/bin:$PATH"
 fi
-# A Flutter SDK elsewhere (the GitHub workflow clones the pinned version, 020 research D3)
-# comes first on PATH.
-if [ -n "${FIN_CHART_FLUTTER_HOME:-}" ] && [ -d "$FIN_CHART_FLUTTER_HOME/bin" ]; then
-  export PATH="$FIN_CHART_FLUTTER_HOME/bin:$PATH"
-fi
 if [ -d "$HOME/Android/Sdk" ]; then
   export ANDROID_HOME="$HOME/Android/Sdk"
   export ANDROID_SDK_ROOT="$ANDROID_HOME"

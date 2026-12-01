@@ -203,7 +203,9 @@ void main() {
       final text = checksText();
       expect(text, contains('dev_config/flutter-version'));
       expect(text, contains('https://github.com/flutter/flutter.git'));
-      expect(text, contains('FIN_CHART_FLUTTER_HOME'));
+      expect(text, contains(r'>> "$GITHUB_PATH"'));
+      expect(text, isNot(contains('FIN_CHART_FLUTTER_HOME')),
+          reason: 'a job-wide variable leaks into tests that hide dart');
     });
 
     test('W7: a git identity is set before the checks run', () {
