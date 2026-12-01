@@ -12,6 +12,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | C1 | `--list` prints `name where required log` per item in run order, `session-log` included; `--ci-json` prints a JSON array of the item names with `where ∈ {ci, both}` (never `ci-pr-develop`) | `test/tool/check_items_test.dart` |
 | C2 | Names are unique; `required` never names a side the item does not run on (data-model.md "Check item" validation) | same |
 | C3 | Every script an item's command names exists | same |
+| C4 | `--required develop` prints `local/<name>` for every item with `required ∈ {local, both}` and `ci/<name>` for every item with `required ∈ {ci, both}`; `--required main` leaves out items whose `where` is `ci-pr-develop` | same |
 
 ## `scripts/check.sh`
 
@@ -60,8 +61,8 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | # | Rule | Test |
 | --- | --- | --- |
 | V1 | For the branch's open pull request, checks every pushed head (from `.dev/checks/pushes.tsv`) whose `ci/*` checks completed; waits for the newest head's `ci/*` (every 30 s, at most `FIN_CHART_VERIFY_WAIT` = 20 minutes); heads not verified stay `verified: no` and are taken up by the next run, including the one `session_start.sh` starts | `scripts/test_check_report.sh` (fake `gh` with recorded answers) |
-| V2 | Fails a head when a required context is missing (SC-004), when push → last `ci/*` completion exceeds 15 minutes (SC-001), or push → last `local/*` status exceeds 60 s (SC-006) | same |
-| V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005); records `not protected` and skips this rule when the base branch has no protection | same |
+| V2 | Fails a head when a required context is missing (SC-004), when push → last `ci/*` completion exceeds 15 minutes (SC-001), or push → last `local/*` status exceeds 60 s (SC-006) | `test/tool/verify_checks_test.dart` (the judgement in `tool/verify_checks.dart`) |
+| V3 | Fails a head when `mergeStateStatus` is `BLOCKED` while every required context is `success`, or not `BLOCKED` while one is missing, pending or failing (SC-005); records `not protected` and skips this rule when the base branch has no protection; judged only for the pull request's current head and not for a draft (`n/a`) | `test/tool/verify_checks_test.dart` |
 | V4 | Writes `.dev/logs/verify-latest.{log,status}`; started detached by the reporter after posting; a `gh` failure is logged, never blocks anything; `session_start.sh` shows a failed verification | same, and `scripts/test_git_hooks.sh` for the detached start |
 | V5 | One verifier at a time: a second one started while `.dev/checks/verify.lock` is held exits 0 at once without writing; the running one verifies every head still `verified: no`, including heads added after it started | same |
 

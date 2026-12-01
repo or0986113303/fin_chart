@@ -118,6 +118,36 @@ void main() {
     });
   });
 
+  group('required contexts (C4)', () {
+    List<String> requiredFor(String branch) => const LineSplitter()
+        .convert(runItems(['--required', branch]))
+        .where((line) => line.isNotEmpty)
+        .toList();
+
+    test('develop requires local/<name> and ci/<name> as each item says', () {
+      final expected = <String>[
+        for (final item in listItems())
+          if (item.required == 'local' || item.required == 'both')
+            'local/${item.name}',
+        for (final item in listItems())
+          if (item.required == 'ci' || item.required == 'both')
+            'ci/${item.name}',
+      ];
+      expect(requiredFor('develop'), expected);
+      expect(requiredFor('develop'), contains('ci/session-log'));
+      expect(requiredFor('develop'), contains('local/integration-device'));
+      expect(requiredFor('develop'), isNot(contains('ci/test-timing')));
+      expect(requiredFor('develop'), isNot(contains('ci/integration-web')));
+    });
+
+    test('main leaves out the items of pull requests into develop', () {
+      expect(requiredFor('main'), [
+        for (final c in requiredFor('develop'))
+          if (c != 'ci/session-log') c,
+      ]);
+    });
+  });
+
   group('check item commands (C3)', () {
     test('every script a command names exists', () {
       for (final item in listItems()) {

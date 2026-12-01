@@ -18,12 +18,19 @@
 # check-report-tests has its own (FIN_CHART_CHECK_REPORT_BUDGET, default 20 s, 020 research D10).
 # github-settings exiting 3 means GitHub could not be reached: "not verified", not a failure
 # (020 FR-014). Tests only: FIN_CHART_LOG_DIR (log folder), FIN_CHART_CHECK_REPORTS=0 (no reports),
+# FIN_CHART_CLOCK (a command printing seconds, for item durations), FIN_CHART_CHECKS_DIR (records),
 # FIN_CHART_CHECK_ITEMS (see scripts/check_items.sh).
 set -uo pipefail
 dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 root="$(cd "$dir/.." && pwd)"
 log_dir="${FIN_CHART_LOG_DIR:-$root/.dev/logs}"
 mkdir -p "$log_dir"
+
+# What the caller hands over is for this run only: the items (some run scripts/check.sh in
+# throwaway repositories) must never see it.
+handed_tree="${FIN_CHART_RECORD_TREE:-}"
+run_all="${FIN_CHART_RUN_ALL:-}"
+unset FIN_CHART_RECORD_TREE FIN_CHART_RUN_ALL
 
 fix=()
 only=''
@@ -64,9 +71,20 @@ declare -A seconds=()
 results=()
 failed=0
 
+# now: seconds for item durations; FIN_CHART_CLOCK (a command printing seconds) replaces the
+# shell's clock in tests, so budgets are tested without waiting.
+now() {
+  if [ -n "${FIN_CHART_CLOCK:-}" ]; then
+    bash -c "$FIN_CHART_CLOCK"
+  else
+    echo "$SECONDS"
+  fi
+}
+
 # run_item INDEX: runs one item from the repository root; sets $item_status and $item_seconds.
 run_item() {
-  local i="$1" command="${commands[$1]}" log="$log_dir/${logs[$1]}" start=$SECONDS
+  local i="$1" command="${commands[$1]}" log="$log_dir/${logs[$1]}" start
+  start="$(now)"
   [ "${names[$i]}" = analyze ] && [ "${#fix[@]}" -gt 0 ] && command="$command --fix"
   case "${outputs[$i]}" in
     stream)
@@ -85,21 +103,66 @@ run_item() {
       fi
       ;;
   esac
-  item_seconds=$((SECONDS - start))
+  item_seconds=$(($(now) - start))
   seconds[${names[$i]}]=$item_seconds
 }
 
-# record_result INDEX STATUS [NOTE]: adds the table line of an item that ran.
+# record_result INDEX STATUS SECONDS [NOTE]: adds the table line of an item that ran and its line
+# of the result record (data-model.md "Local result record": item, state, summary, time).
 record_result() {
-  local name="${names[$1]}" note="${3:-}"
+  local name="${names[$1]}" note="${4:-}" summary state now
+  now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   if [ "$2" -eq 0 ]; then
     results+=("$name: passed$note")
+    state=success
+    summary="passed in $3 s$note"
   elif [ "$2" -eq 3 ] && [ "$name" = github-settings ]; then
+    # GitHub could not be reached: no record line, so GitHub shows the check missing (FR-014).
     results+=("$name: not verified (GitHub could not be reached; check again with scripts/report_checks.sh --run)")
+    return
   else
     results+=("$name: FAILED -> .dev/logs/${logs[$1]}$note")
     failed=1
+    state=failure
+    summary="failed in $3 s$note; log .dev/logs/${logs[$1]} on the owner's machine"
   fi
+  records+=("$(printf '%s\t%s\t%s\t%s' "$name" "$state" "${summary:0:140}" "$now")")
+}
+
+records=()
+# record_tree: the tree the results belong to, or nothing (with the reason printed) when the
+# checked content may differ from it (020 research D4, contract K3). The pre-commit hook hands
+# over the tree of the index being committed (FIN_CHART_RECORD_TREE), or "none:<reason>".
+record_tree() {
+  case "$handed_tree" in
+    none:*)
+      echo "[check] results not recorded: ${handed_tree#none:}" >&2
+      return 1
+      ;;
+    ?*)
+      echo "$handed_tree"
+      return 0
+      ;;
+  esac
+  if ! git -C "$root" rev-parse --git-dir > /dev/null 2>&1; then
+    echo "[check] results not recorded: not a git repository" >&2
+    return 1
+  fi
+  if ! git -C "$root" diff --quiet || [ -n "$(git -C "$root" ls-files --others --exclude-standard)" ]; then
+    echo "[check] results not recorded: the working tree differs from the index (unstaged changes or untracked files); report later with scripts/report_checks.sh --run <rev>" >&2
+    return 1
+  fi
+  git -C "$root" write-tree
+}
+
+# write_record: saves the record lines under the tree and keeps the 200 newest records.
+write_record() {
+  local tree checks_dir="${FIN_CHART_CHECKS_DIR:-$root/.dev/checks}"
+  tree="$(record_tree)" || return 0
+  mkdir -p "$checks_dir"
+  printf '%s\n' "${records[@]}" > "$checks_dir/$tree.tsv.tmp" && mv "$checks_dir/$tree.tsv.tmp" "$checks_dir/$tree.tsv"
+  echo "[check] results recorded for tree ${tree:0:12} (reported to GitHub on git push)"
+  ls -1t "$checks_dir" | grep -E '^[0-9a-f]{40}\.tsv$' | tail -n +201 | sed "s|^|$checks_dir/|" | xargs -r rm -f
 }
 
 # added_checks_time INDEX: the 014 budget over the two script-test items that ran before it.
@@ -109,7 +172,7 @@ added_checks_time() {
   local status=0
   [ "$total" -le "$budget" ] || status=1
   echo "[check] added checks time: $total s of $budget s" > "$log_dir/${logs[$1]}"
-  record_result "$1" "$status" " ($total s of $budget s)"
+  record_result "$1" "$status" "$total" " ($total s of $budget s)"
 }
 
 run_and_record() {
@@ -127,7 +190,7 @@ run_and_record() {
       note=" (over its budget: $item_seconds s of $budget s)"
     fi
   fi
-  record_result "$i" "$status" "$note"
+  record_result "$i" "$status" "$item_seconds" "$note"
 }
 
 if [ -n "$only" ]; then
@@ -145,7 +208,8 @@ else
   for i in "${!names[@]}"; do
     case "${names[$i]}" in
       integration-device | integration-web)
-        if [ "$failed" -ne 0 ]; then
+        # scripts/report_checks.sh --run sets FIN_CHART_RUN_ALL: every item runs (contract R3).
+        if [ "$failed" -ne 0 ] && [ -z "$run_all" ]; then
           results+=("${names[$i]}: not run (an earlier item failed)")
           continue
         fi
@@ -153,6 +217,7 @@ else
     esac
     run_and_record "$i"
   done
+  write_record
 fi
 
 if [ -z "$only" ] && [ "${FIN_CHART_CHECK_REPORTS:-1}" != 0 ]; then

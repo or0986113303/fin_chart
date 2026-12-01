@@ -14,13 +14,12 @@
 #   - dev_config/claude/settings.json   Claude Code hooks and command allow list
 #   - dev_config/claude/hooks/          scripts run on session start/end and after editing .dart files
 #   - dev_config/claude/skills/         Spec Kit skills (refresh with scripts/speckit_sync.sh)
-#   - dev_config/git/hooks/             runs scripts/check.sh before git commit / merge, and
-#                                       requires a docs/SESSION_LOG.md note before merging
-#                                       into develop (core.hooksPath points here; files
-#                                       are not copied). Merges into develop and main are
-#                                       set to --no-ff because fast-forward merges skip hooks.
-#                                       After a merge into main, develop is fast-forwarded
-#                                       to main (post-merge / post-commit).
+#   - dev_config/git/hooks/             runs scripts/check.sh (integration tests included)
+#                                       before every git commit / merge and records the results;
+#                                       pre-push reports them to GitHub (020; core.hooksPath
+#                                       points here; files are not copied). Local merges are
+#                                       set to --no-ff because fast-forward merges skip hooks;
+#                                       merges into develop and main are made on GitHub.
 #
 # Usage: scripts/install_dev_config.sh [-y]
 set -euo pipefail
@@ -108,8 +107,8 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
   for branch in develop main; do
     git config "branch.$branch.mergeOptions" --no-ff
   done
-  echo "Enabled git hooks: dev_config/git/hooks (pre-commit, pre-merge-commit, post-merge, post-commit)"
-  echo "Merges into develop and main use --no-ff"
+  echo "Enabled git hooks: dev_config/git/hooks (pre-commit, pre-merge-commit, pre-push)"
+  echo "Local merges into develop and main use --no-ff (pull requests are merged on GitHub)"
 else
   echo "[note] Not a git repository yet; git hooks skipped. Run this script again after git init."
 fi

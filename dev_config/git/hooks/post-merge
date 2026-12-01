@@ -1,3 +1,0 @@
-#!/usr/bin/env bash
-# Git post-merge hook: after merging into main, fast-forward develop to main.
-exec bash "$(git rev-parse --show-toplevel)/dev_config/git/hooks/sync_develop.sh"

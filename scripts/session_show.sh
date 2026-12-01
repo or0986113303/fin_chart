@@ -32,6 +32,13 @@ for kind in analyze test; do
     echo "$kind: not run yet"
   fi
 done
+# The GitHub side (020): the last report of local results and the last verification.
+if [ -f "$LOG_DIR/report-latest.status" ] && ! grep -qx 'exit=0' "$LOG_DIR/report-latest.status"; then
+  echo "report to GitHub: NOT SENT ($(tr '\n' ' ' < "$LOG_DIR/report-latest.status")); resend with scripts/report_checks.sh <rev>"
+fi
+if [ -f "$LOG_DIR/verify-latest.status" ] && ! grep -qx 'exit=0' "$LOG_DIR/verify-latest.status"; then
+  echo "GitHub verification: FAILED ($(tr '\n' ' ' < "$LOG_DIR/verify-latest.status")); see .dev/logs/verify-latest.log"
+fi
 
 if git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
   echo

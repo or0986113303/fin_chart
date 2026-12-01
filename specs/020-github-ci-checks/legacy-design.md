@@ -193,3 +193,17 @@ classDiagram
 - 2026-12-01 (T021, first GitHub run): Flutter reaches `PATH` through `$GITHUB_PATH` instead of a job-wide variable
   read by `scripts/_env.sh`: the variable leaked into the 006 hook test that hides dart. In the browser, Bybit's
   regional refusal is a CORS-less network failure, so the 403 / 451 marking cannot see it (research D7, Trial).
+- 2026-12-01 (T025): the verification's judgement moved to a Dart tool, `tool/verify_checks.dart` (pure functions,
+  unit-tested in `test/tool/verify_checks_test.dart`); `scripts/verify_pr_checks.sh` only fetches with `gh`, locks,
+  waits and logs. `jq` is not installed on the owner's machine, and parsing GitHub's JSON in bash would need it.
+  `scripts/check_items.sh --required <branch>` prints the required contexts for both the verifier and the protection
+  script, so the required set is derived in one place.
+- 2026-12-01 (T032): the session start shows unsent reports and failed verifications through
+  `scripts/session_show.sh` (which `session_start.sh` runs), so a manual `scripts/session_show.sh` shows them too;
+  `session_start.sh` starts the verifier.
+- 2026-12-01 (T025): `scripts/check.sh` takes a test clock (`FIN_CHART_CLOCK`): with real `sleep`s the budget cases
+  took 10 s, pushed `check-report-tests` over its own 20 s budget and were unstable at whole-second boundaries.
+- 2026-12-01 (T033, first commit through the new hook): `FIN_CHART_RECORD_TREE` reached the items, so the
+  `check.sh` runs inside `check-report-tests` recorded under the outer commit's tree and six cases failed in the hook
+  only. `check.sh` now reads what it is handed and unsets it before running items (case 6a), as the hook does for git's
+  variables (H7).

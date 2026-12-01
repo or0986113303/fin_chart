@@ -1,12 +1,14 @@
 #!/usr/bin/env bash
-# Tests for the git hooks in dev_config/git/hooks (merge rules of
-# specs/014-integration-tests/contracts/integration-run.md "Merge hook", and the
-# session-log rule of the "Git Branches" section of CLAUDE.md).
+# Tests for the git hooks in dev_config/git/hooks (020 contract H1-H7: the full check, integration
+# included, for every commit and merge; the tree and the git environment handed to it; pre-push
+# starting the reporter; no hook moving develop; the session-log rule as a GitHub check).
+# The merge-only integration step and the merge-time session-log check of 014 were removed with
+# the owner's approval (020 T026, 2026-12-01).
 #
 # Every case works in a throwaway repository that uses a copy of the real hooks
-# (core.hooksPath); the full check and the integration script are replaced by
-# fakes (FIN_CHART_CHECK_SCRIPT, FIN_CHART_INTEGRATION_SCRIPT) that record their
-# calls in FAKE_HOOK_CALLS and exit FAKE_CHECK_EXIT / FAKE_INTEGRATION_EXIT.
+# (core.hooksPath); the full check and the reporter are replaced by fakes
+# (FIN_CHART_CHECK_SCRIPT, FIN_CHART_REPORT_SCRIPT) that record their calls in
+# FAKE_HOOK_CALLS; the full check exits FAKE_CHECK_EXIT.
 # Nothing outside the temporary directory is touched.
 #
 # Usage: scripts/test_git_hooks.sh
@@ -39,20 +41,28 @@ fakes="$tmp_root/fakes"
 mkdir -p "$fakes"
 cat > "$fakes/check.sh" <<'FAKE'
 #!/usr/bin/env bash
+# Fake full check: records the call and what the hook handed over (020 contract H7); with
+# FAKE_CHECK_GIT it also commits in a repository of its own, as several real checks do.
 echo "check" >> "$FAKE_HOOK_CALLS"
+echo "index=${GIT_INDEX_FILE:-} tree=${FIN_CHART_RECORD_TREE:-}" > "$FAKE_HOOK_ENV"
+if [ -n "${FAKE_CHECK_GIT:-}" ]; then
+  own="$(mktemp -d)"
+  git init -q "$own" && echo x > "$own/x" && git -C "$own" add x &&
+    git -C "$own" -c core.hooksPath=/dev/null commit -q -m own || { rm -rf "$own"; exit 7; }
+  rm -rf "$own"
+fi
 exit "${FAKE_CHECK_EXIT:-0}"
 FAKE
-cat > "$fakes/integration_test.sh" <<'FAKE'
+cat > "$fakes/report.sh" <<'FAKE'
 #!/usr/bin/env bash
-echo "integration" >> "$FAKE_HOOK_CALLS"
-echo "[FAIL] device market candles: fake failure"
-exit "${FAKE_INTEGRATION_EXIT:-0}"
+echo "report $*" >> "$FAKE_HOOK_CALLS"
 FAKE
-chmod +x "$fakes/check.sh" "$fakes/integration_test.sh"
+chmod +x "$fakes/check.sh" "$fakes/report.sh"
 
 export FAKE_HOOK_CALLS="$tmp_root/calls.txt"
+export FAKE_HOOK_ENV="$tmp_root/env.txt"
 export FIN_CHART_CHECK_SCRIPT="$fakes/check.sh"
-export FIN_CHART_INTEGRATION_SCRIPT="$fakes/integration_test.sh"
+export FIN_CHART_REPORT_SCRIPT="$fakes/report.sh"
 export GIT_AUTHOR_NAME=test GIT_AUTHOR_EMAIL=test@example.invalid
 export GIT_COMMITTER_NAME=test GIT_COMMITTER_EMAIL=test@example.invalid
 
@@ -108,34 +118,25 @@ expect() {
 merged() { git -C "$1" log --format=%s -1 | grep -qF "Merge $2"; }
 not_merged() { ! merged "$@"; }
 
-# --- 1 / 2: merge into develop, integration passing then failing
+# --- 1: a merge runs the full check once (H1); the integration tests are part of it
 repo="$(new_repo r1)"
 feature "$repo" f1 note
 out="$(merge_into "$repo" develop f1)"
 expect "1 a merge into develop with passing checks is completed" merged "$repo" f1
-expect "2 the full check ran before the integration tests" test "$(calls)" = "check integration"
+expect "2 the merge ran the full check once and nothing else (H1, H2)" test "$(calls)" = "check"
 
-repo="$(new_repo r2)"
-feature "$repo" f2 note
-out="$(FAKE_INTEGRATION_EXIT=1 merge_into "$repo" develop f2)"
-expect "3 a failing integration run cancels the merge into develop" not_merged "$repo" f2
-expect "4 the cancellation shows the integration summary" grep -qF "fake failure" <<< "$out"
-expect "5 the cancellation names the integration log" grep -qF ".dev/logs/integration-latest.log" <<< "$out"
-git -C "$repo" merge --abort 2> /dev/null
-
-# --- 3: a failing full check stops before the integration tests
+# --- 3: a failing full check cancels the merge
 repo="$(new_repo r3)"
 feature "$repo" f3 note
 out="$(FAKE_CHECK_EXIT=1 merge_into "$repo" develop f3)"
 expect "6 a failing full check cancels the merge" not_merged "$repo" f3
-expect "7 the integration tests did not run after a failing check" test "$(calls)" = "check"
 git -C "$repo" merge --abort 2> /dev/null
 
 # --- 4: merge into main
 repo="$(new_repo r4)"
 feature "$repo" f4 note
 out="$(merge_into "$repo" main f4)"
-expect "8 a merge into main runs the integration tests" test "$(calls)" = "check integration"
+expect "8 a merge into main runs the full check once" test "$(calls)" = "check"
 expect "9 the merge into main is completed" merged "$repo" f4
 
 # --- 5: merge into another branch
@@ -143,7 +144,7 @@ repo="$(new_repo r5)"
 feature "$repo" f5 note
 git -C "$repo" branch other develop
 out="$(merge_into "$repo" other f5)"
-expect "10 a merge into another branch runs no integration tests" test "$(calls)" = "check"
+expect "10 a merge into another branch runs the same full check" test "$(calls)" = "check"
 expect "11 the merge into another branch is completed" merged "$repo" f5
 
 # --- 6: a normal commit
@@ -168,17 +169,14 @@ echo "resolved" > "$repo/file.txt"
 git -C "$repo" add -A
 : > "$FAKE_HOOK_CALLS"
 git -C "$repo" commit -q --no-edit 2>&1
-expect "13 committing a resolved merge on develop runs the integration tests" test "$(calls)" = "check integration"
+expect "13 committing a resolved merge runs the full check" test "$(calls)" = "check"
 expect "14 the resolved merge is completed" merged "$repo" f7
 
-# --- 8: the session-log rule still applies
+# --- 8: the session-log rule left the hook for GitHub (H2; ci/session-log, cases 19-22)
 repo="$(new_repo r8)"
 feature "$repo" f8
 out="$(merge_into "$repo" develop f8)"
-expect "15 a merge into develop without a handoff note is cancelled" not_merged "$repo" f8
-expect "16 the session-log message is shown" grep -qF "handoff note" <<< "$out"
-expect "17 nothing else ran when the note is missing" test "$(calls)" = ""
-git -C "$repo" merge --abort 2> /dev/null
+expect "23 a local merge without a handoff note is not stopped by the hook any more (H2)" merged "$repo" f8
 
 # --- 9: run from inside a real merge's hook (found merging 014 into develop): git keeps an
 # inherited GIT_REFLOG_ACTION, so without clean_git_env every inner merge and commit looked like
@@ -191,8 +189,58 @@ out="$(
   merge_into "$repo" develop f9
 )"
 expect "18 git variables inherited from an outer merge do not leak into the cases" bash -c \
-  'git -C "$1" log --format=%s -1 | grep -qF "Merge f9" && [ "$2" = "check integration" ]' \
+  'git -C "$1" log --format=%s -1 | grep -qF "Merge f9" && [ "$2" = "check" ]' \
   _ "$repo" "$(calls)"
+
+# --- 11: the tree and the git environment handed to the check (H7)
+repo="$(new_repo r11)"
+git -C "$repo" checkout -q develop
+echo "changed" >> "$repo/file.txt"
+: > "$FAKE_HOOK_CALLS"
+FAKE_CHECK_GIT=1 git -C "$repo" commit -qam "with -a" > /dev/null 2>&1
+expect "24 git commit -a: the check creating its own repository passes (no inherited index)" bash -c \
+  'git -C "$1" log --format=%s -1 | grep -qF "with -a"' _ "$repo"
+expect "25 git commit -a: the check sees no GIT_INDEX_FILE" grep -qE '^index= ' "$FAKE_HOOK_ENV"
+expect "26 git commit -a: the recorded tree is the committed tree" bash -c \
+  'grep -qF "tree=$(git -C "$1" rev-parse "HEAD^{tree}")" "$2"' _ "$repo" "$FAKE_HOOK_ENV"
+echo "staged" >> "$repo/file.txt"
+git -C "$repo" add file.txt
+echo "left out" >> "$repo/docs/SESSION_LOG.md"
+git -C "$repo" commit -q -m "partial" > /dev/null 2>&1
+expect "27 a commit leaving changes out hands over no tree, with the reason" \
+  grep -qE '^index= tree=none:.+' "$FAKE_HOOK_ENV"
+git -C "$repo" checkout -q -- docs/SESSION_LOG.md
+
+# --- 12: pre-push starts the reporter and never blocks (H3, H4)
+remote="$tmp_root/remote.git"
+git init -q --bare "$remote"
+git -C "$repo" remote add origin "$remote"
+: > "$FAKE_HOOK_CALLS"
+start=$SECONDS
+FIN_CHART_GH=/nonexistent/gh git -C "$repo" push -q origin develop > /dev/null 2>&1
+push_status=$?
+expect "28 a push succeeds at once even without gh (H3)" bash -c \
+  '[ "$1" -eq 0 ] && [ $(( $2 - $3 )) -le 5 ]' _ "$push_status" "$SECONDS" "$start"
+expect "29 the reporter is started for the pushed head (H3)" bash -c \
+  'for i in 1 2 3 4 5 6 7 8 9 10; do grep -qF "report --after-push $2" "$1" && exit 0; sleep 0.2; done; exit 1' \
+  _ "$FAKE_HOOK_CALLS" "$(git -C "$repo" rev-parse develop)"
+mkdir -p "$repo/.dev/logs"
+printf 'time=2026-12-01 10:00:00\nexit=1\nunsent=abc:analyze\n' > "$repo/.dev/logs/report-latest.status"
+echo "more" >> "$repo/file.txt"
+git -C "$repo" -c core.hooksPath=/dev/null commit -qam "more"
+out="$(git -C "$repo" push origin develop 2>&1)"
+expect "30 the previous failed report is shown with the resend command (H4)" bash -c \
+  'grep -qF "the previous report was not sent" <<< "$1" && grep -qF "scripts/report_checks.sh" <<< "$1"' _ "$out"
+
+# --- 13: no hook moves develop (H5)
+repo="$(new_repo r13)"
+feature "$repo" f13 note
+develop_before="$(git -C "$repo" rev-parse develop)"
+out="$(merge_into "$repo" main f13)"
+expect "31 a merge into main leaves develop where it was (H5)" \
+  test "$(git -C "$repo" rev-parse develop)" = "$develop_before"
+expect "32 no post-merge, post-commit or sync_develop.sh hook exists (H5)" bash -c \
+  '! ls "$1"/dev_config/git/hooks | grep -qE "^(post-merge|post-commit|sync_develop\.sh)$"' _ "$repo"
 
 # --- 10: the session-log rule as a GitHub check (020 contract H6): --base / --head
 repo="$(new_repo r10)"

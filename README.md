@@ -141,6 +141,7 @@ specs/                architecture, feature specifications (NNN-slug/), legacy d
 docs/SESSION_LOG.md   handoff notes
 scripts/              checks: check / check_items / test / analyze / check_language / check_flutter_version /
                       assertion_report / lock_report
+                      GitHub: report_checks / verify_pr_checks
                       Android: emulator / android_device
                       integration tests: integration_test / integration_chrome
                       setup and sessions: install_dev_config / speckit_sync / session_show

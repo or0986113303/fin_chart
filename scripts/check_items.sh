@@ -13,9 +13,10 @@
 #   log       file name under .dev/logs/
 #   command   run from the repository root; "builtin <name>" is computed by scripts/check.sh
 #
-# Usage: scripts/check_items.sh --list | --ci-json
+# Usage: scripts/check_items.sh --list | --ci-json | --required develop|main
 #   --list      the items, tab-separated: name where required log output command
 #   --ci-json   a JSON array of the names that run in the workflow's matrix (where ci or both)
+#   --required  the contexts GitHub requires on develop or main (local/<name>, then ci/<name>)
 # FIN_CHART_CHECK_ITEMS replaces the list with a file in the same format (tests only).
 set -uo pipefail
 
@@ -63,8 +64,24 @@ case "${1:-}" in
     done < <(items)
     printf ']\n'
     ;;
+  --required)
+    # The contexts GitHub requires on a branch (020 contract C4): local/<name> first, then ci/<name>.
+    branch="${2:-}"
+    case "$branch" in develop | main) ;; *)
+      echo "Usage: scripts/check_items.sh --required develop|main" >&2
+      exit 2
+      ;;
+    esac
+    while IFS='|' read -r name _where required _; do
+      case "$required" in local | both) echo "local/$name" ;; esac
+    done < <(items)
+    while IFS='|' read -r name where required _; do
+      [ "$branch" = main ] && [ "$where" = ci-pr-develop ] && continue
+      case "$required" in ci | both) echo "ci/$name" ;; esac
+    done < <(items)
+    ;;
   *)
-    echo "Usage: scripts/check_items.sh --list | --ci-json" >&2
+    echo "Usage: scripts/check_items.sh --list | --ci-json | --required develop|main" >&2
     exit 2
     ;;
 esac
