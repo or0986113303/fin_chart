@@ -66,8 +66,13 @@ and `main`), with `concurrency: <workflow>-<ref>` and `cancel-in-progress: true`
    artifact (FR-003).
 3. `integration-web` (`name: ci/integration-web`): Flutter, the runner's Chrome and chromedriver, the policy file
    written with `sudo`, `scripts/integration_test.sh --web-only`, logs uploaded.
-4. `session-log` (`name: ci/session-log`, pull requests into `develop` only): `check_session_log.sh --base
-   <base sha> --head <head sha>`.
+4. `session-log` (`name: ci/session-log`) in its own workflow `.github/workflows/session-log.yml`, triggered only by
+   pull requests into `develop`: `check_session_log.sh --base <base sha> --head <head sha>`. (Changed during
+   implementation: inside `checks.yml` the job would be skipped on every push, and GitHub counts a skipped required
+   check as passed, so a push run could hide a failing pull-request run of the same commit.)
+
+`ci/integration-web` is a matrix job like the others; a step limited to that item writes the Chrome policy and
+points `FIN_CHART_CHROMEDRIVER` at the runner's chromedriver.
 
 Only GitHub's own actions are used (`actions/checkout`, `actions/cache`, `actions/upload-artifact`), pinned by commit
 SHA; no secret is read; `permissions: contents: read`.

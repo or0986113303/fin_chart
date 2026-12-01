@@ -120,23 +120,23 @@ item (K2), so a broken item reddens only its own check (SC-002, SC-003 by constr
 
 ### Tests for User Story 1
 
-- [ ] T014 [P] [US1] Dart tests W1–W5 and W7 in `test/tool/check_items_test.dart`: triggers and concurrency, matrix
+- [X] T014 [P] [US1] Dart tests W1–W5 and W7 in `test/tool/check_items_test.dart`: triggers and concurrency, matrix
   from `scripts/check_items.sh --ci-json`, job names `ci/${{ matrix.item }}` running only `scripts/check.sh --only`,
   `ci/integration-web`, `ci/session-log` on pull requests into `develop`, `permissions: contents: read`, no `secrets.`,
   every `uses:` an `actions/*` action pinned to a 40-character SHA, Flutter from `dev_config/flutter-version`, a git
   identity set before the script-test items (reads `.github/workflows/checks.yml` as text)
-- [ ] T015 [P] [US1] Cases H6 in `scripts/test_git_hooks.sh`: `check_session_log.sh --base <rev> --head <rev>` exits 0
+- [X] T015 [P] [US1] Cases H6 in `scripts/test_git_hooks.sh`: `check_session_log.sh --base <rev> --head <rev>` exits 0
   when the branch changed `docs/SESSION_LOG.md` since the merge base, 1 naming the file otherwise
-- [ ] T016 [P] [US1] Case in `scripts/test_integration_test.sh`: a web group failing with HTTP 403 or 451 is marked
+- [X] T016 [P] [US1] Case in `scripts/test_integration_test.sh`: a web group failing with HTTP 403 or 451 is marked
   `regional refusal (HTTP <code>)` in the summary (research D7)
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] Add `--base` / `--head` to `dev_config/git/hooks/check_session_log.sh` (research D9)
-- [ ] T018 [US1] Mark regional refusals in the summary of `scripts/integration_test.sh`; where a source group's
+- [X] T017 [US1] Add `--base` / `--head` to `dev_config/git/hooks/check_session_log.sh` (research D9)
+- [X] T018 [US1] Mark regional refusals in the summary of `scripts/integration_test.sh`; where a source group's
   failure message lacks the HTTP status, add it to the case's message in `integration_test/src/source_groups.dart`
   (research D7)
-- [ ] T019 [US1] Create `.github/workflows/checks.yml` as research D2: `items` job (`--ci-json` output), matrix job
+- [X] T019 [US1] Create `.github/workflows/checks.yml` as research D2: `items` job (`--ci-json` output), matrix job
   `ci/<item>` (Flutter clone at `dev_config/flutter-version` cached with `actions/cache`, `FIN_CHART_FLUTTER_HOME`,
   `git config --global user.name/user.email` with a fixed non-personal value, `scripts/check.sh --only`, logs uploaded
   with `actions/upload-artifact`), `ci/integration-web` (runner Chrome and chromedriver, policy file written with

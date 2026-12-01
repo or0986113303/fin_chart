@@ -80,7 +80,7 @@ throwaway git repositories, in the style of `scripts/test_git_hooks.sh`.
 | --- | --- | --- |
 | W1 | Triggers: `push` (all branches), `pull_request` into `develop` and `main`; concurrency per ref with cancel in progress | `test/tool/check_items_test.dart` (reads the file as text) |
 | W2 | The matrix comes from `scripts/check_items.sh --ci-json`; each job is named `ci/${{ matrix.item }}` and runs `scripts/check.sh --only` | same |
-| W3 | Jobs `ci/integration-web` and `ci/session-log` (pull requests into `develop`) exist | same |
+| W3 | `ci/integration-web` is a matrix job with its Chrome setup step; `ci/session-log` is the only job of `.github/workflows/session-log.yml`, triggered by pull requests into `develop` only (a job skipped on push would count as passed) | same |
 | W4 | `permissions: contents: read`; no `secrets.` reference; every `uses:` is an `actions/*` action pinned to a 40-character SHA | same |
 | W5 | Flutter comes from `dev_config/flutter-version` | same |
 | W6 | On GitHub, a pushed commit shows every `ci/*` check and, with a local record, every `local/*` check; a pull request lacking one cannot be merged | V1–V5 after every push, P3 on every commit (research D14) |

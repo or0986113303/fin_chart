@@ -1,0 +1,88 @@
+# The GitHub side of the checks (specs/020-github-ci-checks, research D2, contract W1-W5, W7).
+# One job per item of scripts/check_items.sh that runs on GitHub (where: ci or both), named
+# ci/<item>, each running exactly `scripts/check.sh --only <item>`, the same command as the
+# local flow. Results of the local-only items are reported by the owner's machine as
+# local/<item> (scripts/report_checks.sh). The session-log rule is in session-log.yml.
+name: checks
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: [develop, main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  items:
+    name: items
+    runs-on: ubuntu-latest
+    outputs:
+      items: ${{ steps.list.outputs.items }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: list
+        run: bash scripts/check_items.sh --ci-json | sed 's/^/items=/' >> "$GITHUB_OUTPUT"
+
+  check:
+    name: ci/${{ matrix.item }}
+    needs: items
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        item: ${{ fromJSON(needs.items.outputs.items) }}
+    env:
+      FIN_CHART_FLUTTER_HOME: /home/runner/flutter-sdk
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Flutter version from dev_config/flutter-version
+        id: flutter
+        run: echo "version=$(tr -d '[:space:]' < dev_config/flutter-version)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /home/runner/flutter-sdk
+          key: flutter-${{ steps.flutter.outputs.version }}-${{ runner.os }}
+
+      - name: Install Flutter
+        run: |
+          if [ ! -x "$FIN_CHART_FLUTTER_HOME/bin/flutter" ]; then
+            git clone --depth 1 --branch "${{ steps.flutter.outputs.version }}" \
+              https://github.com/flutter/flutter.git "$FIN_CHART_FLUTTER_HOME"
+          fi
+          "$FIN_CHART_FLUTTER_HOME/bin/flutter" config --no-analytics
+          "$FIN_CHART_FLUTTER_HOME/bin/flutter" --version
+          "$FIN_CHART_FLUTTER_HOME/bin/flutter" precache --web
+          "$FIN_CHART_FLUTTER_HOME/bin/flutter" pub get
+
+      - name: Git identity for the script tests (throwaway repositories)
+        run: |
+          git config --global user.name "fin_chart checks"
+          git config --global user.email "checks@example.invalid"
+          git config --global init.defaultBranch main
+
+      - name: Chrome and chromedriver for the web integration tests
+        if: matrix.item == 'integration-web'
+        run: |
+          sudo mkdir -p /etc/opt/chrome/policies/managed
+          echo '{"NotificationsAllowedForUrls": ["http://localhost:*"]}' |
+            sudo tee /etc/opt/chrome/policies/managed/fin_chart_tests.json
+          echo "FIN_CHART_CHROMEDRIVER=$CHROMEWEBDRIVER/chromedriver" >> "$GITHUB_ENV"
+
+      - name: ci/${{ matrix.item }}
+        run: bash scripts/check.sh --only "${{ matrix.item }}"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: logs-${{ matrix.item }}
+          path: .dev/logs/
+          if-no-files-found: ignore

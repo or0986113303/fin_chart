@@ -194,6 +194,24 @@ expect "18 git variables inherited from an outer merge do not leak into the case
   'git -C "$1" log --format=%s -1 | grep -qF "Merge f9" && [ "$2" = "check integration" ]' \
   _ "$repo" "$(calls)"
 
+# --- 10: the session-log rule as a GitHub check (020 contract H6): --base / --head
+repo="$(new_repo r10)"
+feature "$repo" with-note note
+feature "$repo" without-note
+session_log="$repo/dev_config/git/hooks/check_session_log.sh"
+base="$(git -C "$repo" rev-parse develop)"
+expect "19 --base/--head passes when the branch changed docs/SESSION_LOG.md" bash -c \
+  'cd "$1" && bash "$2" --base "$3" --head "$4"' _ "$repo" "$session_log" "$base" \
+  "$(git -C "$repo" rev-parse with-note)"
+out="$(cd "$repo" && bash "$session_log" --base "$base" --head "$(git -C "$repo" rev-parse without-note)" 2>&1)"
+status=$?
+expect "20 --base/--head fails without a handoff note" test "$status" -eq 1
+expect "21 the failure names the session log file" grep -qF "docs/SESSION_LOG.md" <<< "$out"
+develop_ahead="$(git -C "$repo" rev-parse with-note)"
+expect "22 the comparison starts at the merge base (later develop commits do not count)" bash -c \
+  'cd "$1" && ! bash "$2" --base "$3" --head "$4"' _ "$repo" "$session_log" "$develop_ahead" \
+  "$(git -C "$repo" rev-parse without-note)"
+
 echo
 echo "[git-hooks-tests] $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

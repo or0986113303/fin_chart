@@ -138,4 +138,80 @@ void main() {
       ]);
     });
   });
+
+  group('GitHub workflows (W1–W5, W7)', () {
+    final checks = File('.github/workflows/checks.yml');
+    final sessionLog = File('.github/workflows/session-log.yml');
+    String checksText() => checks.readAsStringSync();
+    String sessionLogText() => sessionLog.readAsStringSync();
+
+    test('W1: every push and pull requests into develop and main', () {
+      final text = checksText();
+      expect(text, contains("push:\n    branches: ['**']"));
+      expect(text, contains('pull_request:\n    branches: [develop, main]'));
+      expect(text, contains('concurrency:'));
+      expect(text, contains('cancel-in-progress: true'));
+    });
+
+    test('W2: one job per item from --ci-json, running only check.sh --only',
+        () {
+      final text = checksText();
+      expect(text, contains('bash scripts/check_items.sh --ci-json'));
+      expect(
+          text, contains(r'item: ${{ fromJSON(needs.items.outputs.items) }}'));
+      expect(text, contains(r'name: ci/${{ matrix.item }}'));
+      expect(text, contains('fail-fast: false'));
+      final runs = RegExp(r'^\s+run: bash scripts/(\S+)', multiLine: true)
+          .allMatches(text)
+          .map((m) => m.group(1))
+          .toList();
+      expect(runs, ['check_items.sh', 'check.sh'],
+          reason: 'the matrix job runs nothing but scripts/check.sh --only');
+      expect(text,
+          contains(r'run: bash scripts/check.sh --only "${{ matrix.item }}"'));
+    });
+
+    test('W3: the web integration tests and the session-log rule have checks',
+        () {
+      final ciItems =
+          (jsonDecode(runItems(['--ci-json'])) as List<dynamic>).cast<String>();
+      expect(ciItems, contains('integration-web'));
+      expect(checksText(), contains("if: matrix.item == 'integration-web'"));
+      final text = sessionLogText();
+      expect(text, contains('name: ci/session-log'));
+      expect(text, contains('pull_request:\n    branches: [develop]'));
+      expect(text, isNot(contains('push:')),
+          reason: 'a skipped job on push would count as passed');
+      expect(text, contains('check_session_log.sh --base'));
+    });
+
+    test('W4: read-only token, no secrets, GitHub actions pinned by SHA', () {
+      for (final text in [checksText(), sessionLogText()]) {
+        expect(text, contains('permissions:\n  contents: read'));
+        expect(text, isNot(contains('secrets.')));
+        final uses = RegExp(r'uses: (\S+)').allMatches(text).toList();
+        expect(uses, isNotEmpty);
+        for (final use in uses) {
+          expect(
+              use.group(1), matches(RegExp(r'^actions/[a-z-]+@[0-9a-f]{40}$')),
+              reason: use.group(0));
+        }
+      }
+    });
+
+    test('W5: Flutter comes from dev_config/flutter-version', () {
+      final text = checksText();
+      expect(text, contains('dev_config/flutter-version'));
+      expect(text, contains('https://github.com/flutter/flutter.git'));
+      expect(text, contains('FIN_CHART_FLUTTER_HOME'));
+    });
+
+    test('W7: a git identity is set before the checks run', () {
+      final text = checksText();
+      final identity = text.indexOf('git config --global user.name');
+      expect(identity, greaterThan(0));
+      expect(identity, lessThan(text.indexOf('bash scripts/check.sh --only')));
+      expect(text, isNot(contains('@gmail')));
+    });
+  });
 }

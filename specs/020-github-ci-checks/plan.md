@@ -120,6 +120,7 @@ specs/020-github-ci-checks/
 
 ```text
 .github/workflows/checks.yml        # new: GitHub flow (D2)
+.github/workflows/session-log.yml   # new: ci/session-log, pull requests into develop only (D2)
 dev_config/
 ├── flutter-version                 # new: Flutter pin (D3)
 └── git/hooks/

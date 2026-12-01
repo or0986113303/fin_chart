@@ -7,9 +7,33 @@
 #   - pre-merge-commit: MERGE_HEAD is not written yet; git passes the command
 #     in GIT_REFLOG_ACTION (e.g. "merge feature/foo"), so resolve its arguments.
 #   - `git commit` after resolving conflicts: MERGE_HEAD exists.
+#
+# As a GitHub check (020 research D9, contract H6), for a pull request into develop:
+#   check_session_log.sh --base <base sha> --head <head sha>
+# passes when the head changed docs/SESSION_LOG.md since its merge base with the base.
 set -uo pipefail
 
 log_file="docs/SESSION_LOG.md"
+
+if [ "${1:-}" = --base ]; then
+  base_rev="${2:-}" head_rev="${4:-}"
+  if [ "${3:-}" != --head ] || [ -z "$base_rev" ] || [ -z "$head_rev" ]; then
+    echo "Usage: check_session_log.sh --base <rev> --head <rev>" >&2
+    exit 2
+  fi
+  fork="$(git merge-base "$base_rev" "$head_rev")" || exit 2
+  if [ -n "$(git diff --name-only "$fork" "$head_rev" -- "$log_file")" ]; then
+    echo "[session-log] The branch has a handoff note in $log_file."
+    exit 0
+  fi
+  cat >&2 <<EOF
+[session-log] A branch needs a handoff note before it is merged into develop.
+  The branch has not changed $log_file since it forked.
+Add a "Done / Status / Next" section at the end of $log_file on the branch, commit and push it.
+EOF
+  exit 1
+fi
+
 target="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
 [ "$target" = "develop" ] || exit 0
 

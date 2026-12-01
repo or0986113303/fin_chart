@@ -1,0 +1,23 @@
+# The session-log rule as a GitHub check (specs/020-github-ci-checks, research D9, contract H6):
+# a pull request into develop must have changed docs/SESSION_LOG.md since it forked.
+# A workflow of its own that runs only for pull requests: a job skipped on push would count as
+# passed for branch protection.
+name: session-log
+
+on:
+  pull_request:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+jobs:
+  session-log:
+    name: ci/session-log
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: ci/session-log
+        run: bash dev_config/git/hooks/check_session_log.sh --base "${{ github.event.pull_request.base.sha }}" --head "${{ github.event.pull_request.head.sha }}"

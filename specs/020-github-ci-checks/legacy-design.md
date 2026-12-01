@@ -188,3 +188,5 @@ classDiagram
 - 2026-12-01 (T005): the check item gained an `output` field (`stream` / `tee` / `capture`): some scripts write
   their own log and print a summary, the script tests are captured as before, and the two integration platforms need
   separate logs (`integration_test.sh` always writes `integration-latest.log`). Recorded in data-model.md.
+- 2026-12-01 (T019): `ci/session-log` lives in its own workflow (`session-log.yml`, pull requests only): GitHub counts
+  a skipped required job as passed, and inside `checks.yml` it would be skipped on every push of the same commit.
