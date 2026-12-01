@@ -359,6 +359,8 @@ checks finish).
 | --- | --- | --- | --- | --- |
 | [46587012426](https://github.com/or0986113303/fin_chart/actions/runs/46587012426) (push), 46587012591 (pull request) | `e388859` | `bybit` REST: spot and perpetual catalog, candles, day opens, and its negative control (7 of 11; the WebSocket cases pass); `notifier-web`: "a shown notification is listed by the service worker" (no active service worker) | Bybit refuses the runner's region, seen by the browser as "Failed to fetch"; the service worker is not active yet in the runner's headless Chrome (passes locally) | (T056) |
 
+| [46589759443](https://github.com/or0986113303/fin_chart/actions/runs/46589759443) (push) and the pull request run | `623d6ab` | `bybit` REST as before (7); `coinbase` "spot candles of BTC-USD on all five intervals": HTTP 429 "Public rate limit"; `notifier-web` passed this time | the region refusal is stable; the notifier failure is intermittent on the runner; hosted runners share IP addresses, so public rate limits are hit by others' traffic | (T056) |
+
 Other results of the first run, recorded for SC-002 / FR-012:
 
 | Check | Result | Cause | Action |
@@ -367,3 +369,12 @@ Other results of the first run, recorded for SC-002 / FR-012:
 | `ci/test-timing` (not required, D6) | `watchlist_icons_perf_test` "ready icons": live updates 416 581 µs over the 401 187 µs budget (+14 %) | slower runner, as D6 expected | none; budgets unchanged, `local/test-timing` stays required |
 | `ci/session-log` | failure | the branch has no handoff note yet (T059) | expected |
 | the other 9 items | passed on both runs | | |
+
+Second run (`623d6ab`): every required `ci/*` check passed on both runs (`ci/test` included after the fix);
+`ci/test-timing` failed on another budget (2 434 µs per built row against 1 000 µs), confirming that the runner's
+timing varies too much to require it (D6).
+
+SC-003 supplementary trial (T022, owner decision 2026-12-01): no throwaway branch was pushed. The first run is the
+evidence: a real failure in one item (`ci/test`) turned only that check red while the nine other items passed on both
+runs. The other kinds (analyzer, language, script tests) are covered by the automated tests K2 (`--only` runs exactly
+one item) and W2 (each job runs only `scripts/check.sh --only <item>`).

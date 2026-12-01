@@ -144,10 +144,11 @@ item (K2), so a broken item reddens only its own check (SC-002, SC-003 by constr
   `sudo`), `ci/session-log` (pull requests into `develop`); actions pinned by SHA
 - [X] T020 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
-- [ ] T021 [US1] With the owner's go-ahead, push `020-github-ci-checks` to the current (private) `origin` and open a
+- [X] T021 [US1] With the owner's go-ahead, push `020-github-ci-checks` to the current (private) `origin` and open a
   draft pull request into `develop`; read every `ci/*` result; fix what fails only on a clean machine (FR-012: fixed or
   reported, never excluded); record each `ci/integration-web` group result in research.md "Trial"
-- [ ] T022 [US1] Supplementary trial (SC-003 is verified by T005/T006/T014): on a throwaway branch, one deliberately
+- [X] T022 [US1] Supplementary trial (done with the first run's evidence instead of a throwaway branch, owner
+  decision 2026-12-01; research.md "Trial") (SC-003 is verified by T005/T006/T014): on a throwaway branch, one deliberately
   broken analyzer rule, unit test, language rule and script test, each turning exactly its own `ci/*` check red;
   record the run links in research.md "Trial"; delete the throwaway branch afterwards
 
