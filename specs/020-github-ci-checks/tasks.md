@@ -233,23 +233,23 @@ required check is not green); `publish_audit.sh --repo` on the public repository
 
 ### Tests for User Story 3
 
-- [ ] T035 [P] [US3] Cases A1–A3 in `scripts/test_check_report.sh`: a planted repository (private key header, a token,
+- [X] T035 [P] [US3] Cases A1–A3 in `scripts/test_check_report.sh`: a planted repository (private key header, a token,
   `password=` with a value, `key.properties`, a non-noreply author) gives each finding with only 4 characters of a
   value and exit 1; a clean repository with only noreply addresses exits 0; `--repo` on a bare repository with a
   `refs/pull/1/head` ref scans that ref too
-- [ ] T036 [P] [US3] Cases P1–P3 in `scripts/test_check_report.sh` with a fake `gh`: `--show` builds
+- [X] T036 [P] [US3] Cases P1–P3 in `scripts/test_check_report.sh` with a fake `gh`: `--show` builds
   `Required check set.contexts` for `develop` (with `ci/session-log`) and `main` (without), `Required check set.strict`
   `true` / `false`, `Required check set.enforce_admins` `true`, pull requests with 0 approvals, no force pushes or
   deletions (data-model.md), and prints the difference; `--apply` sends both PUTs; `--check` exits 1 on a difference,
   0 when equal, 3 when the fake `gh` is offline or signed out
-- [ ] T037 [P] [US3] Dart test in `test/tool/check_items_test.dart`: the required contexts of
+- [X] T037 [P] [US3] Dart test in `test/tool/check_items_test.dart`: the required contexts of
   `scripts/github_protection.sh --show` (fake `gh`) equal the required items of `scripts/check_items.sh --list`
   (FR-009)
 
 ### Implementation for User Story 3
 
-- [ ] T038 [US3] Create `scripts/publish_audit.sh` (A1–A3; research D11)
-- [ ] T039 [US3] Create `scripts/github_protection.sh` (P1–P3; research D5; `--check` exit 3 when GitHub is unreachable): builds `Required check set.contexts`,
+- [X] T038 [US3] Create `scripts/publish_audit.sh` (A1–A3; research D11)
+- [X] T039 [US3] Create `scripts/github_protection.sh` (P1–P3; research D5; `--check` exit 3 when GitHub is unreachable): builds `Required check set.contexts`,
   `Required check set.strict`, `Required check set.enforce_admins` and the pull request rules (data-model.md) from
   `scripts/check_items.sh`
 - [ ] T040 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until

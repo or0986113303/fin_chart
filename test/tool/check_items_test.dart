@@ -169,6 +169,34 @@ void main() {
     });
   });
 
+  group('branch protection (FR-009)', () {
+    test('the planned protection requires exactly the required contexts', () {
+      // Without a reachable gh the script still prints the planned protection.
+      final result = Process.runSync(
+          'bash', ['scripts/github_protection.sh', '--show'],
+          environment: {'FIN_CHART_GH': '/nonexistent/gh'});
+      final planned = <String, List<String>>{};
+      for (final line
+          in const LineSplitter().convert(result.stdout as String)) {
+        final match = RegExp(r'^(develop|main): (\{.*\})$').firstMatch(line);
+        if (match == null) continue;
+        final body = jsonDecode(match.group(2)!) as Map<String, dynamic>;
+        final checks = body['required_status_checks'] as Map<String, dynamic>;
+        planned[match.group(1)!] =
+            (checks['contexts'] as List<dynamic>).cast<String>();
+      }
+      for (final branch in ['develop', 'main']) {
+        expect(
+            planned[branch],
+            const LineSplitter()
+                .convert(runItems(['--required', branch]))
+                .where((line) => line.isNotEmpty)
+                .toList(),
+            reason: branch);
+      }
+    });
+  });
+
   group('GitHub workflows (W1–W5, W7)', () {
     final checks = File('.github/workflows/checks.yml');
     final sessionLog = File('.github/workflows/session-log.yml');

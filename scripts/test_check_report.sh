@@ -290,6 +290,10 @@ cat > "$tmp_root/fake-gh" <<'FAKE'
 echo "gh $*" >> "$FAKE_GH_CALLS"
 [ -n "${FAKE_GH_FAIL:-}" ] && exit 1
 if [ "$1" = api ] && [ "$2" = -X ]; then
+  # A body given with --input - is kept as $FAKE_GH_DIR/input-<method>-<path with / as _>.json.
+  case " $* " in
+    *" --input - "*) cat > "$FAKE_GH_DIR/input-$3-$(printf '%s' "$4" | tr '/' '_').json" ;;
+  esac
   echo '{}'
   exit 0
 fi
@@ -456,6 +460,102 @@ items "$list" "analyze|both|both|capture|analyze-latest.log|x" "test|both|both|c
 (cd "$project" && bash scripts/verify_pr_checks.sh --branch work > /dev/null 2>&1)
 expect "67 V1: the real judgement reports the missing contexts of a protected base" bash -c \
   'grep -qE "^$2	fail	local/test,ci/test	2	5	yes$" "$1/verified.tsv"' _ "$FIN_CHART_CHECKS_DIR" "$sha"
+unset FIN_CHART_CHECK_ITEMS
+
+# ===== Phase 5 (US3): the audit before publishing (A1-A3) =====
+audit="$root/scripts/publish_audit.sh"
+# The planted values are put together at run time, so this file never holds one itself (the
+# audit of this repository's history would find it).
+planted_token="gh""p_$(printf 'A%.0s' $(seq 1 36))"
+planted_key_header="-----BEGIN RSA PRIVATE"" KEY-----"
+planted_repo="$tmp_root/planted"
+git init -q -b main "$planted_repo"
+printf '%s\nMIIEow\n' "$planted_key_header" > "$planted_repo/id_rsa"
+printf 'const token = "%s";\n' "$planted_token" > "$planted_repo/config.dart"
+printf '%s = "%s"\n' password "hunter2-secret" > "$planted_repo/settings.ini"
+printf 'storePassword=x\n' > "$planted_repo/key.properties"
+echo ok > "$planted_repo/readme.txt"
+git -C "$planted_repo" add -A
+GIT_AUTHOR_EMAIL=someone@example.com git -C "$planted_repo" -c core.hooksPath=/dev/null commit -q -m planted
+git -C "$planted_repo" rm -q id_rsa config.dart settings.ini key.properties
+GIT_AUTHOR_EMAIL=1+someone@users.noreply.github.com GIT_COMMITTER_EMAIL=1+someone@users.noreply.github.com \
+  git -C "$planted_repo" -c core.hooksPath=/dev/null commit -q -m "removed again"
+audit_out="$(cd "$planted_repo" && bash "$audit" 2>&1)"
+audit_status=$?
+expect "68 A2: findings make the audit exit 1" test "$audit_status" -eq 1
+expect "69 A1: a private key header in history is found, with its path" bash -c \
+  'grep -qE "private key.*id_rsa" <<< "$1"' _ "$audit_out"
+expect "70 A1: a token is found, showing only its first 4 characters" bash -c \
+  'grep -qE "token.*config\.dart.*ghp_" <<< "$1" && ! grep -qF "$2" <<< "$1" && ! grep -qF "ghp_A" <<< "$1"' \
+  _ "$audit_out" "$planted_token"
+expect "71 A1: a password with a value is found without the value" bash -c \
+  'grep -qE "password.*settings\.ini" <<< "$1" && ! grep -qF "hunter2-secret" <<< "$1"' _ "$audit_out"
+expect "72 A1: a key.properties file is found" grep -qE "file name.*key\.properties" <<< "$audit_out"
+expect "73 A2: an author address that is not noreply is found" grep -qE "address.*example\.com" <<< "$audit_out"
+expect "74 A2: noreply addresses are not findings" bash -c '! grep -q "users.noreply.github.com" <<< "$1"' _ "$audit_out"
+
+clean_repo="$tmp_root/clean"
+git init -q -b main "$clean_repo"
+echo "plain text" > "$clean_repo/a.txt"
+git -C "$clean_repo" add -A
+GIT_AUTHOR_EMAIL=1+someone@users.noreply.github.com GIT_COMMITTER_EMAIL=1+someone@users.noreply.github.com \
+  git -C "$clean_repo" -c core.hooksPath=/dev/null commit -q -m clean
+(cd "$clean_repo" && bash "$audit" > /dev/null 2>&1)
+expect "75 A2: a clean repository with noreply addresses only exits 0" test $? -eq 0
+
+bare="$tmp_root/served.git"
+git clone -q --bare "$clean_repo" "$bare"
+pulled="$(cd "$planted_repo" && git rev-parse HEAD~1)"
+git -C "$bare" fetch -q "$planted_repo" "$pulled:refs/pull/1/head"
+repo_out="$(bash "$audit" --repo "$bare" 2>&1)"
+repo_status=$?
+expect "76 A3: --repo scans every ref the server has, pull request refs included" bash -c \
+  '[ "$1" -eq 1 ] && grep -qE "private key.*id_rsa" <<< "$2"' _ "$repo_status" "$repo_out"
+expect "77 A3: --repo works on a copy and leaves the source alone" bash -c \
+  '[ "$(git -C "$1" for-each-ref | wc -l)" -eq 2 ]' _ "$bare"
+
+# ===== Phase 5 (US3): branch protection (P1-P3) =====
+protect="$root/scripts/github_protection.sh"
+project="$(new_project p)"
+cp "$root/scripts/github_protection.sh" "$project/scripts/"
+list="$tmp_root/items-protect"
+items "$list" \
+  "analyze|both|both|capture|analyze-latest.log|x" \
+  "timing|both|local|capture|timing-latest.log|x" \
+  "web|both|local|capture|web-latest.log|x" \
+  "session-log|ci-pr-develop|ci|capture|session-log-latest.log|x"
+export FIN_CHART_CHECK_ITEMS="$list"
+rm -f "$fake_gh_dir"/repos_o_r_branches_*_protection.json "$fake_gh_dir"/input-*
+: > "$FAKE_GH_CALLS"
+show_out="$(cd "$project" && bash scripts/github_protection.sh 2>&1)"
+expect "78 P1: --show plans develop with every required context, ci/session-log included" bash -c \
+  'grep -qF "develop: {\"required_status_checks\":{\"strict\":true,\"contexts\":[\"local/analyze\",\"local/timing\",\"local/web\",\"ci/analyze\",\"ci/session-log\"]}" <<< "$1"' \
+  _ "$show_out"
+expect "79 P1: --show plans main without ci/session-log, not strict" bash -c \
+  'grep -qF "main: {\"required_status_checks\":{\"strict\":false,\"contexts\":[\"local/analyze\",\"local/timing\",\"local/web\",\"ci/analyze\"]}" <<< "$1"' \
+  _ "$show_out"
+expect "80 P2: admins included, pull requests with 0 approvals, no force pushes or deletions" bash -c \
+  'grep -qF "\"enforce_admins\":true,\"required_pull_request_reviews\":{\"required_approving_review_count\":0},\"restrictions\":null,\"allow_force_pushes\":false,\"allow_deletions\":false" <<< "$1"' \
+  _ "$show_out"
+expect "81 P1: --show names the difference (no protection yet)" grep -qF "develop: not protected" <<< "$show_out"
+expect "82 P1: --show changes nothing" bash -c '! grep -q " -X " "$1"' _ "$FAKE_GH_CALLS"
+(cd "$project" && bash scripts/github_protection.sh --apply > /dev/null 2>&1)
+expect "83 P2: --apply PUTs the planned protection of both branches" bash -c \
+  'grep -qF "\"strict\":true" "$1/input-PUT-repos_o_r_branches_develop_protection.json" &&
+   grep -qF "\"strict\":false" "$1/input-PUT-repos_o_r_branches_main_protection.json"' _ "$fake_gh_dir"
+printf 'true ci/analyze,ci/session-log,local/analyze,local/timing,local/web true true false false\n' \
+  > "$fake_gh_dir/repos_o_r_branches_develop_protection.json"
+printf 'false ci/analyze,local/analyze,local/timing,local/web true true false false\n' \
+  > "$fake_gh_dir/repos_o_r_branches_main_protection.json"
+(cd "$project" && bash scripts/github_protection.sh --check > /dev/null 2>&1)
+expect "84 P3: --check exits 0 when GitHub has the planned protection" test $? -eq 0
+printf 'true ci/analyze,local/analyze true true false false\n' > "$fake_gh_dir/repos_o_r_branches_develop_protection.json"
+check_out="$(cd "$project" && bash scripts/github_protection.sh --check 2>&1)"
+check_status=$?
+expect "85 P3: --check exits 1 on a difference and names the missing contexts" bash -c \
+  '[ "$1" -eq 1 ] && grep -qF "local/timing" <<< "$2"' _ "$check_status" "$check_out"
+(cd "$project" && FAKE_GH_FAIL=1 bash scripts/github_protection.sh --check > /dev/null 2>&1)
+expect "86 P3: --check exits 3 when GitHub cannot be reached" test $? -eq 3
 unset FIN_CHART_CHECK_ITEMS
 
 echo

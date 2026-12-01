@@ -312,6 +312,10 @@ two flows with the check table of FR-011; layout entries for every new script, a
 `specs/architecture.md` (principle row "Automated verification only", the tooling component diagram, a Decision Log
 entry).
 
+Preview of the audit on the private repository's whole history (2026-12-01, before the rewrite): one finding, the
+owner's personal address as author or committer (322 times); no key, token, password or sensitive file name in any
+blob of any ref.
+
 ## D14. Verifying the GitHub side without a person (Constitution II)
 
 **Decision**: the behaviour that only GitHub shows is checked by scripts that run on their own, in addition to the
