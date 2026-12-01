@@ -207,3 +207,6 @@ classDiagram
   `check.sh` runs inside `check-report-tests` recorded under the outer commit's tree and six cases failed in the hook
   only. `check.sh` now reads what it is handed and unsets it before running items (case 6a), as the hook does for git's
   variables (H7).
+- 2026-12-01 (T042): the audit of the rewritten mirror found the audit test's own planted password literal; the test now
+  builds it at run time and the rewrite also replaces the line in history (owner decision), so the published history
+  audits clean.

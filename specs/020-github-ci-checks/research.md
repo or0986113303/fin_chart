@@ -316,6 +316,11 @@ Preview of the audit on the private repository's whole history (2026-12-01, befo
 owner's personal address as author or committer (322 times); no key, token, password or sensitive file name in any
 blob of any ref.
 
+Audit of the rewritten mirror (T042): one finding, the fake password the audit test planted as a literal in
+`scripts/test_check_report.sh` (commit `198f65d`); the token and key were already put together at run time, the password
+was missed. With the owner's decision the test builds it at run time too, and the rewrite replaces that line in history
+with the fixed form (`git filter-repo --replace-text`); only that file of that commit changes.
+
 ## D14. Verifying the GitHub side without a person (Constitution II)
 
 **Decision**: the behaviour that only GitHub shows is checked by scripts that run on their own, in addition to the
