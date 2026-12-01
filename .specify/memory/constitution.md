@@ -1,16 +1,18 @@
 <!--
 Sync Impact Report
-- Version change: 2.0.0 -> 2.1.0 (MINOR: the integration-test rule becomes permanent and applies to
-  every merge into `develop` and `main`; the transition clause is removed)
-- Modified principles: II. Testability First (title unchanged; wording: integration tests run on
-  the Android emulator and in headless Chrome by `scripts/integration_test.sh`)
+- Version change: 2.1.0 -> 2.2.0 (MINOR: the integration tests move from the merge hook to every
+  commit, every check item is reported to GitHub, and `develop` / `main` accept changes only through
+  pull requests with green required checks; guidance for development tooling added)
+- Modified principles: II. Testability First (title unchanged; new bullet on development tooling
+  that calls external tools or services)
+- Modified sections: Development Workflow (the merge-hook bullet is replaced by per-commit checks
+  reported to GitHub and pull requests merged on GitHub)
 - Added sections: none
-- Removed sections: none (the transition clause inside Development Workflow is removed)
-- Templates: .specify/templates/overrides/plan-template.md (gate II lists every wrapper with its
-  integration group) and tasks-template.md (no "task stating how it is verified instead";
-  integration runs in the phase rules) updated by 014 T040; CLAUDE.md by 014 T039.
-  Owner's approval of the draft on 2026-11-28 (014 T035, research D10).
-- Deferred items: none (TODO(INTEGRATION_TEST_SCRIPT) resolved by 014-integration-tests)
+- Removed sections: none
+- Templates: .specify/templates/overrides/tasks-template.md (Phase Rules) and plan-template.md
+  (gate II) updated by 020 T002; CLAUDE.md by 020 T052.
+  Owner's approval of the draft on 2026-12-01 (020 T001, research D12).
+- Deferred items: none
 -->
 
 # fin_chart Constitution
@@ -51,6 +53,9 @@ applies to the shape of the code, not a competing rule.
   Flutter SDK, run on the Android emulator and in headless Chrome by
   `scripts/integration_test.sh`). `plan.md` lists every such wrapper and the integration test
   that covers it.
+- Development tooling that calls external tools or services (GitHub, the Android SDK) is
+  covered by script tests with fake tools, plus automated verification against the real service
+  where one exists.
 - Manual checks (for example a `quickstart.md` walk-through) MAY supplement the automated tests
   but MUST NOT be the only verification of anything.
 
@@ -83,9 +88,12 @@ Rationale: every dependency is code to audit, upgrade and keep working on Androi
   read `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
   `.dev/logs/language-latest.log`, explain the root cause, then fix.
 - Stop and report to the user after three failed rounds on the same problem.
-- Integration tests (Principle II) run through `scripts/integration_test.sh` before every merge
-  into `develop` and `main`; the merge hook runs them and cancels the merge when they fail. A
-  feature MUST NOT add a wrapper without its integration test.
+- Every commit runs the full check and the integration tests (Principle II) in the pre-commit
+  hook, which cancels the commit when one fails; the result of every check item is reported to
+  GitHub when the commit is pushed.
+- `develop` and `main` accept changes only through pull requests whose required checks (every
+  local check item and the GitHub checks) are green; merges are made on GitHub. A feature MUST
+  NOT add a wrapper without its integration test.
 - Before merging a branch into `develop`: update `specs/architecture.md` when the feature
   changes what it describes, and commit a `docs/SESSION_LOG.md` note (Done / Status / Next)
   on the branch.
@@ -120,4 +128,4 @@ enough value for the owner to adopt the practice permanently on 2026-11-23.
   MINOR for adding a principle or section, PATCH for wording.
 - `/speckit-plan` checks the gates of every principle; `/speckit-analyze` reports violations.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-11-28
+**Version**: 2.2.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-12-01

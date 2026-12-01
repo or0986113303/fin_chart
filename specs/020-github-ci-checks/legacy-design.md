@@ -185,4 +185,6 @@ classDiagram
 
 ## Decision Log
 
-(empty until implementation)
+- 2026-12-01 (T005): the check item gained an `output` field (`stream` / `tee` / `capture`): some scripts write
+  their own log and print a summary, the script tests are captured as before, and the two integration platforms need
+  separate logs (`integration_test.sh` always writes `integration-latest.log`). Recorded in data-model.md.

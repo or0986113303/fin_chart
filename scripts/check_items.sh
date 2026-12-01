@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# The check item list (020 research D1, data-model.md "Check item"): every check, in the order
+# scripts/check.sh runs them, where it runs, what GitHub requires and how its output is kept.
+# scripts/check.sh, the GitHub workflow (.github/workflows/checks.yml), the reporter and the
+# branch protection all read this list; a new check is added here once.
+#
+# Fields (one item per line, separated by |):
+#   name      kebab-case; reported as local/<name> and ci/<name>
+#   where     local | ci | both | ci-pr-develop (own GitHub job for pull requests into develop)
+#   required  local | ci | both | none: which of local/<name>, ci/<name> GitHub requires
+#   output    stream (the command writes its own log) | tee (printed and saved by check.sh)
+#             | capture (saved by check.sh, printed on failure)
+#   log       file name under .dev/logs/
+#   command   run from the repository root; "builtin <name>" is computed by scripts/check.sh
+#
+# Usage: scripts/check_items.sh --list | --ci-json
+#   --list      the items, tab-separated: name where required log output command
+#   --ci-json   a JSON array of the names that run in the workflow's matrix (where ci or both)
+# FIN_CHART_CHECK_ITEMS replaces the list with a file in the same format (tests only).
+set -uo pipefail
+
+items() {
+  if [ -n "${FIN_CHART_CHECK_ITEMS:-}" ]; then
+    cat "$FIN_CHART_CHECK_ITEMS"
+    return
+  fi
+  cat <<'ITEMS'
+analyze|both|both|stream|analyze-latest.log|bash scripts/analyze.sh
+test|both|both|stream|test-latest.log|bash scripts/test.sh --no-timing
+test-timing|both|local|stream|test-timing-latest.log|bash scripts/test.sh --timing-only
+language|both|both|stream|language-latest.log|bash scripts/check_language.sh
+language-check-tests|both|both|capture|language-check-tests-latest.log|bash scripts/test_check_language.sh
+emulator-script-tests|both|both|capture|emulator-tests-latest.log|bash scripts/test_emulator.sh
+device-script-tests|both|both|capture|android-device-tests-latest.log|bash scripts/test_android_device.sh
+integration-script-tests|both|both|capture|integration-script-tests-latest.log|bash scripts/test_integration_test.sh
+git-hook-tests|both|both|capture|git-hooks-tests-latest.log|bash scripts/test_git_hooks.sh
+check-report-tests|both|both|capture|check-report-tests-latest.log|bash scripts/test_check_report.sh
+added-checks-time|local|local|stream|added-checks-time-latest.log|builtin added-checks-time
+flutter-version|both|both|capture|flutter-version-latest.log|bash scripts/check_flutter_version.sh
+integration-device|local|local|tee|integration-device-latest.log|bash scripts/integration_test.sh --device-only
+integration-web|both|local|tee|integration-web-latest.log|bash scripts/integration_test.sh --web-only
+session-log|ci-pr-develop|ci|capture|session-log-latest.log|bash dev_config/git/hooks/check_session_log.sh
+ITEMS
+}
+
+case "${1:-}" in
+  --list)
+    items | while IFS='|' read -r name where required output log command; do
+      [ -n "$name" ] || continue
+      printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$name" "$where" "$required" "$log" "$output" "$command"
+    done
+    ;;
+  --ci-json)
+    sep=''
+    printf '['
+    while IFS='|' read -r name where _; do
+      case "$where" in
+        ci | both)
+          printf '%s"%s"' "$sep" "$name"
+          sep=','
+          ;;
+      esac
+    done < <(items)
+    printf ']\n'
+    ;;
+  *)
+    echo "Usage: scripts/check_items.sh --list | --ci-json" >&2
+    exit 2
+    ;;
+esac

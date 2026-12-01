@@ -15,7 +15,8 @@ One line per item, in the order `scripts/check.sh` runs them:
 | `where` | `local`, `ci`, `both`, `ci-pr-develop` | `local` / `both` items run in `scripts/check.sh` and the hook; `ci` / `both` in the workflow matrix; `ci-pr-develop` only in its own job for pull requests into `develop` (never in `--ci-json`) |
 | `required` | `local`, `ci`, `both`, `none` | which of `local/<name>` / `ci/<name>` branch protection requires |
 | `command` | a command run from the project root | `scripts/check.sh --only <name>` runs exactly this |
-| `log` | path under `.dev/logs/` | the full output; printed on failure, uploaded by CI |
+| `log` | file name under `.dev/logs/` | the full output; printed on failure, uploaded by CI |
+| `output` | `stream`, `tee`, `capture` | `stream`: the command prints and writes `log` itself (`analyze.sh`, `test.sh`, `check_language.sh`); `tee`: printed and saved to `log` by `check.sh` (the two integration platforms, which would otherwise share `integration-latest.log`); `capture`: saved to `log` only and printed on failure (the script tests, as today) |
 
 Items of 020 (research D1): `analyze`, `test`, `test-timing`, `language`, `language-check-tests`,
 `emulator-script-tests`, `device-script-tests`, `integration-script-tests`, `git-hook-tests`, `check-report-tests`

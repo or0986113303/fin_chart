@@ -52,17 +52,17 @@ changes by hand after a Spec Kit upgrade.
 
 **Purpose**: The constitution and the version pin the rest builds on
 
-- [ ] T001 Amend the constitution 2.1.0 → 2.2.0 with `/speckit-constitution` (research D12): Principle II and
+- [X] T001 Amend the constitution 2.1.0 → 2.2.0 with `/speckit-constitution` (research D12): Principle II and
   Development Workflow say the integration tests run in the pre-commit hook for every commit, the local results are
   reported to GitHub per item, and `develop` / `main` accept changes only through pull requests whose required checks
   are green; Principle II gains the sentence on development tooling (fake-tool script tests plus automated
   verification of the real service); Sync Impact Report updated; owner approval of the draft before it is written, in
   `.specify/memory/constitution.md`
-- [ ] T002 Update the project templates to the amended rule: Phase Rules of
+- [X] T002 Update the project templates to the amended rule: Phase Rules of
   `.specify/templates/overrides/tasks-template.md` (no "merge hook runs it before every merge") and gate II of
   `.specify/templates/overrides/plan-template.md`
-- [ ] T003 [P] Create `dev_config/flutter-version` holding `3.50.0` (data-model.md "Flutter version pin", research D3)
-- [ ] T004 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T003 [P] Create `dev_config/flutter-version` holding `3.50.0` (data-model.md "Flutter version pin", research D3)
+- [X] T004 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---
@@ -73,11 +73,11 @@ changes by hand after a Spec Kit upgrade.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T005 [P] Dart tests C1–C3 in `test/tool/check_items_test.dart`: run `bash scripts/check_items.sh --list` and
+- [X] T005 [P] Dart tests C1–C3 in `test/tool/check_items_test.dart`: run `bash scripts/check_items.sh --list` and
   `--ci-json`; the items of data-model.md "Check item" in run order, `session-log` listed but absent from `--ci-json`;
   `Check item.name` unique; `Check item.required` never names a side `Check item.where` lacks; every script named by
   `Check item.command` exists
-- [ ] T006 [P] Create `scripts/test_check_report.sh` (throwaway repositories under its own temporary root, fake item
+- [X] T006 [P] Create `scripts/test_check_report.sh` (throwaway repositories under its own temporary root, fake item
   commands through `FIN_CHART_CHECK_ITEMS`, fake `flutter`, `FIN_CHART_GH` for later tasks, a git identity set inside
   each throwaway repository) with cases K1, K2, K4, K5 of contracts/check-flows.md: full run prints one line per item
   and exits 0 only when all pass; the integration items show `not run` after an earlier failure while the other items
@@ -85,24 +85,24 @@ changes by hand after a Spec Kit upgrade.
   `added-checks-time` sums only the integration-script and git-hook tests; `check-report-tests` fails over its own
   budget; an item exiting 3 for "GitHub unreachable" (the later `github-settings`) shows `not verified`, does not fail
   the run and gets no record line (P4)
-- [ ] T007 [P] Shell tests in `scripts/test_check_report.sh` for the `flutter-version` item: equal versions pass;
+- [X] T007 [P] Shell tests in `scripts/test_check_report.sh` for the `flutter-version` item: equal versions pass;
   a different `frameworkVersion` fails naming both (fake `flutter --version --machine`)
-- [ ] T008 Create `scripts/check_items.sh` with the items, fields and order of data-model.md "Check item"
+- [X] T008 Create `scripts/check_items.sh` with the items, fields and order of data-model.md "Check item"
   (`Check item.name`, `Check item.where` including `ci-pr-develop` for `session-log`, `Check item.required`,
   `Check item.command`, `Check item.log`), `--list`, `--ci-json`, and an override of the list for tests
   (`FIN_CHART_CHECK_ITEMS`)
-- [ ] T009 Add `--no-timing` and `--timing-only` to `scripts/test.sh` for the `test` and `test-timing` items (without
+- [X] T009 Add `--no-timing` and `--timing-only` to `scripts/test.sh` for the `test` and `test-timing` items (without
   options it behaves as today); logs `test-latest.log` and `test-timing-latest.log`
-- [ ] T010 [P] Add `FIN_CHART_FLUTTER_HOME` to `scripts/_env.sh` (its `bin` first on `PATH` when set; research D3)
-- [ ] T011 Rewrite `scripts/check.sh` to run the local items of `scripts/check_items.sh` in order (K1, K2, K4, K5):
+- [X] T010 [P] Add `FIN_CHART_FLUTTER_HOME` to `scripts/_env.sh` (its `bin` first on `PATH` when set; research D3)
+- [X] T011 Rewrite `scripts/check.sh` to run the local items of `scripts/check_items.sh` in order (K1, K2, K4, K5):
   the `flutter-version` item (reads `dev_config/flutter-version`), `added-checks-time` over `integration-script-tests`
   and `git-hook-tests` only (budget unchanged), `integration-device` / `integration-web` as
   `scripts/integration_test.sh --device-only` / `--web-only` skipped after an earlier failure, `--only <item>`,
   `--list`; result table and the assertion and lock reports as today
-- [ ] T012 Register `scripts/test_check_report.sh` as the `check-report-tests` item (log
+- [X] T012 Register `scripts/test_check_report.sh` as the `check-report-tests` item (log
   `.dev/logs/check-report-tests-latest.log`, own budget `FIN_CHART_CHECK_REPORT_BUDGET` 20 s; research D10) and
   confirm T005–T007 now pass; if a budget is exceeded, stop and ask the owner
-- [ ] T013 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T013 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass (this is the first run that includes both
   integration platforms)
 

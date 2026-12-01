@@ -142,7 +142,7 @@ scripts/
 integration_test/src/source_groups.dart   # HTTP status in failure messages where missing (D7)
 dev_config/claude/hooks/session_start.sh  # shows unsent reports and failed verifications
 test/tool/
-├── check_items_test.dart           # new: C1–C3, W1–W5, D1
+├── check_items_test.dart           # new: C1–C3, W1–W5, W7, D1, required set (FR-009)
 └── readme_test.dart                # layout and check table
 docs/history-rewrite.md              # new: rewrite record and SHA map (D13)
 README.md, CLAUDE.md, specs/architecture.md, specs/README.md, .specify/memory/constitution.md

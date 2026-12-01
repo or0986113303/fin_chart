@@ -36,8 +36,9 @@ changes by hand after a Spec Kit upgrade.
 - The last task of every phase is: "Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`,
   explain the root cause and fix until the analyzer reports zero issues and all tests and the
   language check pass."
-- A phase that adds or changes a wrapper also ends with `scripts/integration_test.sh` (emulator and
-  headless Chrome); the merge hook runs it again before every merge into `develop` and `main`.
+- `scripts/check.sh` includes the integration tests (emulator and headless Chrome), and the pre-commit
+  hook runs it for every commit; its per-item results are reported to GitHub on push and are required
+  for every pull request into `develop` and `main`.
 - Three failed rounds on the same problem: stop and report to the user.
 
 <!--

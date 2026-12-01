@@ -139,7 +139,8 @@ CLAUDE.md             project guide and development workflow for Claude Code
 .specify/             Spec Kit: constitution, templates (with project overrides), scripts, git extension
 specs/                architecture, feature specifications (NNN-slug/), legacy design documents
 docs/SESSION_LOG.md   handoff notes
-scripts/              checks: check / test / analyze / check_language / assertion_report / lock_report
+scripts/              checks: check / check_items / test / analyze / check_language / check_flutter_version /
+                      assertion_report / lock_report
                       Android: emulator / android_device
                       integration tests: integration_test / integration_chrome
                       setup and sessions: install_dev_config / speckit_sync / session_show
