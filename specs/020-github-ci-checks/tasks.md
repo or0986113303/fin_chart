@@ -168,13 +168,13 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   writes `.dev/checks/<tree>.tsv` with `Local result record.item`, `Local result record.state`,
   `Local result record.summary` (≤ 140 characters) and `Local result record.time` (data-model.md); a dirty tree writes
   nothing and prints the reason; only the 200 newest records are kept
-- [ ] T024 [P] [US2] Cases R1–R5 in `scripts/test_check_report.sh` with a fake `gh` that logs its calls: one status per
+- [ ] T024 [P] [US2] Cases R1–R6 in `scripts/test_check_report.sh` with a fake `gh` that logs its calls: one status per
   record line with `Local check report.context`, `Local check report.state`, `Local check report.description` and no
   `target_url` (data-model.md); a commit without a record posts nothing and is listed; `--after-push` waits until the
   commit is visible, gives up after `FIN_CHART_REPORT_WAIT` and appends `sha<TAB>push time` to `.dev/checks/pushes.tsv`;
   `--run` refuses a dirty tree; a failing `gh` leaves the unsent pairs in `report-latest.status`; two reporters at
   once keep both `pushes.tsv` lines and a complete `report-latest.*` (R6)
-- [ ] T025 [P] [US2] Cases V1–V4 in `scripts/test_check_report.sh` with a fake `gh` answering recorded GitHub
+- [ ] T025 [P] [US2] Cases V1–V5 in `scripts/test_check_report.sh` with a fake `gh` answering recorded GitHub
   responses: a head missing a required context, a `ci/*` completion after 15 minutes, a `local/*` status after 60 s,
   `mergeStateStatus` disagreeing with the contexts, each fails with the fields of data-model.md "Verification record"
   (`sha`, `missing`, `ci_minutes`, `local_seconds`, `blocked_ok`, `verified`); an unprotected base records
