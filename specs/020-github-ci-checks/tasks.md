@@ -213,9 +213,9 @@ context and the 1-minute report time on GitHub (SC-004, SC-006)
   (`verify-latest.status`) with the resend command in `dev_config/claude/hooks/session_start.sh`, and start
   `scripts/verify_pr_checks.sh` detached there for heads still `verified: no`; then run
   `scripts/install_dev_config.sh -y`
-- [ ] T033 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T033 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
-- [ ] T034 [US2] Commit (the hook records), push twice to `origin` (the second push verifies the first head): confirm
+- [X] T034 [US2] Commit (the hook records), push twice to `origin` (the second push verifies the first head): confirm
   `verify-latest.status` passes for the first head (SC-004, SC-006, and SC-001 once its `ci/*` finished); record in
   research.md "Trial"
 

@@ -378,3 +378,13 @@ SC-003 supplementary trial (T022, owner decision 2026-12-01): no throwaway branc
 evidence: a real failure in one item (`ci/test`) turned only that check red while the nine other items passed on both
 runs. The other kinds (analyzer, language, script tests) are covered by the automated tests K2 (`--only` runs exactly
 one item) and W2 (each job runs only `scripts/check.sh --only <item>`).
+
+Phase 4 end to end (T033, T034), commit `4a813f1` on 2026-12-01:
+
+| Step | Result |
+| --- | --- |
+| pre-commit | 14 items passed (both integration platforms); the record of the tree written |
+| first commit attempt | cancelled: `FIN_CHART_RECORD_TREE` reached the `check.sh` runs inside `check-report-tests` (6 cases); fixed, case 6a |
+| first push | refused by GitHub: "push declined due to email privacy restrictions" (the owner had turned on the setting of research D13 step 8); the repository's `user.email` became the noreply address and the commit was amended with `--reset-author` |
+| report | 14 `local/*` statuses posted 17 s after the push, none unsent |
+| verification | `4a813f1 pass, missing -, ci 6 min, local 16 s, not protected` (V3 skipped until protection, F2); the amended-away `1bdf844` skipped as not part of the pull request |
