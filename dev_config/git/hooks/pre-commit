@@ -1,59 +1,39 @@
 #!/usr/bin/env bash
-# Git pre-commit hook: run the full check (analyzer + all tests + language check)
-# before every commit; merges into develop or main also run the integration tests
-# afterwards (014 contracts/integration-run.md "Merge hook").
+# Git pre-commit hook: runs the full check, integration tests included (scripts/check.sh, every
+# local item of scripts/check_items.sh), for every commit, merges included, and cancels the
+# commit when it fails (020 research D10, contract H1-H2; constitution 2.2.0).
+# Merges into develop and main are made on GitHub through pull requests, so there is no
+# merge-only step any more; the handoff-note rule is the GitHub check ci/session-log.
 # Enabled by scripts/install_dev_config.sh (git config core.hooksPath dev_config/git/hooks).
-# Note: the check runs against the working tree, not only the staged changes.
 #
-# FIN_CHART_CHECK_SCRIPT and FIN_CHART_INTEGRATION_SCRIPT replace the two scripts for
-# scripts/test_git_hooks.sh only; nothing skips a step (Constitution III).
+# The results belong to the tree being committed: computed here with the environment git gives
+# the hook (a `git commit -a` uses a temporary index through GIT_INDEX_FILE), handed over as
+# FIN_CHART_RECORD_TREE, and the check itself runs without git's repository variables, so tests
+# that create repositories of their own never use the commit's index (contract H7).
+#
+# FIN_CHART_CHECK_SCRIPT replaces the check for scripts/test_git_hooks.sh only; nothing skips it
+# (Constitution III).
 set -uo pipefail
 root="$(git rev-parse --show-toplevel)"
 check_script="${FIN_CHART_CHECK_SCRIPT:-$root/scripts/check.sh}"
-integration_script="${FIN_CHART_INTEGRATION_SCRIPT:-$root/scripts/integration_test.sh}"
 
-# A merge commit: pre-merge-commit (which execs this script) runs before
-# MERGE_HEAD exists, so detect it via GIT_REFLOG_ACTION; `git commit` after
-# resolving merge conflicts has MERGE_HEAD.
-merging=0
-if [[ "${GIT_REFLOG_ACTION:-}" == merge* ]] ||
-  git rev-parse --quiet --verify MERGE_HEAD >/dev/null 2>&1; then
-  merging=1
+if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; then
+  record_tree="$(git write-tree)"
+else
+  record_tree="none:the working tree has changes this commit leaves out (unstaged or untracked files); after committing, report with scripts/report_checks.sh --run HEAD"
 fi
 
-# Merge commits into develop also require a session-log handoff note.
-if [ "$merging" -eq 1 ]; then
-  bash "$root/dev_config/git/hooks/check_session_log.sh" || exit 1
-fi
-
-echo "[pre-commit] Running scripts/check.sh (analyzer + all tests + language check)..."
-if ! bash "$check_script"; then
+echo "[pre-commit] Running scripts/check.sh (every local check item, integration tests included)..."
+if ! env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_REFLOG_ACTION \
+  -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
+  FIN_CHART_RECORD_TREE="$record_tree" bash "$check_script"; then
   cat >&2 <<'EOF'
 
 [pre-commit] Checks failed; the commit was cancelled.
-  Analyzer log: .dev/logs/analyze-latest.log
-  Test log:     .dev/logs/test-latest.log
-  Language log: .dev/logs/language-latest.log
+  The result table above names each failing item and its log in .dev/logs/.
 Fix the problems and commit again.
 EOF
   exit 1
 fi
-echo "[pre-commit] Checks passed."
-
-target="$(git symbolic-ref --quiet --short HEAD 2>/dev/null || true)"
-if [ "$merging" -eq 1 ] && { [ "$target" = develop ] || [ "$target" = main ]; }; then
-  echo "[pre-commit] Merging into $target: running scripts/integration_test.sh (emulator and browser)..."
-  if ! bash "$integration_script"; then
-    cat >&2 <<'EOF'
-
-[pre-commit] Integration tests failed or could not run; the merge was cancelled.
-  Integration log: .dev/logs/integration-latest.log
-Fix the problems (or the missing setup it names) and merge again.
-EOF
-    exit 1
-  fi
-  echo "[pre-commit] Integration tests passed."
-fi
-
-echo "[pre-commit] Continuing with the commit."
+echo "[pre-commit] Checks passed; the results are reported to GitHub on git push."
 exit 0

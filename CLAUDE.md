@@ -29,8 +29,14 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check (analyzer + tests + language check + its tests + emulator and device script tests, then the assertion and lock file reports) | `scripts/check.sh` |
-| Tests only (optionally with a path; without one the timing tests `*_perf_test.dart` run after the others, alone with `--concurrency=1`, 018) | `scripts/test.sh [test/indicators]` |
+| Full check: every local item of `scripts/check_items.sh` (analyzer, tests, timing tests, language check, script tests, budgets, Flutter version pin, GitHub protection, integration tests on the emulator and in headless Chrome), records the results by tree, then the assertion and lock file reports (020) | `scripts/check.sh`, `--only <item>`, `--list` |
+| The check item list (where each item runs, what GitHub requires; the single source of the local run, the workflow matrix, the reports and the protection) | `scripts/check_items.sh --list`, `--ci-json`, `--required develop\|main` |
+| Tests only (optionally with a path; without one the timing tests `*_perf_test.dart` run after the others, alone with `--concurrency=1`, 018; the check items run the halves with `--no-timing` / `--timing-only`) | `scripts/test.sh [test/indicators]` |
+| Report the recorded local results of commits to GitHub as `local/<item>` statuses (pre-push does it on every push) | `scripts/report_checks.sh <rev>...`; `--run <rev>` runs every item on a clean checkout first |
+| Verify on GitHub what the flow promises for the pull request's pushed heads (started after every push and at session start) | `scripts/verify_pr_checks.sh [--branch <b>]` |
+| Branch protection of `develop` and `main` (show, apply, compare: the `github-settings` item) | `scripts/github_protection.sh [--show]`, `--apply`, `--check` |
+| Audit a repository before publishing (keys, tokens, passwords, sensitive files, non-noreply addresses) | `scripts/publish_audit.sh [--repo <path\|URL>]` |
+| Tests of the check flow scripts (fake gh, throwaway repositories) | `scripts/test_check_report.sh` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |
@@ -82,7 +88,11 @@ All test, analyzer and language check output is saved in `.dev/logs/`:
 `assertions-latest.log`, `lock-latest.log`, `emulator-latest.log` (output of the last emulator started by `scripts/emulator.sh`),
 `integration-script-tests-latest.log`, `git-hooks-tests-latest.log`, `integration-latest.log` (both runs of `scripts/integration_test.sh`,
 with `integration-latest.status` and a timestamped copy), `integration-chromedriver.log`, plus
-`*-latest.status` (with the exit code) for tests and the analyzer.
+`*-latest.status` (with the exit code) for tests and the analyzer. Since 020 every check item has its log
+(`<item>-latest.log` as `scripts/check_items.sh --list` names it, e.g. `test-timing-latest.log`, `check-report-tests-latest.log`,
+`integration-device-latest.log`, `integration-web-latest.log`), and `report-latest.{log,status}` / `verify-latest.{log,status}`
+hold the last report to GitHub and the last verification. The recorded results are in `.dev/checks/<tree>.tsv`
+(with `pushes.tsv` and `verified.tsv`).
 
 ## Spec-Driven Workflow (GitHub Spec Kit)
 
@@ -134,6 +144,9 @@ in `dev_config/speckit-version`) with the Claude integration (skills) and the `g
 2. **Run `scripts/check.sh`**; do not judge correctness by reading alone. A task or step that says to run it is done
    only after its own run, even when an earlier run passed and nothing seems to have changed.
    Reason: the state changes between tasks; in 003 (T002) a step was marked done on the strength of an earlier run.
+   Since 020 it includes the integration tests (several minutes, the emulator and the real services); a commit's
+   pre-commit run counts as the run of the task it commits. Run it in the background (it can exceed 10 minutes) and
+   change no file until it ends: the hook checks the working tree.
 3. **On failure read the logs**: the full `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
    `.dev/logs/language-latest.log`; explain the root cause and propose the fix before changing code.
 4. **Rerun `scripts/check.sh` after the fix**, repeating 3–4 until the analyzer reports zero issues and all tests
@@ -194,33 +207,42 @@ content. It is for review only and never changes the result; whether an item wea
 
 ## Git Branches
 
-- `develop`: the default branch for daily work; every commit goes here first.
-- `main`: stable versions only; merged from `develop` when `scripts/check.sh` passes, never committed to directly.
+The repository is public on GitHub (`origin`, default branch `develop`) since 020; the earlier private one is
+`fin_chart-archive` (`docs/history-rewrite.md`). Commits use the owner's GitHub noreply address (`git config user.email`);
+GitHub refuses pushes that expose the personal one.
+
+- `develop`: the default branch for daily work. `main`: stable versions only. Both are **protected**
+  (`scripts/github_protection.sh`, contract P1–P3 of 020): changes only through pull requests, merged on GitHub when every
+  required check is green (every `local/<item>` and `ci/<item>` that `scripts/check_items.sh --required` names), admins
+  included; no direct pushes, no force pushes. The `github-settings` item compares GitHub's protection with the plan on
+  every commit (GitHub unreachable: "not verified", the check stays missing on GitHub).
 - Work branches are created by `/speckit-specify` from `develop` and named **`NNN-slug`**
   (e.g. `002-english-source-text`): `NNN` is the next free number shared with `specs/NNN-slug/`, `slug` is short
-  lowercase kebab-case English. Features and fixes use the same scheme. Merge back into `develop` when done and checked.
-- **Write a handoff note before merging into `develop`**: add a section to `docs/SESSION_LOG.md` on the branch
-  (format in "Session Log") and commit it on that branch, then merge.
-  The note covers all the work of the branch; "Status" states the check results and the branch state before the merge.
-  Enforced by `dev_config/git/hooks/check_session_log.sh`: a merge into `develop` is cancelled when the merged branch has
-  not changed `docs/SESSION_LOG.md` since it forked (`pre-merge-commit`, and `git commit` after resolving conflicts).
-  Fast-forward merges run no hooks, so the install script sets `mergeOptions=--no-ff` for `develop` and `main`
-  (a `develop` → `main` merge runs `scripts/check.sh` first as well); do not bypass it with `--ff-only`.
-- **`develop` follows `main` after a merge into `main`**: `--no-ff` gives `main` an extra merge commit;
-  `dev_config/git/hooks/sync_develop.sh` (called by `post-merge` and `post-commit`) fast-forwards `develop` to `main`
-  after a merge into `main`, so both point at the same commit, without new commits or deleted branches.
-  It only moves `develop` when `develop` is an ancestor of `main`; it leaves `develop` alone when it has unreleased commits
-  (for example after a hotfix merged into `main` directly).
-  Without the hook: `git checkout develop && git merge --ff-only main`.
-- Make sure `scripts/check.sh` passes before committing; commit messages are English.
-- **Automatic checks**: `dev_config/git/hooks/pre-commit` runs `scripts/check.sh` (analyzer + all tests + language check)
-  before every `git commit` and cancels the commit when it fails; `pre-merge-commit` does the same for merge commits.
-  Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`).
-  It checks the working tree, not only the index.
-  A merge commit on `develop` or `main` then also runs `scripts/integration_test.sh` (emulator and headless Chrome, real
-  services, a few minutes) and is cancelled when it fails (014); merges into other branches and normal commits do not.
-  There is no variable that skips it.
-- **Never skip the checks with `git commit --no-verify` or `-n`** (Constitution III); ask the user first if truly necessary.
+  lowercase kebab-case English. Features and fixes use the same scheme.
+- **Merging a branch into `develop`**: push it, open a pull request (`gh pr create --base develop`), bring it up to date
+  with `develop` when `develop` moved (`git merge develop` on the branch; `develop` requires it), and merge on GitHub
+  (`gh pr merge --merge`) once every required check is green; then `git pull` on `develop` locally. Never merge into
+  `develop` or `main` locally and push: protection refuses it.
+- **Write a handoff note before the merge**: add a section to `docs/SESSION_LOG.md` on the branch (format in "Session
+  Log") and commit it on that branch. The note covers all the work of the branch; "Status" states the check results and
+  the pull request's state. Enforced on GitHub by `ci/session-log` (`.github/workflows/session-log.yml`,
+  `check_session_log.sh --base --head`): a pull request into `develop` cannot be merged until the branch changed
+  `docs/SESSION_LOG.md` since it forked.
+- **Releases**: a pull request from `develop` into `main` (no handoff note of its own; `main` is not strict). `develop`
+  does not follow `main` afterwards: the two differ by `main`'s merge commits, whose trees are earlier `develop` trees
+  (020 research D8; `sync_develop.sh` and the post-merge / post-commit hooks were removed).
+- **Automatic checks**: `dev_config/git/hooks/pre-commit` runs `scripts/check.sh` (every local item, integration tests
+  included) for every commit and merge, cancels the commit when an item fails, and records the results under the
+  committed tree (it hands the tree over and runs the checks without git's repository variables, so `git commit -a` is
+  safe). `pre-push` starts `scripts/report_checks.sh` in the background, which posts the results as `local/<item>` once
+  GitHub has the commit and then starts the verifier; a push is never blocked by it. A commit without recorded results
+  (a rebase, a commit with other changes left out) gets them with `scripts/report_checks.sh --run HEAD`.
+  Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`); every hook must be
+  executable in git (`git update-index --chmod=+x`: the repository is on a mount with `core.fileMode false`).
+  There is no variable that skips a step.
+- Commit messages are English.
+- **Never skip the checks with `git commit --no-verify` or `-n`**, nor the protection (Constitution III); ask the user
+  first if truly necessary.
 
 ## Session Log (continue from the previous session every time)
 
@@ -230,8 +252,9 @@ content. It is for review only and never changes the result; whether an item wea
 - **Before finishing** (when the user wraps up, or a piece of work is complete): add a section at the end of
   `docs/SESSION_LOG.md`, titled with the date and topic, always with three items: **Done**, **Status**
   (including whether the checks pass) and **Next**.
-- **Before merging a branch into `develop`**: the same handoff note must be committed on the branch (see "Git Branches").
-  When the user asks for a merge and the branch has no note yet, write and commit it first, then merge.
+- **Before merging a branch into `develop`**: the same handoff note must be committed on the branch (see "Git Branches";
+  `ci/session-log` requires it). When the user asks for a merge and the branch has no note yet, write and commit it first,
+  push, and merge the pull request on GitHub once every required check is green.
 - The interaction excerpt is saved automatically by the SessionEnd hook.
   For the full conversation, use the `claude --resume <id>` listed in `last_session.md`.
 
@@ -471,7 +494,10 @@ test/
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end);
                                  readme_test (019): README's launch configurations, tasks, scripts and options exist, no outdated
-                                 emulator / live-data statement, the feature list and layout match the repository
+                                 emulator / live-data statement, the feature list and layout match the repository;
+                                 check_items_test (020): the item list (C1–C4), the workflows (W1–W5, W7), the planned
+                                 protection and README's check table agree; verify_checks_test (020): the verifier's
+                                 judgement (V2–V3)
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
                                  and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013);
@@ -520,6 +546,13 @@ tool/
                                  classifies dart analyze output (unused-* warnings only → information)
   assertion_report.dart          report of assertions and test cases changed / removed and skip markers added since develop
   lock_report.dart               report of pubspec.lock package version changes since HEAD and whether pubspec.yaml changed
+  verify_checks.dart             judgement of a pushed head's checks on GitHub (020): required contexts present, ci/* within
+                                 15 min and local/* within 60 s of the push, blocked exactly when a required check is not
+                                 green (only the current head of a protected, non-draft pull request); `pr` / `head` modes
+                                 for scripts/verify_pr_checks.sh, pure functions tested in test/tool/verify_checks_test.dart
+.github/workflows/               checks.yml (one ci/<item> job per item of scripts/check_items.sh, pinned Flutter from
+                                 dev_config/flutter-version, GitHub-owned actions pinned by SHA, no secrets) and
+                                 session-log.yml (ci/session-log for pull requests into develop) (020)
 specs/                           architecture.md, NNN-slug/ feature specs, legacy/ design documents
 .specify/                        Spec Kit: memory/constitution.md, templates/overrides/, scripts/, extensions/git/
 ```
@@ -721,6 +754,10 @@ every symbol, the chart page naming the source and the translated market kind; B
 Done: `018-more-market-sources` (Bybit spot and perpetual, Hyperliquid spot and perpetual and Coinbase spot next to Binance; entries
 identified by listing keys without migrating stored data; search across every market; prices, live data, day opens and alerts per
 market, one failing market affecting only itself).
+
+Done: `020-github-ci-checks` (one check item list; every local item, integration tests included, on every commit and
+reported to GitHub per item; `ci/<item>` checks on GitHub; protected `develop` / `main` merged through pull requests with
+every required check green; the GitHub side verified by scripts; published as a new public repository).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.

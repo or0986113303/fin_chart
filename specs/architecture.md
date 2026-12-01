@@ -33,7 +33,7 @@ on the same branch.
 | One market fails alone | `PriceFeed` and `AlertMonitor` keep one fetch, one stream and one day-open loop per market in use, with its own status, error and retries (`statusOf()` / `errorOf()`); a repository of a market not offered is an `UnavailableMarketRepository`, never another market's (018) | A failing or reconnecting source changes only its own rows, search results, charts and alerts |
 | View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
-| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, run by the merge hook before every merge into `develop` and `main`, 014) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded |
+| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, 014), run with every other check item by the pre-commit hook for every commit (020); the results are reported to GitHub as `local/<item>`, GitHub runs the items it can as `ci/<item>`, and protected `develop` / `main` accept only pull requests whose required checks are green; the GitHub side is verified by scripts (`github-settings`, `verify_pr_checks.sh`) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded; one item list (`scripts/check_items.sh`) keeps the local run, the workflow, the reports and the protection in step |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -131,7 +131,15 @@ flowchart TB
   subgraph devChecks["development checks (not part of the app)"]
     scan["tool/language_scan.dart<br/>CJK as comment / text / code"]
     checkLang["scripts/check_language.sh"]
-    check["scripts/check.sh<br/>analyzer + tests + language check"]
+    check["scripts/check.sh<br/>every local item, integration tests included;<br/>results recorded by tree (020)"]
+    checkItems["scripts/check_items.sh<br/>the item list: where each runs, what GitHub requires (020)"]
+    reportSh["scripts/report_checks.sh<br/>local/&lt;item&gt; statuses once GitHub has the commit (020)"]
+    verifySh["scripts/verify_pr_checks.sh + tool/verify_checks.dart<br/>contexts, timing, blocked state on GitHub (020)"]
+    protectSh["scripts/github_protection.sh<br/>protection of develop / main; github-settings item (020)"]
+    auditSh["scripts/publish_audit.sh<br/>secrets and addresses in every ref (020)"]
+    reportTest["scripts/test_check_report.sh<br/>fake gh, throwaway repositories (020)"]
+    prePush[("git pre-push (020)")]
+    ghChecks[("GitHub: checks.yml ci/&lt;item&gt;, session-log.yml,<br/>commit statuses, branch protection (020)")]
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
     assertTool["tool/assertion_report.dart<br/>assertions changed / removed, skip added"]
     replyTool["tool/reply_language.dart<br/>questions, descriptions, messages, turn in Chinese?<br/>English / Japanese / mostly English sent back; --calibrate (016)"]
@@ -333,8 +341,19 @@ flowchart TB
   itTest --> itSh
   check --> hookTest
   hookTest --> preCommit
-  preCommit -- "every commit" --> check
-  preCommit -- "merge into develop / main, after check.sh" --> itSh
+  preCommit -- "every commit and merge: tree handed over, git variables unset" --> check
+  check -- "the local items" --> checkItems
+  check -- "integration-device / integration-web items" --> itSh
+  check -- "github-settings item" --> protectSh
+  check --> reportTest
+  reportTest --> reportSh
+  prePush -- "detached, every push" --> reportSh
+  reportSh -- "gh api statuses" --> ghChecks
+  reportSh -- "detached" --> verifySh
+  verifySh -- "gh pr list, statuses, check runs" --> ghChecks
+  protectSh -- "gh api protection, from --required" --> ghChecks
+  ghChecks -- "matrix from --ci-json, scripts/check.sh --only" --> checkItems
+  auditSh -. "before publishing (020)" .-> ghChecks
   itSh -- "--wait" --> emuSh
   itSh -- "flutter test --no-uninstall / flutter drive" --> itEntries
   itSh -- "--chrome-binary" --> itChrome
@@ -1965,3 +1984,15 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   `Market` value and its source icon"; the screens changed once, to address listings. New integration groups `bybit`,
   `hyperliquid` and `coinbase`; SC-004 timing (`mixed_sources_perf_test.dart`): a watchlist mixed over six markets
   stays within 1 ms per row and 10 % for live updates. See [018-more-market-sources](018-more-market-sources/plan.md).
+- 2026-12-01 (020): local and GitHub check flows. One item list, `scripts/check_items.sh`, drives `scripts/check.sh`
+  (every local item for every commit, the integration tests on the emulator and in headless Chrome included; results
+  recorded under the committed tree in `.dev/checks/`), the GitHub workflows (`.github/workflows/checks.yml`: one
+  `ci/<item>` job per item through `scripts/check.sh --only`; `session-log.yml`: the handoff-note rule for pull requests
+  into `develop`), the reports (`pre-push` → `scripts/report_checks.sh`: one `local/<item>` commit status per item) and
+  the branch protection (`scripts/github_protection.sh`: `develop` and `main` only through pull requests with every
+  required check green, admins included). The GitHub side is verified by scripts: the `github-settings` item compares
+  the protection on every commit, `scripts/verify_pr_checks.sh` with `tool/verify_checks.dart` checks every pushed
+  head's contexts, timing and blocked state. Merges into `develop` and `main` are made on GitHub; the merge-hook
+  integration run, the merge-time session-log check and `sync_develop.sh` were removed (constitution 2.2.0). The
+  repository was published as a new public repository with its history rewritten to the owner's noreply address
+  (`docs/history-rewrite.md`). See [020-github-ci-checks](020-github-ci-checks/plan.md).

@@ -63,6 +63,11 @@ tests use the `itest.` preference prefix (research D12). One run at a time (`.de
 
 ## Merge hook (`dev_config/git/hooks/pre-commit`, reached through `pre-merge-commit`)
 
+> Superseded by 020 (`specs/020-github-ci-checks/`, constitution 2.2.0): the pre-commit hook runs the integration
+> tests for every commit as items of `scripts/check.sh` (`integration-device`, `integration-web`), and merges into
+> `develop` and `main` are made on GitHub through pull requests whose required checks include their reported results.
+> The rules below describe the merge hook as 014 built it.
+
 | Commit | On branch | Runs |
 | --- | --- | --- |
 | merge (`GIT_REFLOG_ACTION` merge*, or `MERGE_HEAD` exists) | `develop` or `main` | session log check (develop) → `scripts/check.sh` → `scripts/integration_test.sh` |

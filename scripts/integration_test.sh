@@ -211,6 +211,13 @@ start=$SECONDS
 budget="${FIN_CHART_RUN_BUDGET:-600}"
 result=0
 
+# mark_regional: marks summary lines whose failure is HTTP 403 or 451 as a refusal by the
+# service for the machine's region (GitHub runners are in another region than the owner,
+# 020 research D7), so it is not read as a code failure. Reads and prints summary lines.
+mark_regional() {
+  sed -E 's/^(\[FAIL\] [a-z]+ [^:]+: )(.*status (403|451)\b)/\1regional refusal (HTTP \3): \2/'
+}
+
 # summarize PLATFORM FILE: "[pass] / [FAIL] PLATFORM <test>[: <reason>]" per test of FILE (the
 # expanded reporter's output), then its "[n/a]" lines. A failure's reason is the first message
 # line after its "[E]" line, or else the first expectation or error line before it.
@@ -324,7 +331,7 @@ device_run() {
   cat "$run_out" >> "$log"
 
   say "[integration] device summary:"
-  summary="$(summarize device "$run_out")"
+  summary="$(summarize device "$run_out" | mark_regional)"
   [ -n "$summary" ] && say "$summary"
   if grep -q '^\[FAIL\]' <<< "$summary"; then
     result=1
@@ -418,7 +425,7 @@ web_run() {
 
   # The driver prints the entry's summary lines (integration_test/src/report.dart).
   say "[integration] web summary:"
-  summary="$(grep -E '^\[(pass|FAIL)\] web |^\[n/a\] ' "$drive_out")"
+  summary="$(grep -E '^\[(pass|FAIL)\] web |^\[n/a\] ' "$drive_out" | mark_regional)"
   [ -n "$summary" ] && say "$summary"
   if grep -q '^\[FAIL\]' <<< "$summary"; then
     web_result=1
