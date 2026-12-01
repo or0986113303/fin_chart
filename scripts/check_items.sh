@@ -38,6 +38,7 @@ git-hook-tests|both|both|capture|git-hooks-tests-latest.log|bash scripts/test_gi
 check-report-tests|both|both|capture|check-report-tests-latest.log|bash scripts/test_check_report.sh
 added-checks-time|local|local|stream|added-checks-time-latest.log|builtin added-checks-time
 flutter-version|both|both|capture|flutter-version-latest.log|bash scripts/check_flutter_version.sh
+github-settings|local|local|capture|github-settings-latest.log|bash scripts/github_protection.sh --check
 integration-device|local|local|tee|integration-device-latest.log|bash scripts/integration_test.sh --device-only
 integration-web|both|local|tee|integration-web-latest.log|bash scripts/integration_test.sh --web-only
 session-log|ci-pr-develop|ci|capture|session-log-latest.log|bash dev_config/git/hooks/check_session_log.sh

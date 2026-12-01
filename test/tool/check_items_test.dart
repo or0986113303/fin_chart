@@ -57,6 +57,7 @@ void main() {
         'check-report-tests',
         'added-checks-time',
         'flutter-version',
+        'github-settings',
         'integration-device',
         'integration-web',
         'session-log',

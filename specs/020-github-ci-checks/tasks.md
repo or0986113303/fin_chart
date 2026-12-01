@@ -256,16 +256,16 @@ required check is not green); `publish_audit.sh --repo` on the public repository
   the analyzer reports zero issues and all tests and the language check pass
 - [ ] T041 [US3] With the owner's approval, install `git-filter-repo` (`uv tool install git-filter-repo`; research
   D13); push every local branch not on `origin` (research D13 step 1)
-- [ ] T042 [US3] Rewrite a mirror clone in `.dev/publish/` to the owner's noreply address and drop `refs/pull/*`
+- [X] T042 [US3] Rewrite a mirror clone in `.dev/publish/` to the owner's noreply address and drop `refs/pull/*`
   (research D13 steps 2–4); run `scripts/publish_audit.sh --repo .dev/publish/fin_chart.git` and show the owner the
   output (step 5); stop on any finding
-- [ ] T043 [US3] After the owner confirms: rename the old repository to `fin_chart-archive` (private), create the new
+- [X] T043 [US3] After the owner confirms: rename the old repository to `fin_chart-archive` (private), create the new
   public `fin_chart` with default branch `develop`, push `develop`, `main` and `020-github-ci-checks` (research D13
   step 6); run `scripts/publish_audit.sh --repo <public URL>`: 0 findings (step 7, A4, SC-007)
-- [ ] T044 [US3] Switch the local repository: `origin` → the new URL, each local branch reset to its rewritten
+- [X] T044 [US3] Switch the local repository: `origin` → the new URL, each local branch reset to its rewritten
   counterpart, `user.email` = noreply; ask the owner to turn on "Block command line pushes that expose my email"
   (research D13 step 8)
-- [ ] T045 [US3] Create `docs/history-rewrite.md`: reason and date, the audit output of T043, the table old SHA → new
+- [X] T045 [US3] Create `docs/history-rewrite.md`: reason and date, the audit output of T043, the table old SHA → new
   SHA for every SHA cited in `docs/` and `specs/` (from `filter-repo/commit-map`; research D13 step 9)
 - [ ] T046 [US3] Run `scripts/github_protection.sh`, show the owner the planned protection, then `--apply` after the
   owner confirms; add the `github-settings` item (`where: local`, `required: local`; research D14) to
