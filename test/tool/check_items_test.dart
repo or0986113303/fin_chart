@@ -275,4 +275,67 @@ void main() {
       expect(text, isNot(contains('@gmail')));
     });
   });
+
+  group('README check table (D1)', () {
+    /// The rows of the table in README's "Checks: local and on GitHub" section:
+    /// item, runs locally, runs on GitHub, required on GitHub, log.
+    List<List<String>> tableRows() {
+      final text = File('README.md').readAsStringSync();
+      final start = text.indexOf('### Checks: local and on GitHub');
+      expect(start, isNot(-1), reason: 'README has the section');
+      final end = text.indexOf(RegExp(r'^##', multiLine: true), start + 4);
+      final section = text.substring(start, end == -1 ? text.length : end);
+      return [
+        for (final line in section.split('\n'))
+          if (RegExp(r'^\| `[a-z-]+` \|').hasMatch(line))
+            [
+              // The cells between the leading and the trailing "|".
+              for (final cell
+                  in line.trim().split('|').skip(1).toList()..removeLast())
+                cell.trim(),
+            ],
+      ];
+    }
+
+    test('one row per item of check_items.sh --list, in its order', () {
+      expect(tableRows().map((row) => row.first.replaceAll('`', '')),
+          listItems().map((item) => item.name));
+    });
+
+    test('where each item runs, what GitHub requires and its log', () {
+      final required = const LineSplitter()
+          .convert(runItems(['--required', 'develop']))
+          .where((line) => line.isNotEmpty)
+          .toSet();
+      final items = {for (final item in listItems()) item.name: item};
+      for (final row in tableRows()) {
+        final item = items[row[0].replaceAll('`', '')]!;
+        expect(row, hasLength(5), reason: item.name);
+        expect(row[1],
+            item.where == 'local' || item.where == 'both' ? 'yes' : 'no',
+            reason: '${item.name}: runs locally');
+        expect(
+            row[2],
+            switch (item.where) {
+              'ci' || 'both' => 'yes',
+              'ci-pr-develop' => 'pull requests into develop',
+              _ => 'no',
+            },
+            reason: '${item.name}: runs on GitHub');
+        final contexts = RegExp(r'`([a-z]+/[a-z-]+)`')
+            .allMatches(row[3])
+            .map((m) => m.group(1))
+            .toSet();
+        expect(
+            contexts,
+            {
+              for (final c in required)
+                if (c.endsWith('/${item.name}')) c,
+            },
+            reason: '${item.name}: required on GitHub');
+        expect(row[4], contains('.dev/logs/${item.log}'),
+            reason: '${item.name}: log');
+      }
+    });
+  });
 }

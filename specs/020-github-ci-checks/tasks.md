@@ -267,13 +267,13 @@ required check is not green); `publish_audit.sh --repo` on the public repository
   (research D13 step 8)
 - [X] T045 [US3] Create `docs/history-rewrite.md`: reason and date, the audit output of T043, the table old SHA → new
   SHA for every SHA cited in `docs/` and `specs/` (from `filter-repo/commit-map`; research D13 step 9)
-- [ ] T046 [US3] Run `scripts/github_protection.sh`, show the owner the planned protection, then `--apply` after the
+- [X] T046 [US3] Run `scripts/github_protection.sh`, show the owner the planned protection, then `--apply` after the
   owner confirms; add the `github-settings` item (`where: local`, `required: local`; research D14) to
   `scripts/check_items.sh` and apply again so it is required; reopen the 020 pull request in the new repository
-- [ ] T047 [US3] Supplementary trials, recorded in research.md "Trial": a direct push to `develop` is refused; the 020
+- [X] T047 [US3] Supplementary trials, recorded in research.md "Trial": a direct push to `develop` is refused; the 020
   pull request is blocked while a `local/*` check is missing (a commit made with a dirty working tree, so nothing was
   recorded) and allowed once `scripts/report_checks.sh --run HEAD` reported; `verify-latest.status` agrees (V3)
-- [ ] T048 [US3] Run `scripts/check.sh` (now including `github-settings`); on failure read `.dev/logs/*-latest.log`,
+- [X] T048 [US3] Run `scripts/check.sh` (now including `github-settings`); on failure read `.dev/logs/*-latest.log`,
   explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: public repository with protected `develop` and `main`; the protection and the gating are verified
@@ -289,17 +289,17 @@ automatically
 
 ### Tests for User Story 4
 
-- [ ] T049 [P] [US4] Dart test D1 in `test/tool/check_items_test.dart`: README's check table has one row per item of
+- [X] T049 [P] [US4] Dart test D1 in `test/tool/check_items_test.dart`: README's check table has one row per item of
   `scripts/check_items.sh --list`, with where it runs, whether it is required and its log
-- [ ] T050 [P] [US4] Extend `test/tool/readme_test.dart` (D2): the layout names `scripts/check_items.sh`,
+- [X] T050 [P] [US4] Extend `test/tool/readme_test.dart` (D2): the layout names `scripts/check_items.sh`,
   `report_checks.sh`, `verify_pr_checks.sh`, `github_protection.sh`, `publish_audit.sh`, `test_check_report.sh`,
   `.github/workflows/` and `dev_config/flutter-version`
 
 ### Implementation for User Story 4
 
-- [ ] T051 [US4] README: a section "Checks: local and on GitHub" with the check table, the commit → push → pull request
+- [X] T051 [US4] README: a section "Checks: local and on GitHub" with the check table, the commit → push → pull request
   → merge flow, the resend command, the verification log, and the layout entries of T050 in `README.md`
-- [ ] T052 [US4] CLAUDE.md: "Common Commands" (new scripts, `check.sh --only / --list`), "Development Workflow" and
+- [X] T052 [US4] CLAUDE.md: "Common Commands" (new scripts, `check.sh --only / --list`), "Development Workflow" and
   "Git Branches" rewritten for per-commit checks, reports, verification, pull requests merged on GitHub and no
   `develop` sync, the architecture lines of the new scripts and `.github/`, and the new logs in `CLAUDE.md`
 - [ ] T053 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
