@@ -4,6 +4,16 @@
 # 014 script tests, the Flutter version pin and the integration tests on the Android emulator and
 # in headless Chrome. The pre-commit hook runs it for every commit; the work is done only when
 # all items pass.
+# Kinds of change (021 contract B, D): when the pre-commit hook hands over the committed tree and
+# the parent tree, the commit's kind is derived from the paths that differ (documents are .md
+# files, code is every other file): documents only, code only, both or none. An item whose
+# "changes" (scripts/check_items.sh) shares no kind with the commit carries the parent tree's
+# recorded success, as a success line "skipped: <kind>; passed on parent tree <tree>" naming the
+# tree where it ran; an item without a recorded parent success runs. There is no kind, and every
+# item runs ("change kind: not determined (<reason>)"), when the committed tree is "none:<reason>",
+# either tree is missing or not a tree, the working tree has untracked files or differs from the
+# committed tree (021 contract B2). Manual runs, --only and scripts/report_checks.sh --run hand
+# nothing over and run every item; no option or other variable chooses a kind (B3).
 # Every item runs even after a failing one, except the two integration items, which are shown as
 # "not run" (the result is a failure anyway, and they need minutes and the emulator).
 # Afterwards it prints the assertion report (scripts/assertion_report.sh) and the lock file
@@ -29,8 +39,9 @@ mkdir -p "$log_dir"
 # What the caller hands over is for this run only: the items (some run scripts/check.sh in
 # throwaway repositories) must never see it.
 handed_tree="${FIN_CHART_RECORD_TREE:-}"
+parent_tree="${FIN_CHART_PARENT_TREE:-}"
 run_all="${FIN_CHART_RUN_ALL:-}"
-unset FIN_CHART_RECORD_TREE FIN_CHART_RUN_ALL
+unset FIN_CHART_RECORD_TREE FIN_CHART_PARENT_TREE FIN_CHART_RUN_ALL
 
 fix=()
 only=''
@@ -53,11 +64,15 @@ while [ "$#" -gt 0 ]; do
   shift
 done
 
-names=() logs=() outputs=() commands=()
-while IFS=$'\t' read -r name where _required log output command; do
+if ! item_list="$(bash "$dir/check_items.sh" --list)"; then
+  echo "[check] the item list is invalid (see the message above); nothing was run" >&2
+  exit 2
+fi
+names=() changes_of=() logs=() outputs=() commands=()
+while IFS=$'\t' read -r name where _required changes log output command; do
   case "$where" in local | both) ;; *) continue ;; esac
-  names+=("$name") logs+=("$log") outputs+=("$output") commands+=("$command")
-done < <(bash "$dir/check_items.sh" --list)
+  names+=("$name") changes_of+=("$changes") logs+=("$log") outputs+=("$output") commands+=("$command")
+done <<< "$item_list"
 
 index_of() {
   local i
@@ -175,8 +190,10 @@ added_checks_time() {
   record_result "$1" "$status" "$total" " ($total s of $budget s)"
 }
 
+declare -A ran=()
 run_and_record() {
   local i="$1" note=''
+  ran[${names[$i]}]=1
   if [ "${commands[$i]}" = "builtin added-checks-time" ]; then
     added_checks_time "$i"
     return
@@ -193,6 +210,100 @@ run_and_record() {
   record_result "$i" "$status" "$item_seconds" "$note"
 }
 
+# Kinds of change (021 research D1-D3, D6, D7; data-model.md "Change kind", "Item decision").
+kind=''        # documents | code | both | none; empty: no kind, every item runs
+kind_text=''
+parent_record=''
+
+# kind_guard: prints why no kind can be trusted for this run (contract B2, research D2), or
+# nothing when the handed trees are real trees and the working tree is exactly the committed one.
+kind_guard() {
+  case "$handed_tree" in
+    none:*)
+      echo "${handed_tree#none:}"
+      return
+      ;;
+  esac
+  if [ -z "$parent_tree" ]; then
+    echo 'no parent tree'
+  elif [ "$(git -C "$root" cat-file -t "$parent_tree" 2> /dev/null)" != tree ]; then
+    echo "the parent ${parent_tree:0:12} is not a tree"
+  elif [ "$(git -C "$root" cat-file -t "$handed_tree" 2> /dev/null)" != tree ]; then
+    echo "the committed ${handed_tree:0:12} is not a tree"
+  elif [ -n "$(git -C "$root" ls-files --others --exclude-standard)" ]; then
+    echo 'untracked files in the working tree'
+  elif ! git -C "$root" diff --quiet "$handed_tree" -- 2> /dev/null; then
+    echo 'the working tree differs from the committed tree'
+  fi
+}
+
+# determine_kind: sets $kind from the paths that differ between the handed parent and committed
+# trees. Without the hand-over it does nothing; when kind_guard names a reason, or the trees cannot
+# be compared, it prints the "not determined" line and leaves $kind empty, so every item runs.
+determine_kind() {
+  local paths path docs=0 code=0 reason
+  [ -n "$handed_tree" ] || return 0
+  reason="$(kind_guard)"
+  if [ -z "$reason" ] &&
+    ! paths="$(git -C "$root" diff-tree -r --name-only --no-renames "$parent_tree" "$handed_tree" 2> /dev/null)"; then
+    reason='the trees cannot be compared'
+  fi
+  if [ -n "$reason" ]; then
+    echo "[check] change kind: not determined ($reason); every item runs"
+    return 0
+  fi
+  while IFS= read -r path; do
+    [ -n "$path" ] || continue
+    case "$path" in
+      *.md) docs=1 ;;
+      *) code=1 ;;
+    esac
+  done <<< "$paths"
+  case "$docs$code" in
+    11) kind=both kind_text='documents and code' ;;
+    10) kind=documents kind_text='documents only' ;;
+    01) kind=code kind_text='code only' ;;
+    *) kind=none kind_text='no changes' ;;
+  esac
+  parent_record="${FIN_CHART_CHECKS_DIR:-$root/.dev/checks}/$parent_tree.tsv"
+  echo "[check] change kind: $kind_text (parent tree ${parent_tree:0:12})"
+}
+
+# item_needed INDEX: succeeds when the commit changed a kind the item checks (or there is no kind),
+# or when it is added-checks-time and one of its parts ran in this run.
+item_needed() {
+  local changes="${changes_of[$1]}"
+  [ -n "$kind" ] || return 0
+  case "$kind" in
+    both) return 0 ;;
+    none) ;;
+    *) [ "$changes" = both ] || [ "$changes" = "$kind" ] && return 0 ;;
+  esac
+  if [ "${commands[$1]}" = "builtin added-checks-time" ] &&
+    { [ -n "${ran[integration-script-tests]:-}" ] || [ -n "${ran[git-hook-tests]:-}" ]; }; then
+    return 0
+  fi
+  return 1
+}
+
+# carry_result INDEX: adds the carried line and table line when the parent tree's record has a
+# success for the item; fails (and adds nothing) otherwise.
+carry_result() {
+  local name="${names[$1]}" line state summary origin
+  [ -f "$parent_record" ] || return 1
+  line="$(grep -m 1 "^$name	" "$parent_record")" || return 1
+  state="$(cut -f2 <<< "$line")"
+  summary="$(cut -f3 <<< "$line")"
+  [ "$state" = success ] || return 1
+  case "$summary" in
+    'skipped: '*'; passed on parent tree '*) origin="${summary##* passed on parent tree }" ;;
+    *) origin="$parent_tree" ;;
+  esac
+  results+=("$name: skipped ($kind_text; passed on parent tree ${origin:0:12})")
+  records+=("$(printf '%s\t%s\t%s\t%s' "$name" success "skipped: $kind_text; passed on parent tree $origin" \
+    "$(date -u +%Y-%m-%dT%H:%M:%SZ)")")
+}
+
 if [ -n "$only" ]; then
   if ! i="$(index_of "$only")"; then
     echo "[check] Unknown item: $only (see scripts/check.sh --list)" >&2
@@ -205,7 +316,11 @@ if [ -n "$only" ]; then
   fi
   run_and_record "$i"
 else
+  determine_kind
   for i in "${!names[@]}"; do
+    if ! item_needed "$i" && carry_result "$i"; then
+      continue
+    fi
     case "${names[$i]}" in
       integration-device | integration-web)
         # scripts/report_checks.sh --run sets FIN_CHART_RUN_ALL: every item runs (contract R3).

@@ -33,7 +33,10 @@ on the same branch.
 | One market fails alone | `PriceFeed` and `AlertMonitor` keep one fetch, one stream and one day-open loop per market in use, with its own status, error and retries (`statusOf()` / `errorOf()`); a repository of a market not offered is an `UnavailableMarketRepository`, never another market's (018) | A failing or reconnecting source changes only its own rows, search results, charts and alerts |
 | View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
-| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, 014), run with every other check item by the pre-commit hook for every commit (020); the results are reported to GitHub as `local/<item>`, GitHub runs the items it can as `ci/<item>`, and protected `develop` / `main` accept only pull requests whose required checks are green; the GitHub side is verified by scripts (`github-settings`, `verify_pr_checks.sh`) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded; one item list (`scripts/check_items.sh`) keeps the local run, the workflow, the reports and the protection in step |
+| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, 014), run with every other check item by the pre-commit hook for every commit that changes code (020, 021: a commit
+that changes only `.md` documents runs the items that check documents, `language` and `consistency`, and carries the
+parent tree's recorded successes of the others; when the kind cannot be trusted every item runs, and GitHub always runs
+every item); the results are reported to GitHub as `local/<item>`, GitHub runs the items it can as `ci/<item>`, and protected `develop` / `main` accept only pull requests whose required checks are green; the GitHub side is verified by scripts (`github-settings`, `verify_pr_checks.sh`) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded; one item list (`scripts/check_items.sh`) keeps the local run, the workflow, the reports and the protection in step |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -131,7 +134,7 @@ flowchart TB
   subgraph devChecks["development checks (not part of the app)"]
     scan["tool/language_scan.dart<br/>CJK as comment / text / code"]
     checkLang["scripts/check_language.sh"]
-    check["scripts/check.sh<br/>every local item, integration tests included;<br/>results recorded by tree (020)"]
+    check["scripts/check.sh<br/>every local item, integration tests included;<br/>results recorded by tree (020);<br/>items chosen by the kind of change, carried successes;<br/>consistency item over test/consistency/ (021)"]
     checkItems["scripts/check_items.sh<br/>the item list: where each runs, what GitHub requires (020)"]
     reportSh["scripts/report_checks.sh<br/>local/&lt;item&gt; statuses once GitHub has the commit (020)"]
     verifySh["scripts/verify_pr_checks.sh + tool/verify_checks.dart<br/>contexts, timing, blocked state on GitHub (020)"]
@@ -341,7 +344,7 @@ flowchart TB
   itTest --> itSh
   check --> hookTest
   hookTest --> preCommit
-  preCommit -- "every commit and merge: tree handed over, git variables unset" --> check
+  preCommit -- "every commit and merge: committed and parent trees handed over, git variables unset" --> check
   check -- "the local items" --> checkItems
   check -- "integration-device / integration-web items" --> itSh
   check -- "github-settings item" --> protectSh
@@ -1996,3 +1999,15 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   integration run, the merge-time session-log check and `sync_develop.sh` were removed (constitution 2.2.0). The
   repository was published as a new public repository with its history rewritten to the owner's noreply address
   (`docs/history-rewrite.md`). See [020-github-ci-checks](020-github-ci-checks/plan.md).
+- 2026-12-06 (021): commit checks chosen by the kind of change. The pre-commit hook also hands over the parent tree
+  (`FIN_CHART_PARENT_TREE` = `HEAD^{tree}`); `scripts/check.sh` derives the commit's kind from the changed paths
+  (documents = `.md`, code = everything else: documents only, code only, both, none) and runs an item only when the
+  kind includes one of its `changes` (a new field of the item list) or the parent tree has no recorded success for it;
+  every other item is carried as `success` with the summary `skipped: <kind>; passed on parent tree <tree>`, naming the
+  tree where it last ran. No kind, and every item runs, when the committed tree is `none:<reason>`, either tree is
+  missing or not a tree, or the working tree has untracked files or differs from the committed tree; manual runs,
+  `--only`, `scripts/report_checks.sh --run` and GitHub always run every item, and no option or variable chooses a
+  kind. The three consistency tests (`readme_test`, `check_items_test`, `integration_manifest_test`) moved from
+  `test/tool/` to `test/consistency/` and became the `consistency` item (`scripts/test.sh --consistency`, required as
+  `local/consistency` and `ci/consistency` on `develop` and `main`); `language` and `consistency` check both kinds
+  (constitution 2.3.0). See [021-commit-checks-by-change](021-commit-checks-by-change/plan.md).

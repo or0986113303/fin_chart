@@ -44,7 +44,7 @@ cat > "$fakes/check.sh" <<'FAKE'
 # Fake full check: records the call and what the hook handed over (020 contract H7); with
 # FAKE_CHECK_GIT it also commits in a repository of its own, as several real checks do.
 echo "check" >> "$FAKE_HOOK_CALLS"
-echo "index=${GIT_INDEX_FILE:-} tree=${FIN_CHART_RECORD_TREE:-}" > "$FAKE_HOOK_ENV"
+echo "index=${GIT_INDEX_FILE:-} tree=${FIN_CHART_RECORD_TREE:-} parent=${FIN_CHART_PARENT_TREE-unset}" > "$FAKE_HOOK_ENV"
 if [ -n "${FAKE_CHECK_GIT:-}" ]; then
   own="$(mktemp -d)"
   git init -q "$own" && echo x > "$own/x" && git -C "$own" add x &&
@@ -210,6 +210,34 @@ git -C "$repo" commit -q -m "partial" > /dev/null 2>&1
 expect "27 a commit leaving changes out hands over no tree, with the reason" \
   grep -qE '^index= tree=none:.+' "$FAKE_HOOK_ENV"
 git -C "$repo" checkout -q -- docs/SESSION_LOG.md
+
+# --- 15: the parent tree handed to the check (021 contract H8)
+# parent_seen: the parent tree the fake check was given ("unset" when the variable was missing).
+parent_seen() { sed -nE 's/.* parent=(.*)$/\1/p' "$FAKE_HOOK_ENV"; }
+git -C "$repo" reset -q --hard
+before="$(git -C "$repo" rev-parse 'HEAD^{tree}')"
+echo "h8" >> "$repo/file.txt"
+git -C "$repo" commit -qam "h8 normal" > /dev/null 2>&1
+expect "34 H8: a commit hands over the tree of HEAD before the commit" test "$(parent_seen)" = "$before"
+amended="$(git -C "$repo" rev-parse 'HEAD^{tree}')"
+git -C "$repo" commit -q --amend -m "h8 amended" > /dev/null 2>&1
+expect "35 H8: an amend hands over the tree of the commit being amended" test "$(parent_seen)" = "$amended"
+first="$tmp_root/r15-first"
+git init -q -b main "$first"
+mkdir -p "$first/dev_config/git"
+cp -r "$root/dev_config/git/hooks" "$first/dev_config/git/"
+git -C "$first" config core.hooksPath dev_config/git/hooks
+git -C "$first" add -A
+git -C "$first" commit -q -m "first" > /dev/null 2>&1
+expect "36 H8: a first commit hands over an empty parent tree" bash -c \
+  'git -C "$1" log --format=%s -1 | grep -qF first && [ -z "$2" ]' _ "$first" "$(parent_seen)"
+feature "$repo" h8-merge
+git -C "$repo" checkout -q develop
+develop_tree="$(git -C "$repo" rev-parse 'HEAD^{tree}')"
+git -C "$repo" merge -q --no-ff -m "Merge h8-merge" h8-merge > /dev/null 2>&1
+expect "37 H8: a merge hands over the tree of the first parent" bash -c \
+  'git -C "$1" log --format=%s -1 | grep -qF "Merge h8-merge" && [ "$2" = "$3" ]' \
+  _ "$repo" "$(parent_seen)" "$develop_tree"
 
 # --- 12: pre-push starts the reporter and never blocks (H3, H4)
 remote="$tmp_root/remote.git"

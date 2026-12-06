@@ -29,9 +29,9 @@ details and the architecture conventions; it does not repeat the principles.
 
 | Purpose | Command |
 | --- | --- |
-| Full check: every local item of `scripts/check_items.sh` (analyzer, tests, timing tests, language check, script tests, budgets, Flutter version pin, GitHub protection, integration tests on the emulator and in headless Chrome), records the results by tree, then the assertion and lock file reports (020) | `scripts/check.sh`, `--only <item>`, `--list` |
+| Full check: every local item of `scripts/check_items.sh` (analyzer, tests, timing tests, language check, script tests, budgets, Flutter version pin, GitHub protection, integration tests on the emulator and in headless Chrome), records the results by tree, then the assertion and lock file reports (020); in the pre-commit hook the items follow the kind of change: a commit of `.md` documents only runs `consistency` and `language` and carries the parent tree's successes of the others, any other change runs every item (021) | `scripts/check.sh`, `--only <item>`, `--list` |
 | The check item list (where each item runs, what GitHub requires; the single source of the local run, the workflow matrix, the reports and the protection) | `scripts/check_items.sh --list`, `--ci-json`, `--required develop\|main` |
-| Tests only (optionally with a path; without one the timing tests `*_perf_test.dart` run after the others, alone with `--concurrency=1`, 018; the check items run the halves with `--no-timing` / `--timing-only`) | `scripts/test.sh [test/indicators]` |
+| Tests only (optionally with a path; without one the timing tests `*_perf_test.dart` run after the others, alone with `--concurrency=1`, 018; the check items run the halves with `--no-timing` / `--timing-only`; `--consistency` runs only `test/consistency/`, which `--no-timing` leaves out, 021) | `scripts/test.sh [test/indicators]`, `--consistency` |
 | Report the recorded local results of commits to GitHub as `local/<item>` statuses (pre-push does it on every push) | `scripts/report_checks.sh <rev>...`; `--run <rev>` runs every item on a clean checkout first |
 | Verify on GitHub what the flow promises for the pull request's pushed heads (started after every push and at session start) | `scripts/verify_pr_checks.sh [--branch <b>]` |
 | Branch protection of `develop` and `main` (show, apply, compare: the `github-settings` item) | `scripts/github_protection.sh [--show]`, `--apply`, `--check` |
@@ -90,7 +90,7 @@ All test, analyzer and language check output is saved in `.dev/logs/`:
 with `integration-latest.status` and a timestamped copy), `integration-chromedriver.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer. Since 020 every check item has its log
 (`<item>-latest.log` as `scripts/check_items.sh --list` names it, e.g. `test-timing-latest.log`, `check-report-tests-latest.log`,
-`integration-device-latest.log`, `integration-web-latest.log`), and `report-latest.{log,status}` / `verify-latest.{log,status}`
+`integration-device-latest.log`, `integration-web-latest.log`, `consistency-latest.log` since 021), and `report-latest.{log,status}` / `verify-latest.{log,status}`
 hold the last report to GitHub and the last verification. The recorded results are in `.dev/checks/<tree>.tsv`
 (with `pushes.tsv` and `verified.tsv`).
 
@@ -234,7 +234,11 @@ GitHub refuses pushes that expose the personal one.
 - **Automatic checks**: `dev_config/git/hooks/pre-commit` runs `scripts/check.sh` (every local item, integration tests
   included) for every commit and merge, cancels the commit when an item fails, and records the results under the
   committed tree (it hands the tree over and runs the checks without git's repository variables, so `git commit -a` is
-  safe). `pre-push` starts `scripts/report_checks.sh` in the background, which posts the results as `local/<item>` once
+  safe). Since 021 it also hands over the parent tree (`HEAD^{tree}`): a commit that changes only `.md` documents runs
+  the items whose `changes` include documents (`consistency`, `language`) and carries the parent tree's recorded
+  successes of the others (`skipped: documents only; passed on parent tree <tree>`); a commit that changes code runs
+  every item; when the kind cannot be trusted (first commit, untracked files, a working tree other than the committed
+  tree) every item runs. GitHub's `ci/<item>` jobs always run every item. `pre-push` starts `scripts/report_checks.sh` in the background, which posts the results as `local/<item>` once
   GitHub has the commit and then starts the verifier; a push is never blocked by it. A commit without recorded results
   (a rebase, a commit with other changes left out) gets them with `scripts/report_checks.sh --run HEAD`.
   Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`); every hook must be
@@ -493,11 +497,14 @@ test/
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end);
-                                 readme_test (019): README's launch configurations, tasks, scripts and options exist, no outdated
-                                 emulator / live-data statement, the feature list and layout match the repository;
-                                 check_items_test (020): the item list (C1–C4), the workflows (W1–W5, W7), the planned
-                                 protection and README's check table agree; verify_checks_test (020): the verifier's
-                                 judgement (V2–V3)
+                                 verify_checks_test (020): the verifier's judgement (V2–V3)
+  consistency/                   the consistency item (021, `scripts/test.sh --consistency`; moved from tool/, not run by
+                                 `--no-timing`): readme_test (019): README's launch configurations, tasks, scripts and options
+                                 exist, no outdated emulator / live-data statement, the feature list and layout match the
+                                 repository; check_items_test (020): the item list (C1–C4, `changes` L1–L3), the workflows
+                                 (W1–W5, W7), the planned protection and README's check table agree;
+                                 integration_manifest_test: the integration manifest against the wrapper table of 014
+                                 data-model.md; no lib/ file or quickstart says "verified / checked by hand"
   widget/app_flow_test.dart      main user flows incl. language switching, live chart / watchlist, connection, empty area, change %, order and sort
                                  (hold under a pointer / scroll), groups; drawings (horizontal lines, trend lines, Fibonacci retracements, text notes
                                  and the note dialog, alerts, alert list; drawing style sheet, remembered styles and previews, 013);
@@ -525,8 +532,6 @@ test/
                                  (dayRequests(), assetRequests); mvrvDays() builds a series
   support/fake_coin_icon_repository.dart  FakeCoinIconRepository (017): icons per coin (missing = no icon), errors per coin or for all, gates,
                                  request log and running / maxRunning; testSvg(color)
-  tool/integration_manifest_test.dart  the integration manifest against the wrapper table of 014 data-model.md; no lib/ file or
-                                 quickstart says "verified / checked by hand"
 integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
                                  web_test.dart (headless Chrome) run the groups of src/ (notifier-device / notifier-web, market,
                                  onchain, icons (017), app, bybit / hyperliquid / coinbase (018, src/source_groups.dart: catalog and prices within

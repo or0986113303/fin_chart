@@ -10,6 +10,10 @@
 # the hook (a `git commit -a` uses a temporary index through GIT_INDEX_FILE), handed over as
 # FIN_CHART_RECORD_TREE, and the check itself runs without git's repository variables, so tests
 # that create repositories of their own never use the commit's index (contract H7).
+# The tree of HEAD before the commit (the first parent of a merge, the amended commit of an amend;
+# empty for a first commit) is handed over as FIN_CHART_PARENT_TREE (021 contract H8): the check
+# runs the items the commit's kind of change needs and carries the parent tree's recorded
+# successes for the others, only when the checked content is the committed tree.
 #
 # FIN_CHART_CHECK_SCRIPT replaces the check for scripts/test_git_hooks.sh only; nothing skips it
 # (Constitution III).
@@ -22,11 +26,12 @@ if git diff --quiet && [ -z "$(git ls-files --others --exclude-standard)" ]; the
 else
   record_tree="none:the working tree has changes this commit leaves out (unstaged or untracked files); after committing, report with scripts/report_checks.sh --run HEAD"
 fi
+parent_tree="$(git rev-parse -q --verify 'HEAD^{tree}' 2> /dev/null || true)"
 
-echo "[pre-commit] Running scripts/check.sh (every local check item, integration tests included)..."
+echo "[pre-commit] Running scripts/check.sh (the check items this commit's changes need, integration tests included for code)..."
 if ! env -u GIT_INDEX_FILE -u GIT_DIR -u GIT_WORK_TREE -u GIT_PREFIX -u GIT_REFLOG_ACTION \
   -u GIT_OBJECT_DIRECTORY -u GIT_ALTERNATE_OBJECT_DIRECTORIES \
-  FIN_CHART_RECORD_TREE="$record_tree" bash "$check_script"; then
+  FIN_CHART_RECORD_TREE="$record_tree" FIN_CHART_PARENT_TREE="$parent_tree" bash "$check_script"; then
   cat >&2 <<'EOF'
 
 [pre-commit] Checks failed; the commit was cancelled.

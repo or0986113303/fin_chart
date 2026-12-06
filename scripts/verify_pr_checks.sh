@@ -70,17 +70,29 @@ if [ -z "$repo" ] || [ -z "$branch" ]; then
   finish
 fi
 
-if ! "$gh_bin" pr list --head "$branch" --state open \
-  --json number,baseRefName,headRefOid,mergeStateStatus,isDraft > "$work/pr.json" 2> "$work/err"; then
-  say "[verify] could not ask GitHub for the pull request of $branch: $(head -n 1 "$work/err")"
+# read_pr: sets pr_number, base, current_head, merge_state and draft from the branch's open pull
+# request; fails (with the reason in $pr_error) when GitHub cannot be asked or there is none.
+# Called again before every judgement (021 contract V6): GitHub's merge state changes while the
+# checks run, so a value read before waiting would judge a green head against a stale BLOCKED.
+read_pr() {
+  local pr_line
+  if ! "$gh_bin" pr list --head "$branch" --state open \
+    --json number,baseRefName,headRefOid,mergeStateStatus,isDraft > "$work/pr.json" 2> "$work/err"; then
+    pr_error="could not ask GitHub for the pull request of $branch: $(head -n 1 "$work/err")"
+    return 1
+  fi
+  pr_line="$("${tool[@]}" pr "$work/pr.json" 2> /dev/null)"
+  if [ -z "$pr_line" ]; then
+    pr_error="no open pull request for $branch"
+    return 1
+  fi
+  IFS=$'\t' read -r pr_number base current_head merge_state draft <<< "$pr_line"
+}
+
+if ! read_pr; then
+  say "[verify] $pr_error"
   finish
 fi
-pr_line="$("${tool[@]}" pr "$work/pr.json" 2> /dev/null)"
-if [ -z "$pr_line" ]; then
-  say "[verify] no open pull request for $branch"
-  finish
-fi
-IFS=$'\t' read -r pr_number base current_head merge_state draft <<< "$pr_line"
 say "[verify] pull request #$pr_number into $base, head ${current_head:0:12}, $merge_state"
 
 protected=no
@@ -89,7 +101,9 @@ case "$base" in develop | main) bash "$here/check_items.sh" --required "$base" >
 touch "$checks_dir/verified.tsv" "$checks_dir/pushes.tsv"
 
 # judge SHA PUSHED: prints the verdict line of one head, or fails when GitHub could not be asked.
+# The pull request is read again first, so the merge state belongs to this moment (V6).
 judge() {
+  read_pr || return 1
   "$gh_bin" api "repos/$repo/commits/$1/status" > "$work/status.json" 2> /dev/null || return 1
   "$gh_bin" api "repos/$repo/commits/$1/check-runs" > "$work/runs.json" 2> /dev/null || return 1
   local current=no
