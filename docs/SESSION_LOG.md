@@ -920,3 +920,48 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge pull request #1 on GitHub when the owner asks (`gh pr merge 1 --merge`), then `git pull` on `develop`.
 2. Decide what to do with `fin_chart-archive` (keep private or delete).
 3. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.
+
+## 2026-12-06 Commit checks chosen by the kind of change (021)
+
+**Done**
+- Since the 020 note: pull request #1 (020) merged into `develop` on GitHub (`edd6587`); the release pull request #2
+  (`develop` -> `main`) merged on GitHub (`5f05c08`) after a rerun of the informational `ci/test-timing`; the old
+  private repository `fin_chart-archive` deleted on the owner's confirmation (the pre-rewrite SHAs survive only in
+  `docs/history-rewrite.md`).
+- Feature `021-commit-checks-by-change` (spec, plan, research D1-D10, contract B/D/H8/L/T/P4, 33 tasks, dual design
+  documents; constitution 2.3.0 approved by the owner): the pre-commit hook hands over the parent tree as well;
+  `scripts/check.sh` derives the kind of the commit (documents = `.md`, code = everything else; documents only, code
+  only, both, none) and runs an item only when the kind includes one of its `changes` (a new field of
+  `scripts/check_items.sh`) or the parent tree has no recorded success for it. Other items carry the parent's success as
+  `skipped: <kind>; passed on parent tree <tree>`, naming the tree where the item last ran. No kind, and every item
+  runs, when the committed tree is `none:<reason>`, the parent is missing or not a tree, or the working tree has
+  untracked files or differs from the committed tree; manual runs, `--only`, `scripts/report_checks.sh --run` and
+  GitHub always run every item.
+- `readme_test`, `check_items_test` and `integration_manifest_test` moved to `test/consistency/` as the new
+  `consistency` item (`scripts/test.sh --consistency`; `changes` = both, like `language`). Branch protection of
+  `develop` and `main` gained `local/consistency` and `ci/consistency` (applied with the owner's approval).
+- Script tests: `test_check_report.sh` 123 cases (kinds, renames, `README.MD`, carried twice, missing or failed parent
+  lines, `added-checks-time`, the guard, manual runs, no skip option or variable), `test_git_hooks.sh` 30 cases (parent
+  tree on normal, first, amend and merge commits).
+- Found on the first commit: `check-report-tests` took 42 s of its 20 s budget. Its 020 cases ran `check.sh` on the real
+  repository, where `git diff` on the `/mnt/e` mount takes 1.8-6.5 s, and inside the hook they recorded fake results
+  under the real tree. On the owner's choice they now run a copy outside any git repository: 6-7 s, assertions
+  unchanged.
+- Measured (SC-001, SC-002, `format-comparison.md`): the code commit `7a21390` ran all 16 items in 393 s (`develop`'s
+  last full run: 388 s of items, now plus 3 s for `consistency`); the documents-only commit `58dc277` ran
+  `consistency` and `language` and carried 14 items: 6 s in the hook.
+- Documents: README "Checks: local and on GitHub", CLAUDE.md (commands, logs, layout, automatic checks),
+  `specs/architecture.md` (principle, check node, hook edge, decision log), `specs/README.md`, `format-comparison.md`
+  with the Verdict, the legacy decision log.
+
+**Status**
+- Branch `021-commit-checks-by-change`: every task done but T033 (verification after the push). The code commit passed
+  the full check in the pre-commit hook (16 items, both integration platforms); the documents-only commits ran
+  `consistency` and `language` and carried the rest from the code commit's tree.
+- Assertion report: 3 changed assertions in `check_items_test` (the item lines gained the `changes` field); lock file:
+  no change.
+- The pull request into `develop` is opened after this note; its verification result follows below.
+
+**Next**
+1. Merge the 021 pull request on GitHub when every required check is green and the owner asks, then `git pull`.
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.

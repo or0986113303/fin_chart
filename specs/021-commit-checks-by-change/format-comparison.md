@@ -77,8 +77,10 @@ are measurements on the owner's machine, not pass conditions; which items run is
 | --- | --- | --- | --- |
 | Last full run on `develop` (tree `7288026b69cd`, 020) | 15 | 388 s | — |
 | This branch's code commit `7a21390` (documents and code) | 16 (every item, `consistency` new) | 390 s | 393 s |
-| This branch's first documents-only commit | (recorded with the handoff note) | | |
+| This branch's first documents-only commit `58dc277` | 2 (`consistency`, `language`); 14 carried from tree `4ee2a5a03c8e` | 3 s | 6 s |
 
+SC-001: the documents-only commit took 6 s in the hook instead of about 6.5 minutes; every other item was recorded as
+`success` with `skipped: documents only; passed on parent tree 4ee2a5a03c8e…`, the tree of the code commit where it ran.
 SC-002: a code commit costs what it did before plus the `consistency` item (3 s); `check-report-tests` fell from 11 s
 to 6 s after its 020 cases left the real repository.
 
