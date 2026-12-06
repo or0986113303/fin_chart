@@ -160,7 +160,7 @@ commit, an untracked file, a wrong hand-over and a manual run each run every ite
 - [X] T030 Dual design documents: update `specs/021-commit-checks-by-change/format-comparison.md` (Implementation Scope actual column, Effort, Verdict) and the Decision Log of `specs/021-commit-checks-by-change/legacy-design.md`
 - [X] T031 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, including the protection change and the SC measurements
 - [X] T032 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
-- [ ] T033 After the push: `scripts/verify_pr_checks.sh` reports the pull request's head complete with every required context, `local/consistency` and `ci/consistency` included, and the carried items reported as `success` (SC-004); the head's verdict in `.dev/checks/verified.tsv` is `pass` (every required context green on both sides, so every required `ci/<item>` agrees with its `local/<item>`, SC-005); record the verdict in the `docs/SESSION_LOG.md` note
+- [X] T033 After the push: `scripts/verify_pr_checks.sh` reports the pull request's head complete with every required context, `local/consistency` and `ci/consistency` included, and the carried items reported as `success` (SC-004); the head's verdict in `.dev/checks/verified.tsv` is `pass` (every required context green on both sides, so every required `ci/<item>` agrees with its `local/<item>`, SC-005); record the verdict in the `docs/SESSION_LOG.md` note
 
 ### Added after T033's first run (owner decision 2026-12-06: fix inside 021)
 
@@ -174,7 +174,7 @@ checks, and judged the finished head against that stale `BLOCKED`. Contract V6.
 - [X] T035 `scripts/verify_pr_checks.sh`: `read_pr` reads the open pull request (number, base, head, merge state, draft)
   and runs again before every judgement
 - [X] T036 Run `scripts/check.sh` (the commit's pre-commit run); on failure read `.dev/logs/*-latest.log` and fix
-- [ ] T037 After pushing T034-T036, run T033 again on the new head and record its verdict in `docs/SESSION_LOG.md`
+- [X] T037 After pushing T034-T036, run T033 again on the new head and record its verdict in `docs/SESSION_LOG.md`
 
 ---
 

@@ -955,7 +955,7 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   with the Verdict, the legacy decision log.
 
 **Status**
-- Branch `021-commit-checks-by-change`: every task done but T033 (verification after the push). The code commit passed
+- Branch `021-commit-checks-by-change`: all 37 tasks done (T034-T037 added for the verifier fix). The code commit passed
   the full check in the pre-commit hook (16 items, both integration platforms); the documents-only commits ran
   `consistency` and `language` and carried the rest from the code commit's tree.
 - Assertion report: 3 changed assertions in `check_items_test` (the item lines gained the `changes` field); lock file:
@@ -964,8 +964,12 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   `ci/*` within 4 minutes; `local/*` within 12 s of the push), GitHub `CLEAN`. The first verification of its head
   `e648333` still said `fail`: `scripts/verify_pr_checks.sh` (020) read the merge state once, before waiting, and
   judged the green head against that stale `BLOCKED`. Fixed on this branch on the owner's choice (contract V6, tasks
-  T034-T037: the pull request is read again before every judgement; script test case 119, 124 cases in 7 s); the
-  verdict of the new head follows below.
+  T034-T037: the pull request is read again before every judgement; script test case 119, 124 cases in 7 s).
+- The fix commit `d581f05` passed the full check in the hook (16 items, 402 s). Its verification: `pass` (every
+  required context present, `local/consistency` and `ci/consistency` included; `ci/*` within 5 minutes, `local/*`
+  within 15 s; the merge state read again after the wait, blocked correctly: yes). The informational
+  `ci/test-timing` failed on the slower runner as in 020 (not required), leaving the pull request `UNSTABLE` but
+  mergeable. This note's own documents-only commit carries every item but `consistency` and `language`.
 
 **Next**
 1. Merge the 021 pull request on GitHub when every required check is green and the owner asks, then `git pull`.
