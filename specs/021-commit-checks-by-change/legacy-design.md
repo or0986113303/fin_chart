@@ -182,4 +182,12 @@ classDiagram
 
 ## Decision Log
 
-(filled in after implementation)
+- 2026-12-02: the language check stays one item run on every commit (owner decision; splitting it saved under a second).
+- 2026-12-02: constitution 2.3.0 approved by the owner; the branch protection gained `local/consistency` and
+  `ci/consistency` on `develop` and `main`, applied with the owner's approval before the first commit.
+- 2026-12-06: the open item on the budget came true: the first commit's `check-report-tests` took 42 s of 20 s. The
+  cause was not the new cases but the 020 cases running `check.sh` on the real repository (slow `git diff` on the
+  `/mnt/e` mount); the owner chose to run them on a copy outside any git repository rather than raise the budget. They
+  now take 6 to 7 s, and the hook no longer records their fake results under the real tree.
+- 2026-12-06: implemented as designed (Option A). A wrong or untrustworthy hand-over (untracked files, a working tree
+  other than the committed tree, a parent that is not a tree) runs every item, as the Spec Kit research D2 required.

@@ -42,16 +42,18 @@ Alternatives considered: Spec Kit: 2–3 per decision in research.md (D1–D10) 
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `dev_config/git/hooks/pre-commit` | yes | yes | |
-| `scripts/check.sh` | yes | yes | |
-| `scripts/check_items.sh` | yes | yes | |
-| `scripts/test.sh` | yes | yes | |
-| `scripts/test_check_report.sh` | yes | yes | |
-| `scripts/test_git_hooks.sh` | yes | yes | |
-| `test/consistency/*` (moved) | yes | yes | |
-| `README.md`, `CLAUDE.md`, `specs/architecture.md` | yes | yes | |
-| `.specify/memory/constitution.md` | yes | yes | |
-| `.github/workflows/checks.yml` | no (matrix follows the list) | not named | |
+| `dev_config/git/hooks/pre-commit` | yes | yes | yes (hands over `HEAD^{tree}`) |
+| `scripts/check.sh` | yes | yes | yes (kind, guard, run or carry per item) |
+| `scripts/check_items.sh` | yes | yes | yes (`changes` field, `consistency` item) |
+| `scripts/test.sh` | yes | yes | yes (`--consistency`, `FIN_CHART_FLUTTER`) |
+| `scripts/test_check_report.sh` | yes | yes | yes, 123 cases; also the 020 cases moved off the real repository (not predicted, see Verdict) |
+| `scripts/test_git_hooks.sh` | yes | yes | yes (parent tree on normal, first, amend and merge commits) |
+| `test/consistency/*` (moved) | yes | yes | yes (three tests; `check_items_test` gained `changes`) |
+| `README.md`, `CLAUDE.md`, `specs/architecture.md` | yes | yes | yes |
+| `.specify/memory/constitution.md` | yes | yes | yes (2.3.0) |
+| `specs/README.md` (index) | not named | not named | yes |
+| `.github/workflows/checks.yml` | no (matrix follows the list) | not named | no (the `consistency` job came from the list) |
+| GitHub branch protection | yes (research D8) | open item | yes (`local/consistency`, `ci/consistency` on both branches, applied before the first commit) |
 
 Diagrams: the legacy flow diagram shows the whole run-or-carry decision in one picture, which the Spec Kit documents
 spread over data-model "Item decision" and the contract; the Spec Kit documents name a test for every rule, which the
@@ -60,8 +62,33 @@ legacy test plan lists only by topic.
 ## Effort
 
 - Both formats were written in the same session; the legacy document is about half the size of the Spec Kit set.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` that the legacy document also / did not catch: D1 (SC-001 / SC-002 stated times
+  as pass conditions that no test can check without a person) applied to both formats alike; the other findings were
+  fixed in the Spec Kit documents and are not recorded separately.
+- Implementation: 33 tasks; one full check per phase (about 7 minutes each, integration tests included); one failed
+  commit on the `check-report-tests` budget, fixed in the test setup with the owner's choice.
+
+## Measurements (SC-001, SC-002)
+
+Item seconds from `.dev/checks/<tree>.tsv`, summed without `added-checks-time` (computed from two other items). These
+are measurements on the owner's machine, not pass conditions; which items run is what the tests check.
+
+| Run | Items run | Item seconds | Hook time |
+| --- | --- | --- | --- |
+| Last full run on `develop` (tree `7288026b69cd`, 020) | 15 | 388 s | — |
+| This branch's code commit `7a21390` (documents and code) | 16 (every item, `consistency` new) | 390 s | 393 s |
+| This branch's first documents-only commit | (recorded with the handoff note) | | |
+
+SC-002: a code commit costs what it did before plus the `consistency` item (3 s); `check-report-tests` fell from 11 s
+to 6 s after its 020 cases left the real repository.
 
 ## Verdict
 
-(after implementation)
+- Both formats predicted the same files; neither predicted the one unplanned change: the 020 cases of
+  `test_check_report.sh` ran `check.sh` on the real repository, where each `git diff` on the `/mnt/e` mount took 1.8 to
+  6.5 s. The first commit failed its 20 s budget at 42 s, and inside the hook those cases also recorded fake results
+  under the real committed tree. The legacy Open Items did name the budget as a risk; the Spec Kit research (D9)
+  named the rule to stop and ask, which is what happened.
+- The Spec Kit set was the more useful during implementation: every contract rule named its test, so the tests of
+  T017 and T022 were written straight from the contract, and the guard of research D2 (a wrong hand-over runs
+  everything) existed only there. The legacy flow diagram was the quicker way to explain the run-or-carry decision.
