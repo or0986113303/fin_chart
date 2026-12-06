@@ -1,18 +1,21 @@
 <!--
 Sync Impact Report
-- Version change: 2.1.0 -> 2.2.0 (MINOR: the integration tests move from the merge hook to every
-  commit, every check item is reported to GitHub, and `develop` / `main` accept changes only through
-  pull requests with green required checks; guidance for development tooling added)
-- Modified principles: II. Testability First (title unchanged; new bullet on development tooling
-  that calls external tools or services)
-- Modified sections: Development Workflow (the merge-hook bullet is replaced by per-commit checks
-  reported to GitHub and pull requests merged on GitHub)
+- Version change: 2.2.0 -> 2.3.0 (MINOR: the per-commit check runs the items that apply to what a
+  commit changes and carries the parent tree's recorded successes for the rest; materially expanded
+  guidance, no principle removed or redefined)
+- Modified principles: none
+- Modified sections: Development Workflow (the bullet "Every commit runs the full check and the
+  integration tests" now states which items a commit runs, when a result is carried, and that manual
+  runs and GitHub run every item)
 - Added sections: none
 - Removed sections: none
-- Templates: .specify/templates/overrides/tasks-template.md (Phase Rules) and plan-template.md
-  (gate II) updated by 020 T002; CLAUDE.md by 020 T052.
-  Owner's approval of the draft on 2026-12-01 (020 T001, research D12).
+- Templates: .specify/templates/overrides/tasks-template.md (Phase Rules: "the pre-commit hook runs
+  it for every commit") and plan-template.md stay true: the hook still runs scripts/check.sh for
+  every commit. CLAUDE.md, README.md and specs/architecture.md are updated by 021 T025-T027.
+  Owner's approval on 2026-12-02 (021 FR-011, T001).
 - Deferred items: none
+- Previous amendment: 2.1.0 -> 2.2.0 on 2026-12-01 (020: integration tests on every commit, per-item
+  reports, pull requests with green required checks, guidance for development tooling).
 -->
 
 # fin_chart Constitution
@@ -88,9 +91,13 @@ Rationale: every dependency is code to audit, upgrade and keep working on Androi
   read `.dev/logs/analyze-latest.log`, `.dev/logs/test-latest.log` or
   `.dev/logs/language-latest.log`, explain the root cause, then fix.
 - Stop and report to the user after three failed rounds on the same problem.
-- Every commit runs the full check and the integration tests (Principle II) in the pre-commit
-  hook, which cancels the commit when one fails; the result of every check item is reported to
-  GitHub when the commit is pushed.
+- Every commit runs, in the pre-commit hook, every check item that applies to what it changes
+  (documents are `.md` files, code is every other file; the integration tests of Principle II
+  are code items). An item whose kinds the commit leaves unchanged carries the parent tree's
+  recorded success, and only when the checked content is identical to the committed tree;
+  otherwise it runs. The hook cancels the commit when an item that runs fails. Manual runs of
+  `scripts/check.sh` and the GitHub checks run every item. The result of every check item is
+  reported to GitHub when the commit is pushed.
 - `develop` and `main` accept changes only through pull requests whose required checks (every
   local check item and the GitHub checks) are green; merges are made on GitHub. A feature MUST
   NOT add a wrapper without its integration test.
@@ -128,4 +135,4 @@ enough value for the owner to adopt the practice permanently on 2026-11-23.
   MINOR for adding a principle or section, PATCH for wording.
 - `/speckit-plan` checks the gates of every principle; `/speckit-analyze` reports violations.
 
-**Version**: 2.2.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-12-01
+**Version**: 2.3.0 | **Ratified**: 2026-11-20 | **Last Amended**: 2026-12-02

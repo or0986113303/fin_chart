@@ -69,18 +69,25 @@ FAKE
   printf 'bash %s' "$file"
 }
 
-# items FILE LINE...: writes an item list (name|where|required|output|log|command).
+# items FILE LINE...: writes an item list (name|where|required|changes|output|log|command).
 items() {
   local file="$1"
   shift
   printf '%s\n' "$@" > "$file"
 }
 
+# The cases that do not test recording run a copy of the two scripts in a folder that is not a
+# git repository: they never touch the real repository (git on its /mnt/e mount takes seconds
+# per call, and a run inside the pre-commit hook would record the fake items' results there).
+plain="$tmp_root/plain"
+mkdir -p "$plain/scripts"
+cp "$root/scripts/check.sh" "$root/scripts/check_items.sh" "$plain/scripts/"
+
 # run_check ARGS...: runs scripts/check.sh with the current FIN_CHART_CHECK_ITEMS; prints its
 # output and leaves its exit code in $status.
 run_check() {
   rm -f "$marks/calls"
-  out="$(bash "$root/scripts/check.sh" "$@" 2>&1)"
+  out="$(bash "$plain/scripts/check.sh" "$@" 2>&1)"
   status=$?
 }
 calls() { cat "$marks/calls" 2> /dev/null; }
@@ -88,10 +95,10 @@ calls() { cat "$marks/calls" 2> /dev/null; }
 # --- K1: a full run, every local item in order
 list="$tmp_root/items-pass"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 0)" \
-  "test|both|both|capture|test-latest.log|$(fake test 0)" \
-  "ci-only|ci|ci|capture|ci-only-latest.log|$(fake ci-only 0)" \
-  "integration-device|local|local|tee|integration-device-latest.log|$(fake integration-device 0)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "test|both|both|code|capture|test-latest.log|$(fake test 0)" \
+  "ci-only|ci|ci|code|capture|ci-only-latest.log|$(fake ci-only 0)" \
+  "integration-device|local|local|code|tee|integration-device-latest.log|$(fake integration-device 0)"
 export FIN_CHART_CHECK_ITEMS="$list"
 run_check
 expect "1 a full run with passing items exits 0" test "$status" -eq 0
@@ -104,17 +111,17 @@ expect "6 a tee item's output is printed and saved" bash -c 'grep -qF "output of
 env_probe="$tmp_root/env-probe.sh"
 printf '#!/usr/bin/env bash\necho "tree=${FIN_CHART_RECORD_TREE:-} all=${FIN_CHART_RUN_ALL:-}" > "%s/probe"\n' \
   "$tmp_root" > "$env_probe"
-items "$list" "probe|local|local|capture|probe-latest.log|bash $env_probe"
-FIN_CHART_RECORD_TREE=none:outer FIN_CHART_RUN_ALL=1 bash "$root/scripts/check.sh" > /dev/null 2>&1
+items "$list" "probe|local|local|code|capture|probe-latest.log|bash $env_probe"
+FIN_CHART_RECORD_TREE=none:outer FIN_CHART_RUN_ALL=1 bash "$plain/scripts/check.sh" > /dev/null 2>&1
 expect "6a what the caller hands to check.sh never reaches the items (found in the hook, 020)" \
   grep -qx "tree= all=" "$tmp_root/probe"
 
 list="$tmp_root/items-fail"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 1)" \
-  "test|both|both|capture|test-latest.log|$(fake test 0)" \
-  "integration-device|local|local|tee|integration-device-latest.log|$(fake integration-device 0)" \
-  "integration-web|both|local|tee|integration-web-latest.log|$(fake integration-web 0)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 1)" \
+  "test|both|both|code|capture|test-latest.log|$(fake test 0)" \
+  "integration-device|local|local|code|tee|integration-device-latest.log|$(fake integration-device 0)" \
+  "integration-web|both|local|code|tee|integration-web-latest.log|$(fake integration-web 0)"
 export FIN_CHART_CHECK_ITEMS="$list"
 run_check
 expect "7 a failing item fails the run" test "$status" -ne 0
@@ -127,9 +134,9 @@ expect "12 a failing captured item's log is printed" contains "$out" "output of 
 # --- K2: --only
 list="$tmp_root/items-only"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 0)" \
-  "test|both|both|capture|test-latest.log|$(fake test 1)" \
-  "language|both|both|capture|language-latest.log|$(fake language 0)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "test|both|both|code|capture|test-latest.log|$(fake test 1)" \
+  "language|both|both|code|capture|language-latest.log|$(fake language 0)"
 export FIN_CHART_CHECK_ITEMS="$list"
 run_check --only language
 expect "13 --only runs that item alone" test "$(calls)" = "language "
@@ -150,10 +157,10 @@ expect "20 --fix is not passed to other items" bash -c '! grep -q "^test --fix" 
 # --- K5: the two budgets
 list="$tmp_root/items-budget"
 items "$list" \
-  "integration-script-tests|both|both|capture|integration-script-tests-latest.log|$(fake integration-script-tests 0 10)" \
-  "git-hook-tests|both|both|capture|git-hooks-tests-latest.log|$(fake git-hook-tests 0 10)" \
-  "check-report-tests|both|both|capture|check-report-tests-latest.log|$(fake check-report-tests 0 30)" \
-  "added-checks-time|local|local|stream|added-checks-time-latest.log|builtin added-checks-time"
+  "integration-script-tests|both|both|code|capture|integration-script-tests-latest.log|$(fake integration-script-tests 0 10)" \
+  "git-hook-tests|both|both|code|capture|git-hooks-tests-latest.log|$(fake git-hook-tests 0 10)" \
+  "check-report-tests|both|both|code|capture|check-report-tests-latest.log|$(fake check-report-tests 0 30)" \
+  "added-checks-time|local|local|code|stream|added-checks-time-latest.log|builtin added-checks-time"
 export FIN_CHART_CHECK_ITEMS="$list"
 echo 1000 > "$tmp_root/clock"
 export FIN_CHART_CLOCK="cat $tmp_root/clock"
@@ -170,26 +177,34 @@ rm -f "$tmp_root/clock"
 # --- P4: GitHub unreachable for github-settings
 list="$tmp_root/items-settings"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 0)" \
-  "github-settings|local|local|capture|github-settings-latest.log|$(fake github-settings 3)" \
-  "integration-device|local|local|tee|integration-device-latest.log|$(fake integration-device 3)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "github-settings|local|local|code|capture|github-settings-latest.log|$(fake github-settings 3)" \
+  "integration-device|local|local|code|tee|integration-device-latest.log|$(fake integration-device 3)"
 export FIN_CHART_CHECK_ITEMS="$list"
 run_check
 expect "25 github-settings exiting 3 is shown as not verified" contains "$out" "github-settings: not verified"
 expect "26 exit 3 of any other item is a failure (missing prerequisites)" contains "$out" "integration-device: FAILED"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 0)" \
-  "github-settings|local|local|capture|github-settings-latest.log|$(fake github-settings 3)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "github-settings|local|local|code|capture|github-settings-latest.log|$(fake github-settings 3)"
 run_check
 expect "27 a not verified github-settings does not fail the run" test "$status" -eq 0
 
 # --- check_items.sh
-expect "28 check_items.sh --list reads FIN_CHART_CHECK_ITEMS" bash -c 'bash "$1/scripts/check_items.sh" --list | grep -q "^analyze	both	both	analyze-latest.log	capture	"' _ "$root"
+expect "28 check_items.sh --list reads FIN_CHART_CHECK_ITEMS" bash -c 'bash "$1/scripts/check_items.sh" --list | grep -q "^analyze	both	both	code	analyze-latest.log	capture	"' _ "$root"
+# 021 contract L1: every item states the kinds of change it checks.
+bad_list="$tmp_root/items-bad-changes"
+items "$bad_list" \
+  "analyze|both|both|code|capture|analyze-latest.log|x" \
+  "odd|both|both|docs|capture|odd-latest.log|x"
+bad_out="$(FIN_CHART_CHECK_ITEMS="$bad_list" bash "$root/scripts/check_items.sh" --list 2>&1)"
+expect "28a an item whose changes is not documents, code or both fails --list, naming it" bash -c \
+  '[ "$1" -ne 0 ] && grep -qF "odd" <<< "$2"' _ "$?" "$bad_out"
 items "$list" \
-  "a|local|local|capture|a-latest.log|x" \
-  "b|ci|ci|capture|b-latest.log|x" \
-  "c|both|local|capture|c-latest.log|x" \
-  "d|ci-pr-develop|ci|capture|d-latest.log|x"
+  "a|local|local|code|capture|a-latest.log|x" \
+  "b|ci|ci|code|capture|b-latest.log|x" \
+  "c|both|local|code|capture|c-latest.log|x" \
+  "d|ci-pr-develop|ci|code|capture|d-latest.log|x"
 expect "29 --ci-json lists ci and both items only" test "$(bash "$root/scripts/check_items.sh" --ci-json)" = '["b","c"]'
 unset FIN_CHART_CHECK_ITEMS
 
@@ -239,10 +254,10 @@ tree_of() { git -C "$1" rev-parse "${2:-HEAD}^{tree}"; }
 # --- K3: results recorded by tree
 list="$tmp_root/items-record"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|$(fake analyze 0)" \
-  "test|both|both|capture|test-latest.log|$(fake test 1)" \
-  "github-settings|local|local|capture|github-settings-latest.log|$(fake github-settings 3)" \
-  "integration-device|local|local|tee|integration-device-latest.log|$(fake integration-device 0)"
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "test|both|both|code|capture|test-latest.log|$(fake test 1)" \
+  "github-settings|local|local|code|capture|github-settings-latest.log|$(fake github-settings 3)" \
+  "integration-device|local|local|code|tee|integration-device-latest.log|$(fake integration-device 0)"
 export FIN_CHART_CHECK_ITEMS="$list"
 project="$(new_project k3)"
 (cd "$project" && bash scripts/check.sh > /dev/null 2>&1)
@@ -458,7 +473,7 @@ printf '{"statuses":[{"context":"local/analyze","state":"success","created_at":"
 printf '{"check_runs":[{"name":"ci/analyze","status":"completed","conclusion":"success","completed_at":"%s"}]}\n' \
   "$(date -u -d "@$((pushed_at + 120))" +%Y-%m-%dT%H:%M:%SZ)" > "$fake_gh_dir/repos_o_r_commits_${sha}_check-runs.json"
 echo '{}' > "$fake_gh_dir/repos_o_r_branches_develop_protection.json"
-items "$list" "analyze|both|both|capture|analyze-latest.log|x" "test|both|both|capture|test-latest.log|x"
+items "$list" "analyze|both|both|code|capture|analyze-latest.log|x" "test|both|both|code|capture|test-latest.log|x"
 (cd "$project" && bash scripts/verify_pr_checks.sh --branch work > /dev/null 2>&1)
 expect "67 V1: the real judgement reports the missing contexts of a protected base" bash -c \
   'grep -qE "^$2	fail	local/test,ci/test	2	5	yes$" "$1/verified.tsv"' _ "$FIN_CHART_CHECKS_DIR" "$sha"
@@ -522,10 +537,10 @@ project="$(new_project p)"
 cp "$root/scripts/github_protection.sh" "$project/scripts/"
 list="$tmp_root/items-protect"
 items "$list" \
-  "analyze|both|both|capture|analyze-latest.log|x" \
-  "timing|both|local|capture|timing-latest.log|x" \
-  "web|both|local|capture|web-latest.log|x" \
-  "session-log|ci-pr-develop|ci|capture|session-log-latest.log|x"
+  "analyze|both|both|code|capture|analyze-latest.log|x" \
+  "timing|both|local|code|capture|timing-latest.log|x" \
+  "web|both|local|code|capture|web-latest.log|x" \
+  "session-log|ci-pr-develop|ci|code|capture|session-log-latest.log|x"
 export FIN_CHART_CHECK_ITEMS="$list"
 rm -f "$fake_gh_dir"/repos_o_r_branches_*_protection.json "$fake_gh_dir"/input-*
 : > "$FAKE_GH_CALLS"
@@ -558,6 +573,241 @@ expect "85 P3: --check exits 1 on a difference and names the missing contexts" b
   '[ "$1" -eq 1 ] && grep -qF "local/timing" <<< "$2"' _ "$check_status" "$check_out"
 (cd "$project" && FAKE_GH_FAIL=1 bash scripts/github_protection.sh --check > /dev/null 2>&1)
 expect "86 P3: --check exits 3 when GitHub cannot be reached" test $? -eq 3
+unset FIN_CHART_CHECK_ITEMS
+
+# ===== 021 test modes (contract T1): which test files each mode of scripts/test.sh passes =====
+# A copy of scripts/test.sh and scripts/_env.sh in a throwaway folder with fake test files; a fake
+# flutter (FIN_CHART_FLUTTER) records the files it is given, one "run" line per invocation.
+modes="$tmp_root/modes"
+mkdir -p "$modes/scripts" "$modes/test/tool" "$modes/test/consistency" "$modes/test/widget"
+cp "$root/scripts/test.sh" "$root/scripts/_env.sh" "$modes/scripts/"
+touch "$modes/test/tool/a_test.dart" "$modes/test/consistency/readme_test.dart" \
+  "$modes/test/consistency/check_items_test.dart" "$modes/test/widget/rows_perf_test.dart"
+cat > "$tmp_root/fake-flutter" <<'FAKE'
+#!/usr/bin/env bash
+{ echo run; for arg in "$@"; do case "$arg" in test/*) echo "$arg" ;; esac; done; } >> "$FAKE_FLUTTER_CALLS"
+exit 0
+FAKE
+chmod +x "$tmp_root/fake-flutter"
+# test_files MODE...: the test files scripts/test.sh passes to flutter, sorted, one per line.
+test_files() {
+  local calls="$tmp_root/flutter-calls"
+  rm -f "$calls"
+  FAKE_FLUTTER_CALLS="$calls" FIN_CHART_FLUTTER="$tmp_root/fake-flutter" \
+    bash "$modes/scripts/test.sh" "$@" > /dev/null 2>&1
+  grep -v '^run$' "$calls" | sort
+}
+consistency_files="$(printf '%s\n' test/consistency/check_items_test.dart test/consistency/readme_test.dart)"
+expect "87 T1: --consistency passes exactly the files under test/consistency/" \
+  test "$(test_files --consistency)" = "$consistency_files"
+expect "88 T1: --no-timing passes no consistency test and no timing test" \
+  test "$(test_files --no-timing)" = "test/tool/a_test.dart"
+expect "89 T1: the plain run passes every test file once" test "$(test_files)" = \
+  "$(printf '%s\n' test/consistency/check_items_test.dart test/consistency/readme_test.dart \
+    test/tool/a_test.dart test/widget/rows_perf_test.dart)"
+expect "90 T1: --consistency writes consistency-latest.log" test -f "$modes/.dev/logs/consistency-latest.log"
+
+# ===== 021 kinds of change (contract B1, D1-D4, H8; data-model.md "Change kind", "Item decision") =====
+# One fake item per value of "changes"; the "env" item records whether it sees the hand-over.
+list="$tmp_root/items-kinds"
+items "$list" \
+  "doc|local|local|documents|capture|doc-latest.log|$(fake doc 0)" \
+  "code|local|local|code|capture|code-latest.log|$(fake code 0)" \
+  "both|local|local|both|capture|both-latest.log|$(fake both 0)" \
+  "env|local|local|code|capture|env-latest.log|echo env >> $marks/calls; echo \"parent=\${FIN_CHART_PARENT_TREE-unset} tree=\${FIN_CHART_RECORD_TREE-unset}\" > $marks/env"
+export FIN_CHART_CHECK_ITEMS="$list"
+kinds="$(new_project kinds)"
+echo "kinds" > "$kinds/base.md"
+git -C "$kinds" add -A
+git -C "$kinds" -c core.hooksPath=/dev/null commit -q -m base
+# hook_check DIR: runs scripts/check.sh on the staged content as the pre-commit hook does (the
+# committed tree and HEAD's tree handed over); leaves the output in $out and the exit in $status.
+hook_check() {
+  local tree parent
+  tree="$(git -C "$1" write-tree)"
+  parent="$(git -C "$1" rev-parse -q --verify 'HEAD^{tree}')"
+  rm -f "$marks/calls"
+  out="$(cd "$1" && FIN_CHART_RECORD_TREE="$tree" FIN_CHART_PARENT_TREE="$parent" bash scripts/check.sh 2>&1)"
+  status=$?
+}
+# commit_staged DIR MESSAGE: commits the staged content without hooks (its check ran already).
+commit_staged() { git -C "$1" -c core.hooksPath=/dev/null commit -q --allow-empty -m "$2"; }
+ran() { calls | cut -d' ' -f1 | sort | tr '\n' ' ' | sed 's/ $//'; }
+line_of() { grep "^$2	" "$FIN_CHART_CHECKS_DIR/$1.tsv"; }
+
+(cd "$kinds" && bash scripts/check.sh > /dev/null 2>&1)
+base_tree="$(tree_of "$kinds")"
+expect "91 a full run records every item of the base tree" bash -c \
+  '[ "$(grep -c "	success	" "$1")" -eq 4 ]' _ "$FIN_CHART_CHECKS_DIR/$base_tree.tsv"
+
+echo "a note" > "$kinds/notes.md"
+git -C "$kinds" add -A
+hook_check "$kinds"
+docs_tree="$(git -C "$kinds" write-tree)"
+expect "92 B1/D1: a documents-only commit runs only the items that check documents" \
+  test "$(ran)" = "both doc"
+expect "93 D3: a carried item records success naming the parent tree" bash -c \
+  '[ "$(cut -f2,3 <<< "$1")" = "success	skipped: documents only; passed on parent tree $2" ]' \
+  _ "$(line_of "$docs_tree" code)" "$base_tree"
+expect "94 D3: the table shows the carried item with the short tree id" \
+  contains "$out" "code: skipped (documents only; passed on parent tree ${base_tree:0:12})"
+expect "95 the run names the kind and the parent tree" \
+  contains "$out" "[check] change kind: documents only (parent tree ${base_tree:0:12})"
+expect "97 a documents-only run with carried items exits 0" test "$status" -eq 0
+commit_staged "$kinds" notes
+
+echo "more" >> "$kinds/notes.md"
+git -C "$kinds" add -A
+hook_check "$kinds"
+expect "98 D3: carried twice, the line names the tree where the item ran" bash -c \
+  'grep -qF "passed on parent tree $2" <<< "$1"' _ "$(line_of "$(git -C "$kinds" write-tree)" code)" "$base_tree"
+commit_staged "$kinds" notes2
+
+echo "code change" >> "$kinds/file.txt"
+git -C "$kinds" add -A
+rm -f "$marks/env"
+hook_check "$kinds"
+expect "99 B1: a code-only commit runs the code and both items, carries documents items as code only" bash -c \
+  '[ "$1" = "both code env" ] && grep -qF "doc: skipped (code only;" <<< "$2"' _ "$(ran)" "$out"
+expect "96 H8: an item run by the hook never sees the handed-over trees" \
+  grep -qx "parent=unset tree=unset" "$marks/env"
+commit_staged "$kinds" code
+
+echo "both" >> "$kinds/file.txt"
+echo "both" >> "$kinds/notes.md"
+git -C "$kinds" add -A
+hook_check "$kinds"
+expect "100 B1: a commit changing both kinds runs every item" test "$(ran)" = "both code doc env"
+commit_staged "$kinds" both
+
+hook_check "$kinds"
+expect "101 B1: a commit changing nothing carries every item as no changes" bash -c \
+  '[ -z "$1" ] && grep -qF "both: skipped (no changes;" <<< "$2"' _ "$(ran)" "$out"
+commit_staged "$kinds" empty
+
+git -C "$kinds" mv notes.md notes.txt
+hook_check "$kinds"
+expect "102 B1: renaming a .md file to another extension runs the code items" \
+  test "$(ran)" = "both code doc env"
+commit_staged "$kinds" rename
+
+echo "upper" > "$kinds/README.MD"
+git -C "$kinds" add -A
+hook_check "$kinds"
+expect "103 B1: README.MD is code, not a document" test "$(ran)" = "both code env"
+commit_staged "$kinds" upper
+expect "104 D3: every carried summary is at most 140 characters" bash -c \
+  '! cat "$1"/*.tsv | cut -f3 | grep -qE "^.{141,}$"' _ "$FIN_CHART_CHECKS_DIR"
+
+# D2: added-checks-time runs again when one of its parts runs.
+list="$tmp_root/items-budget"
+items "$list" \
+  "integration-script-tests|local|local|code|capture|its-latest.log|$(fake integration-script-tests 0)" \
+  "git-hook-tests|local|local|code|capture|ght-latest.log|$(fake git-hook-tests 0)" \
+  "added-checks-time|local|local|code|stream|added-checks-time-latest.log|builtin added-checks-time" \
+  "both|local|local|both|capture|both-latest.log|$(fake both 0)"
+export FIN_CHART_CHECK_ITEMS="$list"
+budget="$(new_project budget)"
+echo "budget" > "$budget/base.md"
+git -C "$budget" add -A
+git -C "$budget" -c core.hooksPath=/dev/null commit -q -m base
+(cd "$budget" && bash scripts/check.sh > /dev/null 2>&1)
+sed -i '/^git-hook-tests	/d' "$FIN_CHART_CHECKS_DIR/$(tree_of "$budget").tsv"
+echo "note" > "$budget/notes.md"
+git -C "$budget" add -A
+hook_check "$budget"
+expect "105 D1: an item without a parent result runs on a documents-only commit" \
+  test "$(ran)" = "both git-hook-tests"
+expect "106 D2: added-checks-time is computed again when one of its parts runs" bash -c \
+  'grep -qE "^added-checks-time: passed" <<< "$1" && ! grep -qF "added-checks-time: skipped" <<< "$1"' _ "$out"
+
+# D4: an item that runs and fails still cancels the run.
+list="$tmp_root/items-fail"
+items "$list" \
+  "code|local|local|code|capture|code-latest.log|$(fake code 0)" \
+  "both|local|local|both|capture|both-latest.log|$(fake both 1)"
+export FIN_CHART_CHECK_ITEMS="$list"
+fails="$(new_project fails)"
+echo "fails" > "$fails/base.md"
+git -C "$fails" add -A
+git -C "$fails" -c core.hooksPath=/dev/null commit -q -m base
+items "$list" \
+  "code|local|local|code|capture|code-latest.log|$(fake code 0)" \
+  "both|local|local|both|capture|both-latest.log|$(fake both 0)"
+(cd "$fails" && bash scripts/check.sh > /dev/null 2>&1)
+items "$list" \
+  "code|local|local|code|capture|code-latest.log|$(fake code 0)" \
+  "both|local|local|both|capture|both-latest.log|$(fake both 1)"
+echo "note" > "$fails/notes.md"
+git -C "$fails" add -A
+hook_check "$fails"
+expect "107 D4: a failing item that runs fails the run; the carried one is not a failure" bash -c \
+  '[ "$1" -ne 0 ] && grep -qF "both: FAILED" <<< "$2" && grep -qF "code: skipped" <<< "$2"' _ "$status" "$out"
+
+# ===== 021 no kind (contract B2, B3, D1, D5): when the kind cannot be trusted, every item runs =====
+export FIN_CHART_CHECK_ITEMS="$tmp_root/items-kinds"
+every='both code doc env'
+head_tree="$(tree_of "$kinds")"
+echo "guard" > "$kinds/guard.md"
+git -C "$kinds" add -A
+staged_tree="$(git -C "$kinds" write-tree)"
+# guard_check TREE PARENT: runs scripts/check.sh in the kinds project with the two trees handed over
+# as given; leaves the output in $out and the exit in $status.
+guard_check() {
+  rm -f "$marks/calls"
+  out="$(cd "$kinds" && FIN_CHART_RECORD_TREE="$1" FIN_CHART_PARENT_TREE="$2" bash scripts/check.sh 2>&1)"
+  status=$?
+}
+# not_determined REASON: every item ran and the run printed the "not determined" line with REASON.
+not_determined() {
+  [ "$(ran)" = "$every" ] &&
+    grep '^\[check\] change kind: not determined (' <<< "$out" | grep -F -- "$1" | grep -qF '); every item runs'
+}
+
+guard_check 'none:the commit leaves out unstaged changes' "$head_tree"
+expect "108 B2: a record tree none:<reason> gives no kind; every item runs" \
+  not_determined "the commit leaves out unstaged changes"
+guard_check "$staged_tree" ''
+expect "109 B2: no parent tree (first commit) gives no kind; every item runs" not_determined "no parent tree"
+guard_check "$staged_tree" "$(git -C "$kinds" rev-parse HEAD)"
+expect "110 B2: a parent that is not a tree (a commit id) gives no kind; every item runs" \
+  not_determined "is not a tree"
+echo "stray" > "$kinds/stray.txt"
+guard_check "$staged_tree" "$head_tree"
+expect "111 B2: an untracked file gives no kind; every item runs" not_determined "untracked"
+rm "$kinds/stray.txt"
+guard_check "$head_tree" "$head_tree"
+expect "112 B2/B3: a handed tree of other content than the working tree gives no kind; every item runs" \
+  not_determined "differs from the committed tree"
+guard_check "$staged_tree" "$head_tree"
+expect "112a the guard keeps the kind when the handed tree is the working tree" bash -c \
+  '[ "$1" = "both doc" ] && grep -qF "[check] change kind: documents only" <<< "$2"' _ "$(ran)" "$out"
+sed -i 's/^code\tsuccess\t/code\tfailure\t/' "$FIN_CHART_CHECKS_DIR/$head_tree.tsv"
+guard_check "$staged_tree" "$head_tree"
+expect "113 D1: an item whose parent line is a failure runs" test "$(ran)" = "both code doc"
+
+rm -f "$marks/calls"
+out="$(cd "$kinds" && bash scripts/check.sh 2>&1)"
+expect "114 D5: a manual run runs every item and names no kind" bash -c \
+  '[ "$1" = "$2" ] && ! grep -qF "change kind" <<< "$3"' _ "$(ran)" "$every" "$out"
+rm -f "$marks/calls"
+out="$(cd "$kinds" && bash scripts/check.sh --only code 2>&1)"
+expect "115 D5: --only runs the item it names and names no kind" bash -c \
+  '[ "$1" = code ] && ! grep -qF "change kind" <<< "$2"' _ "$(ran)" "$out"
+commit_staged "$kinds" guard
+rm -f "$marks/calls"
+out="$(cd "$kinds" && FIN_CHART_VERIFY_SCRIPT=/bin/true bash scripts/report_checks.sh --run HEAD 2>&1)"
+expect "116 D5: report_checks.sh --run runs every item and names no kind" bash -c \
+  '[ "$1" = "$2" ] && ! grep -qF "change kind" <<< "$3"' _ "$(ran)" "$every" "$out"
+
+usage_out="$(bash "$root/scripts/check.sh" --help 2>&1)"
+expect "117 B3: the usage names only --fix, --only and --list (no option selects a kind or skips an item)" \
+  test "$(grep -oE -- '--[a-z-]+' <<< "$usage_out" | LC_ALL=C sort -u | tr '\n' ' ')" = "--fix --list --only "
+known_variables="$(printf '%s\n' FIN_CHART_ADDED_CHECKS_BUDGET FIN_CHART_CHECKS_DIR FIN_CHART_CHECK_ITEMS \
+  FIN_CHART_CHECK_REPORTS FIN_CHART_CHECK_REPORT_BUDGET FIN_CHART_CLOCK FIN_CHART_LOG_DIR \
+  FIN_CHART_PARENT_TREE FIN_CHART_RECORD_TREE FIN_CHART_RUN_ALL | LC_ALL=C sort)"
+expect "118 B3: check.sh reads no FIN_CHART_* variable beyond the known ones (only the two trees choose a kind)" \
+  test "$(grep -oE 'FIN_CHART_[A-Z_]+' "$root/scripts/check.sh" | LC_ALL=C sort -u)" = "$known_variables"
 unset FIN_CHART_CHECK_ITEMS
 
 echo
