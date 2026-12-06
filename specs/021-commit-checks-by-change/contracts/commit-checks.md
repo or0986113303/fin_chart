@@ -34,6 +34,12 @@ Each rule names the test that covers it.
   when `HEAD` does not resolve; `check.sh` unsets it before items run, like `FIN_CHART_RECORD_TREE` (020 H7).
   *Test*: `test_git_hooks.sh` (normal commit, first commit, merge, amend; an item never sees the variable).
 
+## Verifier (V6)
+
+- **V6** `scripts/verify_pr_checks.sh` reads the open pull request again before every judgement, so the merge state
+  it compares with the required checks is GitHub's state at that moment, not the one read before waiting for the
+  checks (extends 020 V1-V5; found by T033 on pull request #3). *Test*: `test_check_report.sh` case 119.
+
 ## Item list (L)
 
 - **L1** Every item has `changes` ∈ {documents, code, both}; `--list` prints it as the fourth column.

@@ -162,6 +162,20 @@ commit, an untracked file, a wrong hand-over and a manual run each run every ite
 - [X] T032 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 - [ ] T033 After the push: `scripts/verify_pr_checks.sh` reports the pull request's head complete with every required context, `local/consistency` and `ci/consistency` included, and the carried items reported as `success` (SC-004); the head's verdict in `.dev/checks/verified.tsv` is `pass` (every required context green on both sides, so every required `ci/<item>` agrees with its `local/<item>`, SC-005); record the verdict in the `docs/SESSION_LOG.md` note
 
+### Added after T033's first run (owner decision 2026-12-06: fix inside 021)
+
+The first verification of pull request #3 judged its head `fail` with `blocked correctly: no`: every required check was
+green and GitHub said `CLEAN`, but `scripts/verify_pr_checks.sh` (020) read the merge state once, before waiting for the
+checks, and judged the finished head against that stale `BLOCKED`. Contract V6.
+
+- [X] T034 Script test first in `scripts/test_check_report.sh`, case 119: a verifier that waits for a pending head judges
+  it with the merge state read after the wait (a fake judgement answering `BLOCKED` to the first pull-request question
+  and `CLEAN` afterwards); it failed before T035
+- [X] T035 `scripts/verify_pr_checks.sh`: `read_pr` reads the open pull request (number, base, head, merge state, draft)
+  and runs again before every judgement
+- [X] T036 Run `scripts/check.sh` (the commit's pre-commit run); on failure read `.dev/logs/*-latest.log` and fix
+- [ ] T037 After pushing T034-T036, run T033 again on the new head and record its verdict in `docs/SESSION_LOG.md`
+
 ---
 
 ## Dependencies & Execution Order

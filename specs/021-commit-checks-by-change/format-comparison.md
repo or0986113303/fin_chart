@@ -52,6 +52,7 @@ Alternatives considered: Spec Kit: 2–3 per decision in research.md (D1–D10) 
 | `README.md`, `CLAUDE.md`, `specs/architecture.md` | yes | yes | yes |
 | `.specify/memory/constitution.md` | yes | yes | yes (2.3.0) |
 | `specs/README.md` (index) | not named | not named | yes |
+| `scripts/verify_pr_checks.sh` | no | not named | yes (V6: the pull request read again before every judgement; found by T033) |
 | `.github/workflows/checks.yml` | no (matrix follows the list) | not named | no (the `consistency` job came from the list) |
 | GitHub branch protection | yes (research D8) | open item | yes (`local/consistency`, `ci/consistency` on both branches, applied before the first commit) |
 
@@ -94,3 +95,6 @@ to 6 s after its 020 cases left the real repository.
 - The Spec Kit set was the more useful during implementation: every contract rule named its test, so the tests of
   T017 and T022 were written straight from the contract, and the guard of research D2 (a wrong hand-over runs
   everything) existed only there. The legacy flow diagram was the quicker way to explain the run-or-carry decision.
+- Neither format foresaw the verifier change (`scripts/verify_pr_checks.sh`, contract V6): the first verification of
+  pull request #3 failed because the 020 verifier judged a head that turned green while it waited against the merge
+  state read before the wait. Only T033, a check against GitHub itself, could find it.

@@ -191,3 +191,5 @@ classDiagram
   now take 6 to 7 s, and the hook no longer records their fake results under the real tree.
 - 2026-12-06: implemented as designed (Option A). A wrong or untrustworthy hand-over (untracked files, a working tree
   other than the committed tree, a parent that is not a tree) runs every item, as the Spec Kit research D2 required.
+- 2026-12-06: the verification of pull request #3 failed on a stale merge state in the 020 verifier (read once, before
+  waiting for the checks); the owner chose to fix it inside 021: the pull request is read again before every judgement.

@@ -960,7 +960,12 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
   `consistency` and `language` and carried the rest from the code commit's tree.
 - Assertion report: 3 changed assertions in `check_items_test` (the item lines gained the `changes` field); lock file:
   no change.
-- The pull request into `develop` is opened after this note; its verification result follows below.
+- Pull request #3 into `develop`: every required check green (16 `local/*`, the carried ones as `success`; every
+  `ci/*` within 4 minutes; `local/*` within 12 s of the push), GitHub `CLEAN`. The first verification of its head
+  `e648333` still said `fail`: `scripts/verify_pr_checks.sh` (020) read the merge state once, before waiting, and
+  judged the green head against that stale `BLOCKED`. Fixed on this branch on the owner's choice (contract V6, tasks
+  T034-T037: the pull request is read again before every judgement; script test case 119, 124 cases in 7 s); the
+  verdict of the new head follows below.
 
 **Next**
 1. Merge the 021 pull request on GitHub when every required check is green and the owner asks, then `git pull`.

@@ -460,6 +460,34 @@ lock_status=$?
 expect "66 V5: a second verifier exits 0 at once without writing" bash -c \
   '[ "$1" -eq 0 ] && [ ! -e "$2/verify-latest.log" ]' _ "$lock_status" "$FIN_CHART_LOG_DIR"
 wait "$locker"
+
+# 021 V6 (found on pull request #3): the merge state is read again for every judgement, so a head
+# that turns green while the verifier waits is judged against GitHub's state after the wait.
+# The fake "pr" answers BLOCKED to the first question and CLEAN after it; the fake "head" is
+# pending once, then puts the --merge-state it was given in the last column.
+moving_tool="$tmp_root/fake-verify-moving.sh"
+cat > "$moving_tool" <<FAKE
+#!/usr/bin/env bash
+if [ "\$1" = pr ]; then
+  echo x >> "$tmp_root/moving-pr-calls"
+  state=CLEAN
+  [ "\$(wc -l < "$tmp_root/moving-pr-calls")" -eq 1 ] && state=BLOCKED
+  printf '7\tdevelop\t%s\t%s\tno\n' "$sha" "\$state"
+  exit 0
+fi
+echo x >> "$tmp_root/moving-head-calls"
+if [ "\$(wc -l < "$tmp_root/moving-head-calls")" -eq 1 ]; then
+  printf '%s\tpending\t-\t-\t-\tn/a (running)\n' "$sha"
+  exit 0
+fi
+printf '%s\tpass\t-\t3\t20\t%s\n' "$sha" "\$(sed -n 's/.*--merge-state \([^ ]*\).*/\1/p' <<< "\$*")"
+FAKE
+rm -f "$tmp_root/moving-pr-calls" "$tmp_root/moving-head-calls"
+: > "$FIN_CHART_CHECKS_DIR/verified.tsv"
+(cd "$project" && FIN_CHART_VERIFY_TOOL="bash $moving_tool" FIN_CHART_VERIFY_WAIT=5 FIN_CHART_VERIFY_POLL=1 \
+  bash scripts/verify_pr_checks.sh --branch work > /dev/null 2>&1)
+expect "119 V6: a head judged after waiting is judged with the merge state read after the wait" \
+  grep -qE "^$sha	pass	.*	CLEAN$" "$FIN_CHART_CHECKS_DIR/verified.tsv"
 unset FIN_CHART_VERIFY_TOOL
 
 # One run through the real Dart judgement (tool/verify_checks.dart), to check the wiring.
