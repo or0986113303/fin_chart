@@ -466,6 +466,29 @@ void main() {
     });
   });
 
+  group('moon phase marks (023)', () {
+    test('saved and read back under moonPhases', () async {
+      expect(await SettingsStore().loadMoonPhases(), isNull);
+      await SettingsStore().saveMoonPhases(true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('moonPhases'), isTrue);
+      expect(await SettingsStore().loadMoonPhases(), isTrue);
+      await SettingsStore().saveMoonPhases(false);
+      expect(await SettingsStore().loadMoonPhases(), isFalse);
+    });
+
+    test('a value that is not a bool reads as null', () async {
+      for (final Object stored in ['true', 1, 0.5]) {
+        SharedPreferences.setMockInitialValues({'moonPhases': stored});
+        expect(
+          await SettingsStore().loadMoonPhases(),
+          isNull,
+          reason: 'stored $stored',
+        );
+      }
+    });
+  });
+
   group('coin icons (017)', () {
     const svg =
         '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';

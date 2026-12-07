@@ -547,6 +547,23 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool _moonPhases = false;
+
+  /// Whether moon phase marks are on, on every chart (023); off by default.
+  /// Not part of any symbol's setup, so resets and defaults leave it alone.
+  bool get moonPhases => _moonPhases;
+
+  /// Always returns true. An unchanged value neither notifies nor writes.
+  Future<bool> setMoonPhases(bool on) async {
+    if (on == _moonPhases) {
+      return true;
+    }
+    _moonPhases = on;
+    notifyListeners();
+    await _store.saveMoonPhases(_moonPhases);
+    return true;
+  }
+
   /// Moves [pane] of [symbol] up (negative [step]) or down. Returns false
   /// when it is already at that end.
   Future<bool> movePaneBy(String symbol, ChartPane pane, int step) async {
@@ -578,6 +595,7 @@ class AppState extends ChangeNotifier {
         : await _store.loadLegacySetup();
     _setups = await _store.loadSetups();
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
+    _moonPhases = await _store.loadMoonPhases() ?? false;
     _views = await _store.loadViews();
     _drawings = {
       for (final MapEntry(:key, :value)

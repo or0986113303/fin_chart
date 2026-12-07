@@ -45,17 +45,20 @@ main question (where and how to compute).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/moon_phase.dart` (new) | yes | yes | |
-| `lib/data/settings_store.dart` | yes | yes | |
-| `lib/state/app_state.dart` | yes | yes | |
-| `lib/screens/chart_screen.dart` | yes (pass the flag) | yes (compute and memoize events) | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/widgets/chart_frame.dart` | yes (`slotEnd()`) | no | |
-| `lib/widgets/indicator_sheet.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `lib/util/format.dart` | yes | yes | |
-| `test/models/fixtures/moon_phases_2009_2040.json` (new) | yes | yes (unnamed) | |
-| `specs/architecture.md`, `CLAUDE.md` | yes | no | |
+| `lib/models/moon_phase.dart` (new) | yes | yes | yes |
+| `lib/data/settings_store.dart` | yes | yes | yes |
+| `lib/state/app_state.dart` | yes | yes | yes |
+| `lib/screens/chart_screen.dart` | yes (pass the flag) | yes (compute and memoize events) | yes: one line, the flag only (as Spec Kit) |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes: painter field, constants, `moonMarks()`, paint step, widget field, legend line |
+| `lib/widgets/chart_frame.dart` | yes (`slotEnd()`) | no | yes (`slotEnd()`) |
+| `lib/widgets/indicator_sheet.dart` | yes | yes | yes |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes (four members, both languages) |
+| `lib/util/format.dart` | yes | yes | yes (`formatUtcMoment()`) |
+| `test/models/fixtures/moon_phases_2009_2040.json` (new) | yes | yes (unnamed) | yes |
+| tests: `moon_phase_test`, `moon_phase_marks_test`, `moon_phase_flow_test`, `moon_phase_perf_test` (new); `settings_store_test`, `app_state_test`, `app_strings_test`, `format_test`, `chart_frame_test` | yes, each named | partly (kinds of tests, no files) | yes, as Spec Kit named them |
+| `specs/architecture.md`, `CLAUDE.md` | yes | no | yes |
+
+17 files changed and 7 added; no file changed that the Spec Kit documents did not name.
 
 Diagrams: the legacy flow diagram shows the switch reaching every open chart through the state notification in one
 picture, which the Spec Kit documents state only in prose (research D7). The Spec Kit documents list every member and
@@ -78,6 +81,16 @@ test file; the legacy class diagram leaves out the legend, `ChartFrame` and the 
 
 ## Verdict
 
-- Which document predicted the implementation better, and why: (after implementation)
-- What the other format caught that this one missed: (after implementation)
-- Recommendation: (after implementation)
+- Which document predicted the implementation better, and why: the Spec Kit documents. The implementation followed them
+  member for member (data model, contract rules M1–M8, L1–L4, S1–S5, C1–C5, each with the test file it named); the one
+  real difference between the formats, where the events are computed, was decided by the plan (per paint in the painter)
+  and the timing test confirmed it cheap: 1 000 daily candles cost 91 µs more with 68 marks, 1 000 weekly candles
+  376 µs more with 477 marks, against 1 ms allowed. The legacy design's choice would have needed the open item it
+  listed (how far the empty area reaches) and a memo in `ChartScreen`; neither was needed. Its prediction of a changed
+  `ChartScreen` was right in name only (one line).
+- What the other format caught that this one missed: nothing the implementation needed. The legacy flow diagram (the
+  switch reaching every open chart through one notification) is the clearer picture of US2 and was reused in
+  `architecture.md` "Changing indicator settings". Two test mistakes found during implementation (a ΔT expectation for
+  a year outside the clamped range; an ambiguous `BTCUSDT` finder with two markets) were in neither document.
+- Recommendation: keep both. As in 022, the Spec Kit contract with named test files predicted the scope exactly; the
+  legacy document stays useful as the independent check of the one design choice that differed.

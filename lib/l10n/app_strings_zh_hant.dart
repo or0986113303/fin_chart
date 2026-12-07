@@ -1,3 +1,4 @@
+import '../models/moon_phase.dart';
 import 'app_strings.dart';
 
 /// Traditional Chinese texts, the default language.
@@ -51,6 +52,13 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String bandLegend(String label, String upper, String middle, String lower) =>
       '$label 上 $upper  中 $middle  下 $lower';
+  @override
+  String moonPhaseName(MoonPhase phase) => switch (phase) {
+        MoonPhase.newMoon => '新月',
+        MoonPhase.fullMoon => '滿月',
+      };
+  @override
+  String moonPhaseLegend(String name, String moment) => '$name $moment UTC';
 
   @override
   String networkError(String detail) => '無法連線到行情伺服器：$detail';
@@ -75,6 +83,12 @@ final class AppStringsZhHant extends AppStrings {
   String get mvrvUnavailable => '無法取得數值，點此重試';
   @override
   String get mvrvUnsupported => '此資產沒有鏈上數據';
+
+  @override
+  String get moonPhasesTitle => '月相';
+
+  @override
+  String get moonPhasesHint => '在所有圖表標出新月與滿月';
   @override
   String mvrvLatest(String value, String date) => '最新 $value（$date）';
   @override

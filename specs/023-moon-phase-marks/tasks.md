@@ -47,8 +47,8 @@ changes by hand after a Spec Kit upgrade.
 
 **Purpose**: The reference table the computation is tested against (no new package, research D1)
 
-- [ ] T001 Copy the recorded USNO table `.dev/023-usno/moon_phases_2009_2040.json` to `test/models/fixtures/moon_phases_2009_2040.json` (the folder is new); check it holds the `source` field and 791 `events` alternating `new` / `full` (research D3)
-- [ ] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T001 Copy the recorded USNO table `.dev/023-usno/moon_phases_2009_2040.json` to `test/models/fixtures/moon_phases_2009_2040.json` (the folder is new); check it holds the `source` field and 791 `events` alternating `new` / `full` (research D3)
+- [X] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 
@@ -58,9 +58,9 @@ changes by hand after a Spec Kit upgrade.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T003 Unit tests in `test/models/moon_phase_test.dart` for contract C1–C5: load the fixture of T001 and pair `moonPhaseEvents(DateTime.utc(2009), DateTime.utc(2041))` one to one with it (same count, same phase in order, each moment within 10 minutes, report the largest difference in the failure message); alternation and spacing over 1990–2060 (data-model.md invariants); span bounds `from ≤ time < to`, empty for `to ≤ from`, adjacent spans add up; `moonPhaseIn()` bounds; `deltaTSeconds()` at 2000, 2026, clamping below 2005 and above 2050; `MoonPhaseEvent` equality and UTC times (data-model.md `MoonPhaseEvent.time`)
-- [ ] T004 Create `lib/models/moon_phase.dart`: `MoonPhase` (data-model.md `MoonPhase`), `MoonPhaseEvent` (data-model.md `MoonPhaseEvent.phase`, `MoonPhaseEvent.time`: UTC, millisecond resolution), `deltaTSeconds()` (research D2), `moonPhaseMoment(k)` with Meeus chapter 49 (mean phase, the new and full moon periodic terms, `A1`–`A14`; cite the book and chapter in the documentation comment; research D1), `moonPhaseEvents(from, to)` and `moonPhaseIn(start, end)` as in data-model.md "Functions"; pure Dart, `dart:math` only
-- [ ] T005 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T003 Unit tests in `test/models/moon_phase_test.dart` for contract C1–C5: load the fixture of T001 and pair `moonPhaseEvents(DateTime.utc(2009), DateTime.utc(2041))` one to one with it (same count, same phase in order, each moment within 10 minutes, report the largest difference in the failure message); alternation and spacing over 1990–2060 (data-model.md invariants); span bounds `from ≤ time < to`, empty for `to ≤ from`, adjacent spans add up; `moonPhaseIn()` bounds; `deltaTSeconds()` at 2000, 2026, clamping below 2005 and above 2050; `MoonPhaseEvent` equality and UTC times (data-model.md `MoonPhaseEvent.time`)
+- [X] T004 Create `lib/models/moon_phase.dart`: `MoonPhase` (data-model.md `MoonPhase`), `MoonPhaseEvent` (data-model.md `MoonPhaseEvent.phase`, `MoonPhaseEvent.time`: UTC, millisecond resolution), `deltaTSeconds()` (research D2), `moonPhaseMoment(k)` with Meeus chapter 49 (mean phase, the new and full moon periodic terms, `A1`–`A14`; cite the book and chapter in the documentation comment; research D1), `moonPhaseEvents(from, to)` and `moonPhaseIn(start, end)` as in data-model.md "Functions"; pure Dart, `dart:math` only
+- [X] T005 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
 
@@ -78,15 +78,15 @@ published full moon and a new moon mark at that of the new moon, and no others o
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T006 [P] [US1] Widget and painter tests in `test/widget/moon_phase_marks_test.dart` for contract M1–M7: marks off gives no marks and no mark circles on a recording canvas, every other call equal to marks on; marks on: one mark per event of the visible span at `frame.xOfTime(event.time)` and `y = layout.priceBottom − 8`; an event exactly at a candle's start at that slot's left edge; the empty area included, nothing before the first candle, a mark whose centre lies within the radius outside the plot kept (clipped), no marks and the "no data" text without candles; every interval (15m, 1h, 4h, 1d, 1w) at the smallest and largest zoom marks each event once; after a pan, a zoom and a live candle the marks follow the new frame; with a moved price range (022) the marks keep their y and the price range, sub-panes, drawings, alert levels and remembered view equal those with marks off; filled circle for the new moon, stroked circle for the full moon at radius 5, no line, every mark call before the first candle call (recording canvas)
-- [ ] T007 [P] [US1] Timing test in `test/widget/moon_phase_perf_test.dart` for contract M8 (research D8): median paint of `CandleChartPainter` on 1 000 daily and on 1 000 weekly candles, all in view, at most 1 ms more with marks on than off
+- [X] T006 [P] [US1] Widget and painter tests in `test/widget/moon_phase_marks_test.dart` for contract M1–M7: marks off gives no marks and no mark circles on a recording canvas, every other call equal to marks on; marks on: one mark per event of the visible span at `frame.xOfTime(event.time)` and `y = layout.priceBottom − 8`; an event exactly at a candle's start at that slot's left edge; the empty area included, nothing before the first candle, a mark whose centre lies within the radius outside the plot kept (clipped), no marks and the "no data" text without candles; every interval (15m, 1h, 4h, 1d, 1w) at the smallest and largest zoom marks each event once; after a pan, a zoom and a live candle the marks follow the new frame; with a moved price range (022) the marks keep their y and the price range, sub-panes, drawings, alert levels and remembered view equal those with marks off; filled circle for the new moon, stroked circle for the full moon at radius 5, no line, every mark call before the first candle call (recording canvas)
+- [X] T007 [P] [US1] Timing test in `test/widget/moon_phase_perf_test.dart` for contract M8 (research D8): median paint of `CandleChartPainter` on 1 000 daily and on 1 000 weekly candles, all in view, at most 1 ms more with marks on than off
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] In `lib/widgets/candle_chart.dart` add `moonPhases` to `CandleChartPainter` (data-model.md `CandleChartPainter.moonPhases`, compared in `shouldRepaint`), the constants (data-model.md `CandleChartPainter.moonMarkRadius`, `moonMarkInset`) and `moonMarks(Size)` (data-model.md `CandleChartPainter.moonMarks`, span of research D4)
-- [ ] T009 [US1] In `lib/widgets/candle_chart.dart` paint the marks from `moonMarks()` inside the price pane clip after the band fill and before the candles (research D5), in the text colour
-- [ ] T010 [US1] In `lib/widgets/candle_chart.dart` add `CandleChart.moonPhases` (data-model.md `CandleChart.moonPhases`, default false) and pass it to the painter in `_CandleChartState._painter()`
-- [ ] T011 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T008 [US1] In `lib/widgets/candle_chart.dart` add `moonPhases` to `CandleChartPainter` (data-model.md `CandleChartPainter.moonPhases`, compared in `shouldRepaint`), the constants (data-model.md `CandleChartPainter.moonMarkRadius`, `moonMarkInset`) and `moonMarks(Size)` (data-model.md `CandleChartPainter.moonMarks`, span of research D4)
+- [X] T009 [US1] In `lib/widgets/candle_chart.dart` paint the marks from `moonMarks()` inside the price pane clip after the band fill and before the candles (research D5), in the text colour
+- [X] T010 [US1] In `lib/widgets/candle_chart.dart` add `CandleChart.moonPhases` (data-model.md `CandleChart.moonPhases`, default false) and pass it to the painter in `_CandleChartState._painter()`
+- [X] T011 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -103,19 +103,19 @@ preferences: still on; turn it off: every chart as before (contract S1–S3).
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T012 [P] [US2] Store tests in `test/data/settings_store_test.dart` for contract S3: `moonPhases` round trip, missing key and a non-bool value read as null
-- [ ] T013 [P] [US2] State tests in `test/state/app_state_test.dart` for contract S3–S5: default false, `setMoonPhases()` notifies and writes once on a change and neither on the same value, kept by a reload, untouched by `resetSymbol()` and `makeDefault()`
-- [ ] T014 [P] [US2] Text tests in `test/l10n/app_strings_test.dart`: `moonPhasesTitle` and `moonPhasesHint` present and different in both languages
-- [ ] T015 [P] [US2] Flow tests in `test/widget/moon_phase_flow_test.dart` for contract S1–S2: `Key('moon-switch')` off by default; from the chart, two taps (`Key('indicators-button')`, then `Key('moon-switch')`; scrolling the sheet is not a tap, SC-002) turn it on; on → the chart's painter has marks at once, off → none; on in one chart → another symbol, another market and another interval have marks; in both languages the switch row shows that language's title (FR-007)
+- [X] T012 [P] [US2] Store tests in `test/data/settings_store_test.dart` for contract S3: `moonPhases` round trip, missing key and a non-bool value read as null
+- [X] T013 [P] [US2] State tests in `test/state/app_state_test.dart` for contract S3–S5: default false, `setMoonPhases()` notifies and writes once on a change and neither on the same value, kept by a reload, untouched by `resetSymbol()` and `makeDefault()`
+- [X] T014 [P] [US2] Text tests in `test/l10n/app_strings_test.dart`: `moonPhasesTitle` and `moonPhasesHint` present and different in both languages
+- [X] T015 [P] [US2] Flow tests in `test/widget/moon_phase_flow_test.dart` for contract S1–S2: `Key('moon-switch')` off by default; from the chart, two taps (`Key('indicators-button')`, then `Key('moon-switch')`; scrolling the sheet is not a tap, SC-002) turn it on; on → the chart's painter has marks at once, off → none; on in one chart → another symbol, another market and another interval have marks; in both languages the switch row shows that language's title (FR-007)
 
 ### Implementation for User Story 2
 
-- [ ] T016 [P] [US2] In `lib/data/settings_store.dart` add data-model.md `SettingsStore.loadMoonPhases` and `SettingsStore.saveMoonPhases` (section "Setting `moonPhases`")
-- [ ] T017 [US2] In `lib/state/app_state.dart` add data-model.md `AppState.moonPhases` (with the read in `load()`) and `AppState.setMoonPhases` (section "Setting `moonPhases`")
-- [ ] T018 [P] [US2] Add data-model.md `AppStrings.moonPhasesTitle` and `AppStrings.moonPhasesHint` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (Traditional Chinese: the usual term for "moon phases"; hint: the marks show on every chart)
-- [ ] T019 [US2] In `lib/widgets/indicator_sheet.dart` add the switch row (`_subChartHeader`, `Key('moon-switch')`, hint `moonPhasesHint`) after the Bollinger Bands section, calling `state.setMoonPhases()` (research D7)
-- [ ] T020 [US2] In `lib/screens/chart_screen.dart` pass `moonPhases: widget.state.moonPhases` to `CandleChart` in `_buildChart()`
-- [ ] T021 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T016 [P] [US2] In `lib/data/settings_store.dart` add data-model.md `SettingsStore.loadMoonPhases` and `SettingsStore.saveMoonPhases` (section "Setting `moonPhases`")
+- [X] T017 [US2] In `lib/state/app_state.dart` add data-model.md `AppState.moonPhases` (with the read in `load()`) and `AppState.setMoonPhases` (section "Setting `moonPhases`")
+- [X] T018 [P] [US2] Add data-model.md `AppStrings.moonPhasesTitle` and `AppStrings.moonPhasesHint` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (Traditional Chinese: the usual term for "moon phases"; hint: the marks show on every chart)
+- [X] T019 [US2] In `lib/widgets/indicator_sheet.dart` add the switch row (`_subChartHeader`, `Key('moon-switch')`, hint `moonPhasesHint`) after the Bollinger Bands section, calling `state.setMoonPhases()` (research D7)
+- [X] T020 [US2] In `lib/screens/chart_screen.dart` pass `moonPhases: widget.state.moonPhases` to `CandleChart` in `_buildChart()`
+- [X] T021 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work together: the user can turn the marks on and see them on every chart
 
@@ -132,18 +132,18 @@ and its UTC moment; on another candle, or without the crosshair, nothing (contra
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T022 [P] [US3] Format tests in `test/util/format_test.dart`: `formatUtcMoment()` gives `yyyy-MM-dd HH:mm` of the UTC moment, rounds to the nearest minute (also across an hour and a day), converts a local `DateTime`
-- [ ] T023 [P] [US3] Frame tests in `test/widget/chart_frame_test.dart`: `slotEnd(i)` is the next candle's start, and the newest candle's start plus `interval`
-- [ ] T024 [P] [US3] Text tests in `test/l10n/app_strings_test.dart`: `moonPhaseName()` for both phases and `moonPhaseLegend()` placing the name and moment, in both languages
-- [ ] T025 [US3] Flow tests in `test/widget/moon_phase_flow_test.dart` for contract L1–L4: long press on a candle holding an event shows `Key('moon-legend')` with `moonPhaseLegend(moonPhaseName(phase), formatUtcMoment(time))`; none on a candle without an event, without the crosshair or with marks off; an event exactly at a candle's start belongs to that candle; English and Traditional Chinese texts, and the legend in the semantics tree
+- [X] T022 [P] [US3] Format tests in `test/util/format_test.dart`: `formatUtcMoment()` gives `yyyy-MM-dd HH:mm` of the UTC moment, rounds to the nearest minute (also across an hour and a day), converts a local `DateTime`
+- [X] T023 [P] [US3] Frame tests in `test/widget/chart_frame_test.dart`: `slotEnd(i)` is the next candle's start, and the newest candle's start plus `interval`
+- [X] T024 [P] [US3] Text tests in `test/l10n/app_strings_test.dart`: `moonPhaseName()` for both phases and `moonPhaseLegend()` placing the name and moment, in both languages
+- [X] T025 [US3] Flow tests in `test/widget/moon_phase_flow_test.dart` for contract L1–L4: long press on a candle holding an event shows `Key('moon-legend')` with `moonPhaseLegend(moonPhaseName(phase), formatUtcMoment(time))`; none on a candle without an event, without the crosshair or with marks off; an event exactly at a candle's start belongs to that candle; English and Traditional Chinese texts, and the legend in the semantics tree
 
 ### Implementation for User Story 3
 
-- [ ] T026 [P] [US3] Add `formatUtcMoment()` to `lib/util/format.dart` (data-model.md "Texts", `formatUtcMoment`)
-- [ ] T027 [P] [US3] Add `ChartFrame.slotEnd()` to `lib/widgets/chart_frame.dart` (data-model.md "Chart inputs", `ChartFrame.slotEnd`)
-- [ ] T028 [P] [US3] Add data-model.md `AppStrings.moonPhaseName` and `AppStrings.moonPhaseLegend` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (the usual Traditional Chinese terms for new moon and full moon)
-- [ ] T029 [US3] In `lib/widgets/candle_chart.dart` give `_Legend` an optional `MoonPhaseEvent` shown as `Text(..., key: Key('moon-legend'))`, and in `_CandleChartState.build()` pass `moonPhaseIn(candles[i].time, frame.slotEnd(i))` only when `widget.moonPhases` and `_selected` is not null (research D6)
-- [ ] T030 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T026 [P] [US3] Add `formatUtcMoment()` to `lib/util/format.dart` (data-model.md "Texts", `formatUtcMoment`)
+- [X] T027 [P] [US3] Add `ChartFrame.slotEnd()` to `lib/widgets/chart_frame.dart` (data-model.md "Chart inputs", `ChartFrame.slotEnd`)
+- [X] T028 [P] [US3] Add data-model.md `AppStrings.moonPhaseName` and `AppStrings.moonPhaseLegend` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (the usual Traditional Chinese terms for new moon and full moon)
+- [X] T029 [US3] In `lib/widgets/candle_chart.dart` give `_Legend` an optional `MoonPhaseEvent` shown as `Text(..., key: Key('moon-legend'))`, and in `_CandleChartState.build()` pass `moonPhaseIn(candles[i].time, frame.slotEnd(i))` only when `widget.moonPhases` and `_selected` is not null (research D6)
+- [X] T030 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: All user stories are independently functional
 
@@ -153,11 +153,11 @@ and its UTC moment; on another candle, or without the crosshair, nothing (contra
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T031 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram, Painting the chart, Changing indicator settings, Class Diagrams, Stored Data (`moonPhases`), Decision Log
-- [ ] T032 Dual design documents: update `format-comparison.md` with what the implementation actually changed (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`
-- [ ] T033 Update `CLAUDE.md` (architecture layout: `models/moon_phase.dart`, the new members; tests; "Wiring indicators into the chart": app-wide marks outside `IndicatorSetup`; roadmap) and set 023 to Implemented in `specs/README.md`
-- [ ] T034 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T035 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T031 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram, Painting the chart, Changing indicator settings, Class Diagrams, Stored Data (`moonPhases`), Decision Log
+- [X] T032 Dual design documents: update `format-comparison.md` with what the implementation actually changed (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`
+- [X] T033 Update `CLAUDE.md` (architecture layout: `models/moon_phase.dart`, the new members; tests; "Wiring indicators into the chart": app-wide marks outside `IndicatorSetup`; roadmap) and set 023 to Implemented in `specs/README.md`
+- [X] T034 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T035 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 

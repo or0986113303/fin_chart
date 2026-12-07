@@ -417,6 +417,21 @@ class SettingsStore {
   static const String _cvdKey = 'cvd';
   static const String _paneOrderKey = 'paneOrder';
   static const String _languageKey = 'language';
+  static const String _moonPhasesKey = 'moonPhases';
+
+  /// Whether moon phase marks are on (023); null when nothing is saved or
+  /// the saved value is not a bool.
+  Future<bool?> loadMoonPhases() async {
+    final prefs = await SharedPreferences.getInstance();
+    final Object? raw = prefs.get(_moonPhasesKey);
+    return raw is bool ? raw : null;
+  }
+
+  /// Stores whether moon phase marks are on.
+  Future<void> saveMoonPhases(bool on) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_moonPhasesKey, on);
+  }
 
   /// Returns null when nothing is saved, or the saved value is not a known
   /// language tag (or not a string at all).

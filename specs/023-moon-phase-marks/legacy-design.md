@@ -2,7 +2,7 @@
 
 - Date: 2026-12-07
 - Branch: `023-moon-phase-marks`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec on its own, without copying
 > from `plan.md`, so `format-comparison.md` can compare the two. Spec Kit artifacts remain authoritative for
@@ -175,3 +175,11 @@ classDiagram
 ## Decision Log
 
 Where the implementation differs from this design, and why.
+
+- 2026-12-07: the events are computed by the painter for the visible span on every paint (`moonMarks()`), not by
+  `ChartScreen` once per candle list (option B here). The Spec Kit plan chose this (research D4) and the timing test
+  showed the cost small (at most about 0.4 ms for 477 marks on 1 000 weekly candles); `ChartScreen` only passes the
+  switch, so the open item on how far the empty area reaches was not needed.
+- Marks: radius 5 px, 3 px above the pane bottom, in the chart's text colour, painted after the band fill and before
+  the candles (the open item on colour and size).
+- Status: Implemented.

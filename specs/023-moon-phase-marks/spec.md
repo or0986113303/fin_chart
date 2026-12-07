@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Moon phase marks" (in Traditional Chinese in the request). Second of four requests given
 together on 2026-12-07 (moon phase marks, vertical date lines, vertical movement of the price pane, daily USDT / USDC

@@ -9,6 +9,7 @@ import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/candle.dart';
 import '../models/drawing.dart';
+import '../models/moon_phase.dart';
 import '../models/mvrv_config.dart';
 import '../models/remembered_view.dart';
 import '../util/contrast.dart';
@@ -233,7 +234,12 @@ class CandleChart extends StatefulWidget {
     this.onPlaceNote,
     this.onSelect,
     this.onMove,
+    this.moonPhases = false,
   });
+
+  /// Whether new and full moons are marked on the price pane (023); one
+  /// app-wide setting, passed in by the chart page.
+  final bool moonPhases;
 
   /// Called with the tapped moment and price when the text tool is chosen;
   /// the page asks for the text (011 research D6).
@@ -451,6 +457,7 @@ class _CandleChartState extends State<CandleChart> {
       preview: preview ? _preview() : null,
       interval: widget.interval,
       priceRange: _movedRange,
+      moonPhases: widget.moonPhases,
     );
   }
 
@@ -729,6 +736,14 @@ class _CandleChartState extends State<CandleChart> {
                       overlays: widget.overlays,
                       bands: widget.bands,
                       showTime: widget.showTime,
+                      // Only with the crosshair (023 FR-008): the phase in
+                      // the span of the candle under it.
+                      moonPhase: widget.moonPhases && _selected != null
+                          ? moonPhaseIn(
+                              widget.candles[legendIndex].time,
+                              _frame().slotEnd(legendIndex),
+                            )
+                          : null,
                     ),
                   ),
                 ),
@@ -775,6 +790,7 @@ class _Legend extends StatelessWidget {
     required this.overlays,
     required this.bands,
     required this.showTime,
+    this.moonPhase,
   });
 
   final Candle candle;
@@ -782,6 +798,10 @@ class _Legend extends StatelessWidget {
   final List<ChartOverlay> overlays;
   final List<ChartBand> bands;
   final bool showTime;
+
+  /// The moon phase in the span of the candle at the crosshair (023), or
+  /// null for no moon phase text.
+  final MoonPhaseEvent? moonPhase;
 
   @override
   Widget build(BuildContext context) {
@@ -819,6 +839,15 @@ class _Legend extends StatelessWidget {
             ),
             key: ValueKey('band-legend-${band.label}'),
             style: base?.copyWith(color: band.color),
+          ),
+        if (moonPhase case final phase?)
+          Text(
+            strings.moonPhaseLegend(
+              strings.moonPhaseName(phase.phase),
+              formatUtcMoment(phase.time),
+            ),
+            key: const Key('moon-legend'),
+            style: base,
           ),
       ],
     );
@@ -1024,11 +1053,46 @@ class CandleChartPainter extends CustomPainter {
     this.preview,
     this.interval = const Duration(days: 1),
     this.priceRange,
+    this.moonPhases = false,
   });
 
   /// The moved price range (022), passed to [frame]; null fits the range to
   /// the candles in view.
   final PriceRange? priceRange;
+
+  /// Whether new and full moons are marked along the bottom of the price pane
+  /// (023).
+  final bool moonPhases;
+
+  /// The radius of a moon phase mark, the same at every zoom (023 research
+  /// D5).
+  static const double moonMarkRadius = 5;
+
+  /// The gap between a moon phase mark and the bottom of the price pane.
+  static const double moonMarkInset = 3;
+
+  /// The moon phase marks for [size], used by [paint] and the tests: every new
+  /// and full moon from the first candle's start whose moment lies within
+  /// [moonMarkRadius] of the plot area (023 research D4), at its moment's x on
+  /// the bottom edge of the price pane. Empty when [moonPhases] is off or
+  /// there are no candles.
+  List<({MoonPhaseEvent event, Offset center})> moonMarks(Size size) {
+    if (!moonPhases || candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final first = candles.first.time;
+    final from = f.timeAt(-moonMarkRadius);
+    final events = moonPhaseEvents(
+      from.isBefore(first) ? first : from,
+      f.timeAt(f.chartWidth + moonMarkRadius),
+    );
+    final y = f.layout.priceBottom - moonMarkInset - moonMarkRadius;
+    return [
+      for (final event in events)
+        (event: event, center: Offset(f.xOfTime(event.time), y)),
+    ];
+  }
 
   /// Drawings on the price pane; they never change its price range.
   final List<Drawing> drawings;
@@ -1158,6 +1222,24 @@ class CandleChartPainter extends CustomPainter {
     final bandTo = math.min(count - 1, last + 1);
     for (final band in bands) {
       _paintBand(canvas, band, bandFrom, bandTo, xOf, yOf);
+    }
+
+    // Moon phase marks (023) under the candles: a disc for a new moon, a ring
+    // for a full moon.
+    final marks = moonMarks(size);
+    if (marks.isNotEmpty) {
+      final newMoonPaint = Paint()..color = textColor;
+      final fullMoonPaint = Paint()
+        ..color = textColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (final mark in marks) {
+        canvas.drawCircle(
+          mark.center,
+          moonMarkRadius,
+          mark.event.phase == MoonPhase.newMoon ? newMoonPaint : fullMoonPaint,
+        );
+      }
     }
 
     // Candles.
@@ -2067,7 +2149,8 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.selectedDrawingId != selectedDrawingId ||
         oldDelegate.preview != preview ||
         oldDelegate.interval != interval ||
-        oldDelegate.priceRange != priceRange;
+        oldDelegate.priceRange != priceRange ||
+        oldDelegate.moonPhases != moonPhases;
   }
 }
 

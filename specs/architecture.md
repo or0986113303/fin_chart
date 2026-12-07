@@ -67,8 +67,8 @@ flowchart TB
     pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013)"]
-    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013);<br/>moon phase marks under the candles, moonMarks() (023)"]
+    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default;<br/>the app-wide moon phase switch (023)"]
     avatar["CoinAvatar (017)<br/>coin icon or letter badge at a fixed size,<br/>source mark at the bottom-right (lists, search);<br/>rebuilds only for its own coin"]
   end
 
@@ -79,7 +79,7 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013)"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
@@ -130,6 +130,7 @@ flowchart TB
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
     sourceM["MarketSource (binance, bybit, hyperliquid, coinbase) / MarketKind (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
     listingM["Market / Listing (pure, 018)<br/>listing key, parse(), of(), coin per market, iconCoinOf()"]
+    moonM["MoonPhase / MoonPhaseEvent, moonPhaseEvents() / moonPhaseIn() (pure, 023)<br/>new and full moons in UTC: Meeus ch. 49 minus ΔT, on the device"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -249,6 +250,8 @@ flowchart TB
   notifier --> plugin[("flutter_local_notifications<br/>Android channel / browser service worker")]
   cc --> frame
   painter --> frame
+  painter -- "marks of the visible span (023)" --> moonM
+  cc -- "phase of the crosshair candle (legend, 023)" --> moonM
   cc -- "moved range (view state, never stored)" --> pricePan
   frame --> pricePan
   frame --> viewport
@@ -705,6 +708,10 @@ sequenceDiagram
 
 The default setup and the other symbols never change through a mutator. Every interval of a symbol shows the same setup.
 
+The moon phase switch (023) in the same sheet is not part of any setup: `setMoonPhases(on)` changes one app-wide value,
+notifies (every open `ChartScreen` passes it to `CandleChart.moonPhases`) and writes the key `moonPhases`; an unchanged
+value neither notifies nor writes, and "Reset this chart" / "Make default" never touch it.
+
 ### Resetting a chart and making a setup the default
 
 ```mermaid
@@ -762,7 +769,7 @@ flowchart TD
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
   B2 --> C["ChartFrame (009): price range fitted to candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count), or the moved range when the user dragged the price pane (priceRange, 022);<br/>yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
+  D --> E["Price pane (clipped): band fill → moon phase marks when on (023: moonMarks(), new / full moons of the<br/>visible span from the first candle, empty area included, at xOfTime(), discs / rings 8 px above the pane bottom) →<br/>candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
@@ -1166,6 +1173,8 @@ classDiagram
     +resetSymbol(symbol) Future
     +makeDefault(symbol) Future
     +setLanguage(language) Future~bool~
+    +bool moonPhases
+    +setMoonPhases(on) Future~bool~
     +List~WatchGroup~ groups
     +ListId shownList
     -Map _sorts
@@ -1229,6 +1238,8 @@ classDiagram
     +saveWatchlist(symbols) Future
     +loadLanguage() Future
     +saveLanguage(language) Future
+    +loadMoonPhases() Future
+    +saveMoonPhases(on) Future
     +loadDefaultSetup() Future
     +saveDefaultSetup(setup) Future
     +loadLegacySetup() Future~IndicatorSetup~
@@ -1589,6 +1600,7 @@ classDiagram
     +xOfIndex(i) double
     +xOfTime(t) double
     +timeAt(x) DateTime
+    +slotEnd(i) DateTime
     +inPricePane(p) bool
     +noteSize Function
     +noteRect(note) Rect
@@ -1654,7 +1666,11 @@ classDiagram
     +List~Drawing~ drawings
     +Drawing preview
     +PriceRange priceRange
+    +bool moonPhases
+    +moonMarkRadius$ double
+    +moonMarkInset$ double
     +frame(size) ChartFrame
+    +moonMarks(size) List
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
     +strokeOf(drawing, selected)$ record
@@ -1817,6 +1833,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
+| `moonPhases` | `bool` | Moon phase marks on every chart (023); written by `setMoonPhases()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the phase moments are computed, never stored |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
@@ -2044,3 +2061,13 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   gesture that ever had two pointers never moves prices. The `price-fit` button (bottom right of the price pane, shown
   while moved) and every load (`viewResetCount`) fit it again; it is view state of `CandleChart` and never stored.
   See [022-price-vertical-pan](022-price-vertical-pan/plan.md).
+- 2026-12-07 (023): moon phase marks. New and full moon moments are computed on the device by Meeus, *Astronomical
+  Algorithms*, chapter 49 (mean phase, periodic terms, A1-A14) minus ΔT (Espenak-Meeus polynomial, years clamped to
+  2005-2050), in `lib/models/moon_phase.dart`; against a table recorded once from the U.S. Naval Observatory API
+  (2009-2040, 791 events, a test fixture) the largest difference is 42 s. The painter asks for the events of the visible
+  span on every paint (from the first candle's start, empty area included; `moonMarks()` shared with the tests) and
+  draws a disc (new) or ring (full) of radius 5 under the candles on the bottom edge of the price pane, at `xOfTime()`
+  like drawings; at most 1 ms per frame on 1 000 candles (weekly: about 0.4 ms for 477 marks). The legend names the phase
+  and its UTC moment only with the crosshair on a candle whose span (`ChartFrame.slotEnd()`) holds it. One app-wide
+  switch stored under `moonPhases`, outside `IndicatorSetup`, so "Reset this chart" and "Make default" leave it alone.
+  See [023-moon-phase-marks](023-moon-phase-marks/plan.md).

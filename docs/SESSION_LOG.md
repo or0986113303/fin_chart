@@ -1015,3 +1015,46 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    required check is green.
 3. The other three requests as their own features: moon phase marks, vertical date lines, daily USDT / USDC issuance
    and redemption. A vertical zoom of the price scale stays open (spec, SC-001 restated).
+
+## 2026-12-07 Moon phase marks (023)
+
+**Done**
+- Since the 022 note: pull request #4 (022) merged into `develop` on GitHub (`69819b6`).
+- Feature `023-moon-phase-marks`, the second of the four requests of 2026-12-07. Spec with the owner's five answers
+  (new and full moons only; a small symbol at the bottom of the price pane, no line; one app-wide switch; every mark at
+  a fixed size even when they touch; the legend only with the crosshair), plan, research D1-D9, data model, contract
+  C/M/L/S, 35 tasks, dual design documents; `/speckit-analyze` (1 high, 3 medium, 4 low) fixed; committed as
+  `cdc918d` before implementation.
+- Reference table: with the owner's approval, the USNO API was asked once for 2009-2040 (32 requests); the 791 new and
+  full moons are the fixture `test/models/fixtures/moon_phases_2009_2040.json` (raw answers in `.dev/023-usno/`).
+- `lib/models/moon_phase.dart` (new, pure): Meeus chapter 49 (mean phase, periodic terms, A1-A14) minus ΔT
+  (Espenak-Meeus 2005-2050, clamped); against the table the largest difference is 42 s, the mean 16 s (the table is
+  to the minute; 10 minutes allowed).
+- Chart: `CandleChartPainter.moonPhases` / `moonMarks()` (events of the visible span from the first candle, the empty
+  area included, at `xOfTime()`, 8 px above the pane bottom), painted under the candles as a disc (new) or ring (full),
+  radius 5; `CandleChart.moonPhases`; the legend's `moon-legend` line (phase name and UTC moment, `formatUtcMoment()`)
+  only with the crosshair on a candle whose span (`ChartFrame.slotEnd()`) holds a phase.
+- Setting: `AppState.moonPhases` / `setMoonPhases()`, key `moonPhases` outside `IndicatorSetup` (reset and make
+  default leave it); `moon-switch` in the indicator sheet after Bollinger Bands; texts in both languages (Traditional
+  Chinese wording awaiting the owner's review).
+- Tests: `moon_phase_test` (14), `moon_phase_marks_test` (19), `moon_phase_flow_test` (6), `moon_phase_perf_test`
+  (2: 1 000 daily candles +91 µs with 68 marks, 1 000 weekly +376 µs with 477 marks, 1 ms allowed), plus store, state,
+  texts, format and frame tests. Two mistakes in new tests were fixed during implementation (a ΔT expectation for a
+  year outside the clamped range; an ambiguous `BTCUSDT` finder with two markets).
+- Documents: `specs/architecture.md` (components, painting, indicator settings, classes, stored data, Decision Log),
+  `format-comparison.md` (scope and Verdict: the Spec Kit documents predicted every changed file),
+  `legacy-design.md` Decision Log, `CLAUDE.md`, `README.md` feature list, `specs/README.md` (Implemented).
+
+**Status**
+- Branch `023-moon-phase-marks`: all 35 tasks done; the implementation is not committed yet. `scripts/check.sh` passed
+  every item (16, integration tests on the emulator and in headless Chrome included) after each phase (T002, T005,
+  T011, T021, T030); T035 runs it on the tree with this note. Assertion report: nothing changed, removed or skipped
+  since `develop`; lock file unchanged.
+- No pull request yet.
+
+**Next**
+1. Owner: review the Traditional Chinese texts (switch title and hint, phase names) and try the marks on a device or
+   the web build.
+2. Commit (the pre-commit hook runs the full check), push, open the pull request into `develop`, merge when every
+   required check is green.
+3. The other two requests as their own features: vertical date lines, daily USDT / USDC issuance and redemption.

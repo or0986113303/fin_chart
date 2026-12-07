@@ -1,3 +1,4 @@
+import '../models/moon_phase.dart';
 import 'app_strings.dart';
 
 /// English texts.
@@ -50,6 +51,13 @@ final class AppStringsEn extends AppStrings {
   @override
   String bandLegend(String label, String upper, String middle, String lower) =>
       '$label U $upper  M $middle  L $lower';
+  @override
+  String moonPhaseName(MoonPhase phase) => switch (phase) {
+        MoonPhase.newMoon => 'New moon',
+        MoonPhase.fullMoon => 'Full moon',
+      };
+  @override
+  String moonPhaseLegend(String name, String moment) => '$name $moment UTC';
 
   @override
   String networkError(String detail) =>
@@ -76,6 +84,12 @@ final class AppStringsEn extends AppStrings {
   String get mvrvUnavailable => 'Values unavailable – tap to retry';
   @override
   String get mvrvUnsupported => 'Not available for this asset';
+
+  @override
+  String get moonPhasesTitle => 'Moon phases';
+
+  @override
+  String get moonPhasesHint => 'New and full moons, on every chart';
   @override
   String mvrvLatest(String value, String date) => 'Latest $value ($date)';
   @override

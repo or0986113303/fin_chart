@@ -755,6 +755,7 @@ class _ChartScreenState extends State<ChartScreen> {
           },
           selectedDrawingId: _selectedDrawingId,
           interval: _intervalLength(interval),
+          moonPhases: widget.state.moonPhases,
           onPlace: _place,
           onPlaceNote: (at) => _placeNote(at).ignore(),
           onSelect: (id) => setState(() => _selectedDrawingId = id),

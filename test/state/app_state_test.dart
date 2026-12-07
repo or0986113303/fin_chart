@@ -1188,6 +1188,59 @@ void main() {
     });
   });
 
+  group('moon phase marks (023)', () {
+    test('off by default', () async {
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('a change notifies once, is stored and kept by a restart', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setMoonPhases(true), isTrue);
+      expect(state.moonPhases, isTrue);
+      expect(notified, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('moonPhases'), isTrue);
+      expect((await loadState()).moonPhases, isTrue);
+
+      expect(await state.setMoonPhases(false), isTrue);
+      expect(notified, 2);
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('the same value neither notifies nor writes', () async {
+      final state = await loadState();
+      await state.setMoonPhases(true);
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setMoonPhases writes again.
+      await prefs.setString('moonPhases', 'marker');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setMoonPhases(true), isTrue);
+      expect(notified, 0);
+      expect(prefs.getString('moonPhases'), 'marker');
+    });
+
+    test('a stored value that is not a bool reads as off', () async {
+      SharedPreferences.setMockInitialValues({'moonPhases': 'yes'});
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('reset this chart and make default leave it alone', () async {
+      final state = await loadState();
+      state.openSymbol('BTCUSDT');
+      await state.setMoonPhases(true);
+      await state.resetSymbol('BTCUSDT');
+      expect(state.moonPhases, isTrue);
+      await state.makeDefault('BTCUSDT');
+      expect(state.moonPhases, isTrue);
+      expect((await loadState()).moonPhases, isTrue);
+    });
+  });
+
   test('notifies listeners on change', () async {
     final state = await loadState();
     var notified = 0;

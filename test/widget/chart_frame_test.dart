@@ -428,6 +428,30 @@ void main() {
     });
   });
 
+  group('slotEnd (023)', () {
+    test('the next candle start, and the newest start plus the interval', () {
+      final f = frameOf(hourly(20));
+      expect(f.slotEnd(0), t0.add(hour));
+      expect(f.slotEnd(18), t0.add(hour * 19));
+      expect(f.slotEnd(19), t0.add(hour * 20));
+    });
+
+    test('across a gap, up to the next candle start', () {
+      final candles = [
+        ...hourly(3),
+        Candle(
+          time: t0.add(hour * 10),
+          open: 105,
+          high: 110,
+          low: 100,
+          close: 106,
+          volume: 1,
+        ),
+      ];
+      expect(frameOf(candles).slotEnd(2), t0.add(hour * 10));
+    });
+  });
+
   group('moved price range (022)', () {
     ChartFrame moved(List<Candle> candles, PriceRange? range,
             {double offset = 0}) =>
