@@ -70,6 +70,19 @@ String formatUtcDate(DateTime time) {
   return '${t.year}-${_two(t.month)}-${_two(t.day)}';
 }
 
+/// The UTC moment of [time] as `yyyy-MM-dd HH:mm`, rounded to the nearest
+/// minute (moon phase moments in the legend, 023).
+String formatUtcMoment(DateTime time) {
+  const minute = 60000;
+  final ms = time.millisecondsSinceEpoch;
+  final t = DateTime.fromMillisecondsSinceEpoch(
+    (ms + minute ~/ 2) ~/ minute * minute,
+    isUtc: true,
+  );
+  return '${t.year}-${_two(t.month)}-${_two(t.day)} '
+      '${_two(t.hour)}:${_two(t.minute)}';
+}
+
 /// Time axis label. Shows only the date when [withTime] is false.
 String formatTime(DateTime time, {required bool withTime}) {
   final t = time.toLocal();

@@ -104,4 +104,36 @@ void main() {
           '2026-01-02');
     });
   });
+
+  group('formatUtcMoment (023)', () {
+    test('yyyy-MM-dd HH:mm of the UTC moment, whatever its zone', () {
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 12, 24, 1, 28)),
+        '2026-12-24 01:28',
+      );
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 3, 5, 9, 7).toLocal()),
+        '2026-03-05 09:07',
+      );
+    });
+
+    test('rounded to the nearest minute, across an hour and a year', () {
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 1, 1, 10, 5, 29, 999)),
+        '2026-01-01 10:05',
+      );
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 1, 1, 10, 5, 30)),
+        '2026-01-01 10:06',
+      );
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 1, 1, 10, 59, 45)),
+        '2026-01-01 11:00',
+      );
+      expect(
+        formatUtcMoment(DateTime.utc(2026, 12, 31, 23, 59, 40)),
+        '2027-01-01 00:00',
+      );
+    });
+  });
 }

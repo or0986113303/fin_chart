@@ -6,6 +6,7 @@ import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
 import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
+import 'package:fin_chart/models/moon_phase.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +17,41 @@ int occurrences(String text, String needle) => needle.allMatches(text).length;
 void main() {
   final zh = AppStringsZhHant();
   final en = AppStringsEn();
+
+  group('moon phase legend (023)', () {
+    test('phase names and the legend in both languages', () {
+      expect(en.moonPhaseName(MoonPhase.newMoon), 'New moon');
+      expect(en.moonPhaseName(MoonPhase.fullMoon), 'Full moon');
+      expect(
+        en.moonPhaseLegend('Full moon', '2026-12-24 01:28'),
+        'Full moon 2026-12-24 01:28 UTC',
+      );
+      for (final s in [zh, en]) {
+        expect(
+          s.moonPhaseName(MoonPhase.newMoon),
+          isNot(s.moonPhaseName(MoonPhase.fullMoon)),
+        );
+        final text = s.moonPhaseLegend('<name>', '<moment>');
+        expect(occurrences(text, '<name>'), 1);
+        expect(occurrences(text, '<moment>'), 1);
+        expect(text, contains('UTC'));
+      }
+      for (final phase in MoonPhase.values) {
+        expect(zh.moonPhaseName(phase), isNot(en.moonPhaseName(phase)));
+      }
+    });
+  });
+
+  group('moon phase texts (023)', () {
+    test('the switch title and hint in both languages', () {
+      expect(en.moonPhasesTitle, 'Moon phases');
+      expect(en.moonPhasesHint, 'New and full moons, on every chart');
+      expect(zh.moonPhasesTitle, isNotEmpty);
+      expect(zh.moonPhasesHint, isNotEmpty);
+      expect(zh.moonPhasesTitle, isNot(en.moonPhasesTitle));
+      expect(zh.moonPhasesHint, isNot(en.moonPhasesHint));
+    });
+  });
 
   group('AppLanguage', () {
     test('tags are the BCP 47 language tags', () {

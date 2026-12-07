@@ -6,6 +6,7 @@ import '../indicators/volume_delta.dart';
 import '../models/app_language.dart';
 import '../models/listing.dart';
 import '../models/market_source.dart';
+import '../models/moon_phase.dart';
 import '../models/pane_order.dart';
 import 'app_strings_en.dart';
 import 'app_strings_zh_hant.dart';
@@ -86,6 +87,13 @@ abstract class AppStrings {
   String ohlcLegend(String open, String high, String low, String close);
   String bandLegend(String label, String upper, String middle, String lower);
 
+  /// The name of a moon phase (023).
+  String moonPhaseName(MoonPhase phase);
+
+  /// The legend line of a moon phase at the crosshair: [name] from
+  /// [moonPhaseName] and [moment] from `formatUtcMoment()`, in UTC.
+  String moonPhaseLegend(String name, String moment);
+
   // Market data errors.
 
   String networkError(String detail);
@@ -103,6 +111,12 @@ abstract class AppStrings {
   /// Why MVRV Z is off for a symbol whose base asset has no on-chain values
   /// (the settings switch and the sub-pane).
   String get mvrvUnsupported;
+
+  /// The title of the moon phase marks switch in the indicator sheet (023).
+  String get moonPhasesTitle;
+
+  /// The hint under the moon phase switch: the setting is app-wide.
+  String get moonPhasesHint;
 
   /// The MVRV Z-Score sub-pane while its values load.
   String get mvrvLoading;

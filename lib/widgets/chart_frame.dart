@@ -137,6 +137,12 @@ class ChartFrame {
   /// extrapolated by [interval].
   double xOfTime(DateTime time) => _xOfSlot(_slotOfTime(time));
 
+  /// The end of candle [index]'s span on the time axis: the next candle's
+  /// start, or the newest candle's start plus [interval] (023 research D6).
+  DateTime slotEnd(int index) => index + 1 < candles.length
+      ? candles[index + 1].time
+      : candles[index].time.add(interval);
+
   /// The moment at [x], the inverse of [xOfTime], to the millisecond.
   DateTime timeAt(double x) => _timeOfSlot(_slotAt(x));
 

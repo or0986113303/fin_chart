@@ -295,6 +295,9 @@ lib/
   models/mvrv_config.dart        MVRV Z-Score settings (enabled; upperZone 7 and mvrvUpperZoneAsset `btc`, colour, label `MVRV Z`)
   models/mvrv_day.dart           MvrvDay (UTC day, market value, realized value = market value / MVRV) and baseAssetOf(symbol) (longest known
                                  quote suffix removed, lower case; null without one), pure
+  models/moon_phase.dart         MoonPhase (newMoon / fullMoon), MoonPhaseEvent (phase, UTC time), moonPhaseEvents(from, to) (from ≤ time < to),
+                                 moonPhaseIn(start, end), moonPhaseMoment(k) (Meeus, Astronomical Algorithms ch. 49, minus ΔT),
+                                 deltaTSeconds() (Espenak-Meeus 2005-2050, clamped), pure, no network (023)
   models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
                                  MVRV Z, pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
@@ -385,13 +388,14 @@ lib/
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
-                                 the remembered style per drawing kind, 013); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
+                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
                                  return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier; every `symbol` parameter and stored symbol is a listing key (018): watchlist (= manual order of "All"),
                                  groups, one ListSort per list, shownList (symbolsOf(), sortOf(), moveSymbol(), setSort(), group mutators,
-                                 addSymbol(key, {groupId}): Listing.parse(), stores listing.key), language, defaultSetup, one IndicatorSetup
+                                 addSymbol(key, {groupId}): Listing.parse(), stores listing.key), language, moonPhases / setMoonPhases()
+                                 (app-wide, outside every setup, 023), defaultSetup, one IndicatorSetup
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
                                  saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
                                  removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
@@ -421,7 +425,7 @@ lib/
   util/format.dart               formatPrice() (decimals by price level), formatVolume() (K/M/B), formatSignedVolume() (+ for positive values), formatTime(),
                                  formatPercent() (`+2.35%`, `0.00%`), percentSign() (sign of the rounded value, for the colour),
                                  snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`),
-                                 formatUtcDate() (`yyyy-MM-dd` of the UTC day)
+                                 formatUtcDate() (`yyyy-MM-dd` of the UTC day), formatUtcMoment() (`yyyy-MM-dd HH:mm` UTC, nearest minute; 023)
   util/contrast.dart             textColorOn(fill): black or white by luminance (coin badge text; CandleChartPainter.labelTextOn() delegates)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
@@ -453,17 +457,20 @@ lib/
                                  (each with its DrawingKind), newDrawingStyle (preview style, 013),
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove;
                                  moved price range _movedRange with PricePan _pan and pointer tracking (a gesture with two pointers never
-                                 moves prices), the price-fit button (cached instance, shown while moved; 022)) +
+                                 moves prices), the price-fit button (cached instance, shown while moved; 022); moonPhases (023): the legend's
+                                 moon-legend line (phase name + UTC moment) only with the crosshair on a candle whose span holds a phase) +
                                  CandleChartPainter (price pane + bands + sub-panes + drawings: Fibonacci levels with labels, note boxes; frame(size)
                                  with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test;
-                                 strokeOf(drawing, selected) → colour / width / dashed (013), fibJoiningWidth(), labelTextOn() for the axis price box);
+                                 strokeOf(drawing, selected) → colour / width / dashed (013), fibJoiningWidth(), labelTextOn() for the axis price box;
+                                 moonPhases, moonMarks(size) (events of the visible span from the first candle, empty area included, at xOfTime(),
+                                 8 px above the pane bottom), painted under the candles: disc = new moon, ring = full moon, radius moonMarkRadius 5; 023);
                                  MvrvPane (values, upperZone, MvrvPaneStatus ready / loading / unavailable / unsupported, latest, onRetry: the
                                  only sub-pane legend that takes taps, mvrv-retry; mvrv-legend-value / -latest / -status)
   widgets/price_pan.dart         PriceRange (lo, hi, value equality), movePriceRange() (height kept, lowest price within
                                  [min(0, lo), max(lo, 10 × highest high)]), PricePan (one drag: activates past 10 px from the
                                  press, moves the range shown then by the whole vertical distance; cancel()), pure (022)
   widgets/chart_frame.dart       ChartFrame: price range (fitted, or priceRange when moved, 022; drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
-                                 starts, extrapolated by the interval), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
+                                 starts, extrapolated by the interval), slotEnd(i) (next candle start or start + interval, 023), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
                                  shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
@@ -473,7 +480,7 @@ lib/
                                  40 % + a 4 % ring of the scaffold background) at the bottom-right; listens to the feed but rebuilds only for its own
                                  coin; picture and letters excluded from semantics, the source mark reads its name
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
-                                 and parameters; mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
+                                 and parameters; moon-switch after Bollinger Bands (the app-wide setMoonPhases(), 023); mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests; mvrv (Z-Score vs a two-pass computation incl.
                                  6 000 days, alignment 15m / 1h / 4h / 1d / 1w, mvrvLatest, axis range; SC-002 on recorded BTC days in fixtures/)
@@ -481,7 +488,9 @@ test/
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
                                  (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
                                  FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert;
-                                 DrawingStyle validity / JSON, style carried by every copy, stored only when not default (013)
+                                 DrawingStyle validity / JSON, style carried by every copy, stored only when not default (013);
+                                 moon_phase_test (023): every new and full moon of 2009-2040 within 10 minutes of the USNO table recorded in
+                                 fixtures/ (largest difference 42 s), alternation and spacing, span bounds, ΔT
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries,
                                  drawing styles and drawingStyles (013);
@@ -530,6 +539,11 @@ test/
                                  pointers, sub-panes and the time axis, price-fit (place, tooltip in both languages, refits, loads, nothing
                                  stored), drawings, crosshair and alerts in the moved area
   widget/price_pan_perf_test.dart  SC-004 (022): a vertical drag frame at most 1.1 × a horizontal one (1 000 candles, indicators, 50 drawings)
+  widget/moon_phase_marks_test.dart  023 M1-M7: marks off / on, positions at xOfTime() on every interval and zoom, empty area, nothing before
+                                 the first candle, edges, moved range, nothing else changes, discs / rings under the candles (TestRecordingCanvas)
+  widget/moon_phase_flow_test.dart  023 S1-S2, L1-L4: the moon-switch in two taps, on for every symbol / interval / market, both languages;
+                                 the moon-legend with the crosshair only, a phase at a candle start, semantics
+  widget/moon_phase_perf_test.dart  SC-003 (023): marks add at most 1 ms per paint on 1 000 daily and weekly candles
   widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
                                  noteBoxSize() per text size (013)
   widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds);
@@ -616,6 +630,9 @@ Principles (architecture conventions; the general principles are in the constitu
   `MvrvPane` (012) is the one sub-pane fed from outside the candles: its values come from the app-wide `MvrvFeed` (daily, UTC), aligned
   with `mvrvForCandles()`; the chart never waits for it (`_buildChart()` also listens to the feed), and its legend is the only one that
   takes taps (`mvrv-retry`; `CandleChart` lets it through `IgnorePointer` via `legendTakesTaps`).
+  Moon phase marks (023) are not an indicator of a symbol: one app-wide switch (`AppState.moonPhases`, key `moonPhases`, outside
+  `IndicatorSetup`, so reset and make default leave it), passed by `_buildChart()` as `CandleChart.moonPhases`; the painter computes the
+  events of the visible span itself (`moonMarks()`), so nothing is computed in the screen. A future app-wide overlay follows this pattern.
 - **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
   and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
   `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
@@ -782,6 +799,9 @@ every required check green; the GitHub side verified by scripts; published as a 
 
 Done: `022-price-vertical-pan` (vertical drag of the price pane into prices no candle reaches, kept during pans, zooms and live
 updates, "fit prices" button; drawings and alerts at every shown price; never stored).
+
+Done: `023-moon-phase-marks` (new and full moon marks along the bottom of the price pane on every chart, computed on the device
+within a minute of the USNO table, one app-wide switch, the phase and its UTC moment in the crosshair legend).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.

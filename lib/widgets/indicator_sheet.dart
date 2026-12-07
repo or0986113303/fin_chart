@@ -598,6 +598,16 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     ),
                   ),
                 const Divider(height: 32),
+                // Moon phase marks (023): one app-wide switch, not part of
+                // this symbol's setup.
+                _subChartHeader(
+                  strings.moonPhasesTitle,
+                  const Key('moon-switch'),
+                  widget.state.moonPhases,
+                  (value) => widget.state.setMoonPhases(value),
+                  reason: strings.moonPhasesHint,
+                ),
+                const Divider(height: 32),
                 _subChartHeader(
                   strings.volumeTitle,
                   const Key('volume-switch'),
