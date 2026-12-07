@@ -79,6 +79,10 @@ abstract class AppStrings {
 
   String get indicators;
   String get noData;
+
+  /// Tooltip of the button that fits a moved price range to the candles
+  /// again (022).
+  String get fitPrices;
   String ohlcLegend(String open, String high, String low, String close);
   String bandLegend(String label, String upper, String middle, String lower);
 

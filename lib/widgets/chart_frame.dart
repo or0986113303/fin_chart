@@ -5,6 +5,7 @@ import '../models/candle.dart';
 import '../models/drawing.dart';
 import 'candle_chart.dart';
 import 'chart_viewport.dart';
+import 'price_pan.dart';
 
 /// The geometry of the price pane for one layout (research.md D3): price ↔ y
 /// and moment ↔ x, shared by painting and gestures so a drawing is hit
@@ -22,7 +23,12 @@ class ChartFrame {
     required this.layout,
     this.interval = const Duration(days: 1),
     this.noteSize,
+    this.priceRange,
   });
+
+  /// The moved price range (022): when set, [lo] and [hi] are its prices
+  /// whatever the candles in view; null fits the range to them.
+  final PriceRange? priceRange;
 
   /// The size of a note's box as the painter lays it out (011 research D4);
   /// null: notes have no box and are hit at their anchor only.
@@ -70,10 +76,15 @@ class ChartFrame {
   int get first => math.max(0, (_end - viewport.visible).floor());
   int get last => math.min(candles.length - 1, _end.ceil() - 1);
 
-  late final (double, double) _range = _priceRange();
+  /// Computed only when needed: never while [priceRange] is set.
+  late final (double, double) _range = switch (priceRange) {
+    final moved? => (moved.lo, moved.hi),
+    null => _priceRange(),
+  };
 
-  /// The price range of the price pane: visible candles, overlay lines and
-  /// band edges with 6 % padding. Drawings never change it.
+  /// The price range of the price pane: [priceRange] when the user moved it
+  /// (022), else fitted to the visible candles, overlay lines and band edges
+  /// with 6 % padding. Drawings never change it.
   double get lo => _range.$1;
   double get hi => _range.$2;
 

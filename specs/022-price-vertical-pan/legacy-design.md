@@ -143,4 +143,13 @@ None. The fixed range lives only in the chart widget's state; stored views, setu
 
 ## Decision Log
 
-(after implementation)
+- 2026-12-07: implemented as Option B. The helpers became a value class `PriceRange`, a function `movePriceRange()` and
+  a drag object `PricePan` in `lib/widgets/price_pan.dart`, not the record and two functions sketched above.
+- 2026-12-07: two pointers, which this document did not consider: the scale recognizer calls `onScaleStart` again when
+  a pointer joins or lifts, and the press position then belongs to the second pointer. The chart widget now tracks the
+  pointers down, and a gesture that ever had two never moves prices.
+- 2026-12-07: the first implementation missed the 10 % frame budget (vertical frames about 20 % slower than
+  horizontal ones, steady over three runs): the fit button and its tooltip were rebuilt on every drag frame. The chart
+  keeps one button instance per tooltip text; vertical frames now cost about 0.8 × a horizontal frame.
+- 2026-12-07: placing, selecting and moving drawings in the moved area needed no change: they already read the shared
+  mapping, which carries the moved range.

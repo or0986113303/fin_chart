@@ -109,6 +109,13 @@ placing drawings); an entry in the indicator sheet (two taps and hidden).
 
 **Rationale**: spec edge cases and User Story 3; existing behaviour stays as it is.
 
+**Implementation note (T017)**: the User Story 3 tests (`price_pan_flow_test.dart`, group "drawing in the moved
+area") passed without any change to drawing code: placing, hit tests and drawing moves already read `_frame()`, which
+carries `_movedRange`. The one gesture change beyond the plan: `_CandleChartState` tracks the pointers down
+(`_pointersDown`, `_multiPointer`), because the scale recognizer restarts `onScaleStart` with one pointer after the
+second one lifts and `_down` then holds the second pointer's position; a gesture that ever had two pointers never moves
+prices (G6).
+
 ## D8. Crosshair
 
 **Decision**: unchanged (the candle under the finger, horizontal line at its close, clipped when out of range).

@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "The chart can be moved up or down into ranges that have not been drawn yet (the price pane is enough)." First of four requests given together (moon phase marks, vertical date lines, this one, daily USDT / USDC issuance and redemption); the owner chose to split them into separate features and start with this one.
 

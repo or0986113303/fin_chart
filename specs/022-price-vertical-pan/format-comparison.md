@@ -39,13 +39,18 @@ Alternatives considered: Spec Kit: 2–3 per decision in `research.md` (D1–D7)
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/widgets/price_pan.dart` (new) | yes | yes (unnamed file) | |
-| `lib/widgets/chart_frame.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `lib/screens/chart_screen.dart` | no | no | |
-| `test/widget/price_pan_test.dart`, `price_pan_flow_test.dart`, `price_pan_perf_test.dart` | yes | yes (unnamed) | |
-| `specs/architecture.md`, `CLAUDE.md` | yes | no | |
+| `lib/widgets/price_pan.dart` (new) | yes | yes (unnamed file) | yes: `PriceRange`, `movePriceRange()`, `PricePan` as data-model.md |
+| `lib/widgets/chart_frame.dart` | yes | yes | yes: `priceRange`, fitted range computed only without it |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes, plus two things neither predicted: pointer tracking (`_pointersDown`, `_multiPointer`) for G6, and a cached fit button for SC-004 |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes: `fitPrices` |
+| `lib/screens/chart_screen.dart` | no | no | no |
+| `test/widget/price_pan_test.dart`, `price_pan_flow_test.dart`, `price_pan_perf_test.dart` | yes | yes (unnamed) | yes (unit 17, flow 24, timing 1) and `chart_frame_test.dart` (3 cases) |
+| `specs/architecture.md`, `CLAUDE.md` | yes | no | yes |
+
+Measured (SC-004, `price_pan_perf_test.dart`, median of 9 alternating rounds of 40 drag frames on 1 000 candles with a
+moving average, Bollinger Bands, two sub-panes and 50 drawings): before the fix vertical 89.7–91.0 ms vs horizontal
+75.3–75.4 ms (ratio 1.19–1.21, failed); after caching the fit button vertical 64.6–65.4 ms vs horizontal 75.3–80.2 ms
+(ratio 0.81–0.86), in `scripts/check.sh` 0.811.
 
 Diagrams: the legacy flow diagram shows the per-drag decision (drawing move / sub-pane / threshold) in one picture,
 which the Spec Kit documents spread over the contract's G rows and the data model's state diagrams.
@@ -71,4 +76,10 @@ which the Spec Kit documents spread over the contract's G rows and the data mode
 
 ## Verdict
 
-(after implementation)
+Spec Kit predicted the implementation better. Both formats named the same files, but the Spec Kit documents fixed the
+shapes that were built (`PriceRange` with value equality, `PricePan` with `base` read at activation, the limits as
+L1–L4) and carried the contract rows that the tests cite one by one; the two edge cases and the "nothing stored" test
+came from its analysis runs. Neither format foresaw the two changes found by the tests: the scale recognizer restarting
+with the second pointer's press position (Spec Kit's G6 row made the test that caught it; the legacy document had no
+two-pointer case at all), and the fit button's rebuild cost, which only the timing test of SC-004 revealed. The legacy
+document remained the quicker overview of the per-drag decision in one flow diagram.

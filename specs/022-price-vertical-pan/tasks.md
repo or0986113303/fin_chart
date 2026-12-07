@@ -58,7 +58,7 @@ No task: no new package (research.md D10), no new folder.
 
 **⚠️ CRITICAL**: No user story work can begin until this phase is complete
 
-- [ ] T001 [P] Unit tests in test/widget/price_pan_test.dart: `PriceRange` (data-model.md `PriceRange.lo`, `PriceRange.hi`:
+- [X] T001 [P] Unit tests in test/widget/price_pan_test.dart: `PriceRange` (data-model.md `PriceRange.lo`, `PriceRange.hi`:
   value equality, `height`); `movePriceRange()` (data-model.md "movePriceRange": direction of a positive and a negative
   `dy`, shift scaled by `height / paneHeight`, height kept (L1), the zero limit (L2) also from a base whose `lo` is
   already below zero, the 10 × `maxHigh` limit (L3), moving back from a limit moves at once (L4), `paneHeight <= 0` and
@@ -66,20 +66,20 @@ No task: no new package (research.md D10), no new folder.
   `PricePan.threshold`: null at exactly 10 px and below in both directions (SC-005), activation past 10 px takes the shown
   range as `base` and moves by the whole distance from `down` (G2), later updates ignore a changed `shown`, `cancel()`
   ends it for good (G6))
-- [ ] T002 [P] `ChartFrame` cases in test/widget/chart_frame_test.dart: with `priceRange` set, `lo` / `hi` are its values
+- [X] T002 [P] `ChartFrame` cases in test/widget/chart_frame_test.dart: with `priceRange` set, `lo` / `hi` are its values
   whatever the candles in view; `yOf()` / `priceAt()` round trip in the moved range, also at prices no candle reaches;
   without it the fitted range is unchanged (existing cases keep passing)
-- [ ] T003 Create lib/widgets/price_pan.dart with `PriceRange`, `movePriceRange()` and `PricePan` as data-model.md defines
+- [X] T003 Create lib/widgets/price_pan.dart with `PriceRange`, `movePriceRange()` and `PricePan` as data-model.md defines
   them (data-model.md `PriceRange.lo` / `PriceRange.hi` with `hi > lo`; data-model.md `PricePan.down`, `PricePan.base`
   (`PriceRange?`, null until activation), `PricePan.cancelled`, `PricePan.threshold` = 10; `PricePan.update()` and
   `cancel()`),
   pure, no Flutter widget imports beyond `dart:ui` `Offset`; T001 passes
-- [ ] T004 Add the optional `priceRange` (`PriceRange?`) to `ChartFrame` in lib/widgets/chart_frame.dart: `lo` / `hi` return
+- [X] T004 Add the optional `priceRange` (`PriceRange?`) to `ChartFrame` in lib/widgets/chart_frame.dart: `lo` / `hi` return
   it when set, else the fitted range (computed only when needed); update the doc comment ("Drawings never change it"
   stays); T002 passes
-- [ ] T005 Add the optional `priceRange` to `CandleChartPainter` in lib/widgets/candle_chart.dart, pass it to `frame()`,
+- [X] T005 Add the optional `priceRange` to `CandleChartPainter` in lib/widgets/candle_chart.dart, pass it to `frame()`,
   compare it in `shouldRepaint` (research.md D5)
-- [ ] T006 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T006 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: Foundation ready - user story implementation can now begin
@@ -97,7 +97,7 @@ visible candle and the candles moved down by the same distance.
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T007 [US1] Create test/widget/price_pan_flow_test.dart with a helper that reads the shown range from the
+- [X] T007 [US1] Create test/widget/price_pan_flow_test.dart with a helper that reads the shown range from the
   `CandleChartPainter` of the chart (`frame(size).lo` / `hi`) and tests on `CandleChart` and through `FinChartApp` with
   `FakeRepository`: drag straight down by d → every candle's y moves by d (± 1 px), the time position unchanged, and the
   painter's `frame().hi` (the top axis label, which the painter spaces from `lo` to `hi` on the canvas) above the highest
@@ -112,13 +112,13 @@ visible candle and the candles moved down by the same distance.
 
 ### Implementation for User Story 1
 
-- [ ] T008 [US1] In `_CandleChartState` (lib/widgets/candle_chart.dart) add `_movedRange` (`PriceRange?`) and `_pan`
+- [X] T008 [US1] In `_CandleChartState` (lib/widgets/candle_chart.dart) add `_movedRange` (`PriceRange?`) and `_pan`
   (`PricePan?`): `_onScaleStart` creates `_pan` from `_down` only when the press is in the price pane rows (axis column
   included) and `_move` is null (G4, G5); `_onScaleUpdate` cancels it when `pointerCount > 1` (G6), otherwise sets
   `_movedRange` from `_pan.update(localFocalPoint, shown range, layout.priceHeight, highest high of the candles)` when
   non-null, and keeps the horizontal pan as today; `_onScaleEnd` drops `_pan`; `_painter()` passes `_movedRange`
   (research.md D3, D5, D7); T007 passes
-- [ ] T009 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T009 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
@@ -133,7 +133,7 @@ visible candle and the candles moved down by the same distance.
 
 ### Tests for User Story 2
 
-- [ ] T010 [US2] Add to test/widget/price_pan_flow_test.dart: `Key('price-fit')` absent when fitted, present after a
+- [X] T010 [US2] Add to test/widget/price_pan_flow_test.dart: `Key('price-fit')` absent when fitted, present after a
   move, inside the price pane's bottom-right corner left of the axis (U1, US2 s1); its tooltip is `Fit prices to
   candles` in English and `AppStringsZhHant().fitPrices` in Traditional Chinese (U2); one tap → fitted range, button
   gone, a later horizontal pan and a later `pushCandle()` with a new high both refit (R4, R1, US2 s2, SC-003); after a
@@ -144,16 +144,16 @@ visible candle and the candles moved down by the same distance.
 
 ### Implementation for User Story 2
 
-- [ ] T011 [US2] Add the `fitPrices` getter to `AppStrings` in lib/l10n/app_strings.dart
-- [ ] T012 [P] [US2] Implement `fitPrices` in lib/l10n/app_strings_en.dart (`Fit prices to candles`)
-- [ ] T013 [P] [US2] Implement `fitPrices` in lib/l10n/app_strings_zh_hant.dart: Traditional Chinese for "fit the price
+- [X] T011 [US2] Add the `fitPrices` getter to `AppStrings` in lib/l10n/app_strings.dart
+- [X] T012 [P] [US2] Implement `fitPrices` in lib/l10n/app_strings_en.dart (`Fit prices to candles`)
+- [X] T013 [P] [US2] Implement `fitPrices` in lib/l10n/app_strings_zh_hant.dart: Traditional Chinese for "fit the price
   range to the candles", the wording proposed to the owner on 2026-12-07 (price range + fit + candlesticks, written with
   the term the app already uses for candles); the owner reviews the wording with the implementation
-- [ ] T014 [US2] In lib/widgets/candle_chart.dart: clear `_movedRange` and `_pan` when `viewResetCount` changes
+- [X] T014 [US2] In lib/widgets/candle_chart.dart: clear `_movedRange` and `_pan` when `viewResetCount` changes
   (`didUpdateWidget`, R2); add the `price-fit` `IconButton` (`Icons.vertical_align_center`, tooltip
   `AppStrings.of(context).fitPrices`) to the `Stack` in `build`, positioned at the bottom-right of the price pane left
   of the axis, only while `_movedRange != null`; its tap sets `_movedRange = null` (research.md D6); T010 passes
-- [ ] T015 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T015 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: User Stories 1 and 2 work independently
@@ -169,7 +169,7 @@ axis shows there and stays at that price after "fit prices".
 
 ### Tests for User Story 3
 
-- [ ] T016 [US3] Add to test/widget/price_pan_flow_test.dart (through `FinChartApp` with `FakeRepository`): from a fitted
+- [X] T016 [US3] Add to test/widget/price_pan_flow_test.dart (through `FinChartApp` with `FakeRepository`): from a fitted
   chart, one vertical drag and the horizontal line tool's tap place a line at a price at least one whole visible price
   range (`frame.hi - frame.lo` before the drag) above the highest visible high (SC-001);
   the stored line's price equals `snapPrice(frame.priceAt(y))` of the tap (D1, SC-002, US3 s1); after `price-fit` the
@@ -182,10 +182,10 @@ axis shows there and stays at that price after "fit prices".
 
 ### Implementation for User Story 3
 
-- [ ] T017 [US3] Make T016 pass in lib/widgets/candle_chart.dart; expected: no change, since placing, hit tests and moves
+- [X] T017 [US3] Make T016 pass in lib/widgets/candle_chart.dart; expected: no change, since placing, hit tests and moves
   use `_frame()` from the painter that already carries `_movedRange` (research.md D5). Record any change that was needed
   in research.md D7
-- [ ] T018 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T018 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass.
 
 **Checkpoint**: All user stories are independently functional
@@ -196,11 +196,11 @@ axis shows there and stays at that price after "fit prices".
 
 **Purpose**: FR-010 / SC-004
 
-- [ ] T019 Create test/widget/price_pan_perf_test.dart (timing test, run alone after the others by `scripts/test.sh`):
+- [X] T019 Create test/widget/price_pan_perf_test.dart (timing test, run alone after the others by `scripts/test.sh`):
   a `CandleChart` of 1 000 candles with moving averages, Bollinger Bands, two sub-panes and 50 drawings of mixed kinds;
   measure the median frame time of a series of vertical drag steps (moved range) and of horizontal drag steps (fitted
   range) on the same chart; the vertical median is at most 1.1 × the horizontal one (research.md D9)
-- [ ] T020 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T020 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass.
 
 ---
@@ -209,16 +209,16 @@ axis shows there and stays at that price after "fit prices".
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T021 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram `frame` node, "Painting the
+- [X] T021 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram `frame` node, "Painting the
   chart", "Placing and moving a drawing" (drag decision), `ChartFrame` / `CandleChartPainter` and new `PriceRange` /
   `PricePan` in "Dependencies (screens and chart)", Decision Log entry for 022
-- [ ] T022 Dual design documents: update `specs/022-price-vertical-pan/format-comparison.md` (Implementation Scope actual
+- [X] T022 Dual design documents: update `specs/022-price-vertical-pan/format-comparison.md` (Implementation Scope actual
   column, `/speckit-analyze` findings, Verdict) and the Decision Log of `legacy-design.md`
-- [ ] T023 Update `CLAUDE.md`: Architecture (`chart_frame.dart` priceRange, `candle_chart.dart` moved range and
+- [X] T023 Update `CLAUDE.md`: Architecture (`chart_frame.dart` priceRange, `candle_chart.dart` moved range and
   `price-fit`, new `price_pan.dart`, the new tests) and the "Chart coordinates" convention (fitted or moved range,
   reset by `viewResetCount`, never stored); set 022 to Implemented in `specs/README.md`
-- [ ] T024 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T025 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T024 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T025 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass.
 
 ---

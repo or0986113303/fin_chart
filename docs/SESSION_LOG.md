@@ -974,3 +974,44 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. Merge the 021 pull request on GitHub when every required check is green and the owner asks, then `git pull`.
 2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.
+
+## 2026-12-07 Vertical movement of the price pane (022)
+
+**Done**
+- Since the 021 note: pull request #3 (021) merged into `develop` on GitHub (`c33bdd2`).
+- Feature `022-price-vertical-pan`, the first of four requests given together (moon phase marks, vertical date lines,
+  this one, daily USDT / USDC issuance and redemption; the owner chose to split them and start here). Spec with the
+  owner's two answers (free drag with a threshold; the moved range is not remembered), plan, research D1-D10, contract
+  G/L/R/U/D, 25 tasks, dual design documents; committed as `001128d` before implementation.
+- `lib/widgets/price_pan.dart` (new, pure): `PriceRange`, `movePriceRange()` (height kept; the lowest price within
+  `[min(0, lo), max(lo, 10 × highest high)]`, clamped on the result so the way back has no dead zone), `PricePan`
+  (activates past 10 px from the press, then the range shown at that moment moves by the whole vertical distance).
+- `ChartFrame.priceRange` and `CandleChartPainter.priceRange` (compared in `shouldRepaint`): `lo` / `hi` are the moved
+  range when set, the fitted range is computed only otherwise; painting, hit tests and placing drawings share it.
+- `_CandleChartState`: `_movedRange`, `_pan` (only for one pointer in the price pane rows, price axis included, not on
+  the selected drawing), cleared by `viewResetCount`; the `price-fit` button (bottom right of the price pane, left of the
+  axis, only while moved; tooltip `AppStrings.fitPrices`: `Fit prices to candles`, Traditional Chinese wording awaiting
+  the owner's review).
+- Found by the tests: the scale recognizer restarts `onScaleStart` when a second pointer joins or lifts, and `_down`
+  then holds the second pointer's press, so the chart tracks the pointers down and a gesture that ever had two never
+  moves prices (G6). The timing test found vertical frames about 20 % slower than horizontal ones (rebuild of the fit
+  button and its tooltip on every frame); the button is now one cached instance and vertical frames cost about
+  0.81-0.86 × a horizontal one.
+- Tests: `price_pan_test.dart` (17), `chart_frame_test.dart` (+3), `price_pan_flow_test.dart` (24, US1-US3 and the edge
+  cases), `price_pan_perf_test.dart` (SC-004). Drawings, the crosshair and alerts needed no code change.
+- Documents: `specs/architecture.md` (component diagram, painting, placing and moving a drawing, class diagram,
+  Decision Log), `research.md` D7 note, `format-comparison.md` (scope, measurements, Verdict), `legacy-design.md`
+  Decision Log, `CLAUDE.md` (layout, tests, "Chart coordinates", roadmap), `specs/README.md` (Implemented).
+
+**Status**
+- Branch `022-price-vertical-pan`: all 25 tasks done, not committed yet. `scripts/check.sh` passed every item after each
+  phase (T006, T009, T015, T018, T020, integration tests on the emulator and in headless Chrome included); T025 runs it
+  on the tree with this note. Assertion report: nothing changed, removed or skipped since `develop`; lock file unchanged.
+- No pull request yet.
+
+**Next**
+1. Owner: review the Traditional Chinese tooltip of `price-fit` and try the drag on a device or the web build.
+2. Commit (the pre-commit hook runs the full check), push, open the pull request into `develop`, merge when every
+   required check is green.
+3. The other three requests as their own features: moon phase marks, vertical date lines, daily USDT / USDC issuance
+   and redemption. A vertical zoom of the price scale stays open (spec, SC-001 restated).

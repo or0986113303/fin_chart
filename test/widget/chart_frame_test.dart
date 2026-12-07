@@ -5,6 +5,7 @@ import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
 import 'package:fin_chart/widgets/chart_frame.dart';
 import 'package:fin_chart/widgets/chart_viewport.dart';
+import 'package:fin_chart/widgets/price_pan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final DateTime t0 = DateTime.utc(2024, 11, 24);
@@ -424,6 +425,46 @@ void main() {
         expect(hitDrawing([large], inLargeOnly, measured)?.id, 'd8');
         expect(hitDrawing([small], inLargeOnly, measured), isNull);
       });
+    });
+  });
+
+  group('moved price range (022)', () {
+    ChartFrame moved(List<Candle> candles, PriceRange? range,
+            {double offset = 0}) =>
+        ChartFrame(
+          candles: candles,
+          viewport: ChartViewport(visible: 10, offset: offset),
+          size: const Size(664, 422),
+          layout:
+              PaneLayout(plotHeight: 400, subPaneCount: 0, pricePaneIndex: 0),
+          interval: hour,
+          priceRange: range,
+        );
+
+    test('lo and hi are the given range whatever the candles in view', () {
+      const range = PriceRange(500, 900);
+      final f = moved(hourly(20), range);
+      expect(f.lo, 500);
+      expect(f.hi, 900);
+      final scrolled = moved(hourly(20), range, offset: 8);
+      expect(scrolled.lo, 500);
+      expect(scrolled.hi, 900);
+    });
+
+    test('yOf and priceAt round trip, also where no candle reaches', () {
+      final f = moved(hourly(20), const PriceRange(500, 900));
+      expect(f.yOf(900), closeTo(0, 1e-9));
+      expect(f.yOf(500), closeTo(400, 1e-9));
+      for (final price in [520.0, 700.0, 899.5, 128.0]) {
+        expect(f.priceAt(f.yOf(price)), closeTo(price, 1e-9));
+      }
+      expect(f.priceAt(100), closeTo(800, 1e-9));
+    });
+
+    test('without it the range is fitted as before', () {
+      final f = moved(hourly(20), null);
+      expect(f.lo, closeTo(108.86, 1e-9));
+      expect(f.hi, closeTo(130.14, 1e-9));
     });
   });
 }
