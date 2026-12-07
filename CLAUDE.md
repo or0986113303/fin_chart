@@ -451,13 +451,18 @@ lib/
                                  menu per row (alert-row-<KEY>-<id>), notifications-off banner
   widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text
                                  (each with its DrawingKind), newDrawingStyle (preview style, 013),
-                                 _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove) +
+                                 _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove;
+                                 moved price range _movedRange with PricePan _pan and pointer tracking (a gesture with two pointers never
+                                 moves prices), the price-fit button (cached instance, shown while moved; 022)) +
                                  CandleChartPainter (price pane + bands + sub-panes + drawings: Fibonacci levels with labels, note boxes; frame(size)
                                  with noteSize = noteBoxSize(); bounded label layout cache labelLayout(), labelCacheEnabled for the paint test;
                                  strokeOf(drawing, selected) → colour / width / dashed (013), fibJoiningWidth(), labelTextOn() for the axis price box);
                                  MvrvPane (values, upperZone, MvrvPaneStatus ready / loading / unavailable / unsupported, latest, onRetry: the
                                  only sub-pane legend that takes taps, mvrv-retry; mvrv-legend-value / -latest / -status)
-  widgets/chart_frame.dart       ChartFrame: price range (drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
+  widgets/price_pan.dart         PriceRange (lo, hi, value equality), movePriceRange() (height kept, lowest price within
+                                 [min(0, lo), max(lo, 10 × highest high)]), PricePan (one drag: activates past 10 px from the
+                                 press, moves the range shown then by the whole vertical distance; cancel()), pure (022)
+  widgets/chart_frame.dart       ChartFrame: price range (fitted, or priceRange when moved, 022; drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
                                  starts, extrapolated by the interval), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
                                  shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
@@ -518,7 +523,13 @@ test/
   widget/watchlist_icons_perf_test.dart  SC-001 / SC-002 (017): 200 rows, ≤ 1 ms more per row built or scrolled with icons than with badges,
                                  live updates within 10 %, also with stored icons and a failing service
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
-  widget/chart_frame_test.dart   ChartFrame range, price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
+  widget/chart_frame_test.dart   ChartFrame range (fitted and moved, 022), price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
+  widget/price_pan_test.dart     PriceRange, movePriceRange() (direction, scale, limits L1–L4, tiny prices), PricePan (threshold, activation,
+                                 cancel) (022)
+  widget/price_pan_flow_test.dart  022 flows: vertical drags, sideways wobble, pans / wheel / pinch / live updates keep a moved range, two
+                                 pointers, sub-panes and the time axis, price-fit (place, tooltip in both languages, refits, loads, nothing
+                                 stored), drawings, crosshair and alerts in the moved area
+  widget/price_pan_perf_test.dart  SC-004 (022): a vertical drag frame at most 1.1 × a horizontal one (1 000 candles, indicators, 50 drawings)
   widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
                                  noteBoxSize() per text size (013)
   widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds);
@@ -616,6 +627,11 @@ Principles (architecture conventions; the general principles are in the constitu
   each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
   Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
   pane and the sub-panes.
+  The price range (022) is fitted to the candles in view or *moved*: `_CandleChartState._movedRange` (`PriceRange`, absolute prices),
+  set by a one-pointer drag in the price pane rows past `PricePan.threshold` (10 px from the press), passed as
+  `CandleChartPainter.priceRange` into `ChartFrame`, so every price ↔ y still goes through `frame()`. It stays during pans, zooms and live
+  updates, is cleared by `price-fit` and by every `viewResetCount` change, and is never stored. Widgets rebuilt on every drag frame that do
+  not change (the `price-fit` button) are kept as one instance (SC-004).
 - **Drawings and alerts** (009): drawings belong to a symbol (`AppState.drawingsFor()`, key `drawings.<SYMBOL>`) and store UTC moments
   and prices, never candle indexes. Gestures and painting use the same geometry: `CandleChartPainter.frame(size)` → `ChartFrame`
   (`_CandleChartState._frame()`); never compute prices or times from pixels any other way. Drawings never enter the price range. Without a
@@ -763,6 +779,9 @@ market, one failing market affecting only itself).
 Done: `020-github-ci-checks` (one check item list; every local item, integration tests included, on every commit and
 reported to GitHub per item; `ci/<item>` checks on GitHub; protected `develop` / `main` merged through pull requests with
 every required check green; the GitHub side verified by scripts; published as a new public repository).
+
+Done: `022-price-vertical-pan` (vertical drag of the price pane into prices no candle reaches, kept during pans, zooms and live
+updates, "fit prices" button; drawings and alerts at every shown price; never stored).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD and MVRV Z are done).
 2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.

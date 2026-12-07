@@ -44,6 +44,8 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get noData => '沒有資料';
   @override
+  String get fitPrices => '價格範圍貼合 K 線';
+  @override
   String ohlcLegend(String open, String high, String low, String close) =>
       '開 $open  高 $high  低 $low  收 $close';
   @override

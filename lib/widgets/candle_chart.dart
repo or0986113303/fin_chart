@@ -15,6 +15,7 @@ import '../util/contrast.dart';
 import '../util/format.dart';
 import 'chart_frame.dart';
 import 'chart_viewport.dart';
+import 'price_pan.dart';
 
 /// Called with the view after the user moved or zoomed the chart.
 typedef ChartViewChanged = ValueChanged<RememberedView>;
@@ -325,6 +326,46 @@ class _CandleChartState extends State<CandleChart> {
   /// position over the chart.
   Offset? _pointer;
 
+  /// The price range the user moved the price pane to (022); null fits it
+  /// to the candles in view. View state only: reset by a load, never stored.
+  PriceRange? _movedRange;
+
+  /// The vertical part of the current drag, when it started in the price
+  /// pane rows and not on the selected drawing (022 research D3).
+  PricePan? _pan;
+
+  /// The highest high of the candles when [_pan] started (limit L3).
+  double _panMaxHigh = 0;
+
+  /// The pointers down on the chart now.
+  final Set<int> _pointersDown = {};
+
+  /// Whether a second pointer joined since the first went down: no vertical
+  /// move for the rest of that gesture (contract G6).
+  bool _multiPointer = false;
+
+  /// The "fit prices" button and its tooltip. Kept as one instance so the
+  /// rebuild of every drag frame skips its subtree (SC-004).
+  Widget? _fitButton;
+  String? _fitTooltip;
+
+  /// The `price-fit` button with [tooltip] (022 research D6).
+  Widget _fitButtonWith(String tooltip) {
+    if (_fitButton == null || _fitTooltip != tooltip) {
+      _fitTooltip = tooltip;
+      _fitButton = IconButton.filledTonal(
+        key: const Key('price-fit'),
+        icon: const Icon(Icons.vertical_align_center),
+        tooltip: tooltip,
+        onPressed: _fitPrices,
+      );
+    }
+    return _fitButton!;
+  }
+
+  /// Fits the price range to the candles in view again (contract R4).
+  void _fitPrices() => setState(() => _movedRange = null);
+
   @override
   void initState() {
     super.initState();
@@ -343,6 +384,9 @@ class _CandleChartState extends State<CandleChart> {
     if (oldWidget.viewResetCount != widget.viewResetCount) {
       _view = ChartViewport.restore(widget.initialView, widget.candles);
       _selected = null;
+      // A load starts fitted (contract R2).
+      _movedRange = null;
+      _pan = null;
     } else if (!identical(oldWidget.candles, widget.candles)) {
       final followed =
           _view.follow(oldWidget.candles, widget.candles, _selected);
@@ -406,6 +450,7 @@ class _CandleChartState extends State<CandleChart> {
       selectedDrawingId: widget.selectedDrawingId,
       preview: preview ? _preview() : null,
       interval: widget.interval,
+      priceRange: _movedRange,
     );
   }
 
@@ -519,9 +564,49 @@ class _CandleChartState extends State<CandleChart> {
     _startVisible = _view.visible;
     _move = _dragOnSelected(details);
     _moved = null;
+    _pan = _priceDrag(details);
+  }
+
+  /// The vertical part of a drag that starts at [_down]: only for one
+  /// pointer in the price pane rows (its price axis included), never for a
+  /// drawing move (contract G4, G5, G6).
+  PricePan? _priceDrag(ScaleStartDetails details) {
+    final down = _down;
+    if (down == null ||
+        _move != null ||
+        _multiPointer ||
+        details.pointerCount != 1 ||
+        _count == 0) {
+      return null;
+    }
+    final layout = _frame().layout;
+    if (down.dy < layout.priceTop ||
+        down.dy > layout.priceBottom ||
+        down.dx < 0 ||
+        down.dx > _size.width) {
+      return null;
+    }
+    _panMaxHigh = widget.candles.map((c) => c.high).reduce(math.max);
+    return PricePan(down);
+  }
+
+  /// Moves the price range with [_pan] for the pointer at [focal].
+  void _movePrices(Offset focal) {
+    final pan = _pan;
+    if (pan == null || pan.cancelled) {
+      return;
+    }
+    final f = _frame();
+    // The shown range is needed only once, when the drag activates.
+    final shown = pan.base ?? PriceRange(f.lo, f.hi);
+    final moved = pan.update(focal, shown, f.layout.priceHeight, _panMaxHigh);
+    if (moved != null) {
+      _movedRange = moved;
+    }
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
+    _pan = null;
     final move = _move;
     if (move == null) {
       _reportView();
@@ -546,7 +631,10 @@ class _CandleChartState extends State<CandleChart> {
     }
     setState(() {
       if (details.pointerCount > 1) {
+        _pan?.cancel();
         _view = _view.zoom(_startVisible / details.scale, _count);
+      } else {
+        _movePrices(details.localFocalPoint);
       }
       final candleWidth = _chartWidth / _view.visible;
       _view = _view.pan(details.focalPointDelta.dx / candleWidth, _count);
@@ -556,6 +644,23 @@ class _CandleChartState extends State<CandleChart> {
   /// Reports the current view to [CandleChart.onViewChanged].
   void _reportView() =>
       widget.onViewChanged?.call(_view.remember(widget.candles));
+
+  void _onPointerDown(PointerDownEvent event) {
+    _down = event.localPosition;
+    if (_pointersDown.isNotEmpty) {
+      // A second pointer: the vertical part of this gesture ends (G6).
+      _multiPointer = true;
+      _pan?.cancel();
+    }
+    _pointersDown.add(event.pointer);
+  }
+
+  void _onPointerGone(PointerEvent event) {
+    _pointersDown.remove(event.pointer);
+    if (_pointersDown.isEmpty) {
+      _multiPointer = false;
+    }
+  }
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
@@ -592,7 +697,9 @@ class _CandleChartState extends State<CandleChart> {
         );
         return Listener(
           onPointerSignal: _onPointerSignal,
-          onPointerDown: (e) => _down = e.localPosition,
+          onPointerDown: _onPointerDown,
+          onPointerUp: _onPointerGone,
+          onPointerCancel: _onPointerGone,
           onPointerHover: (e) => _followPointer(e.localPosition),
           onPointerMove: (e) => _followPointer(e.localPosition),
           child: GestureDetector(
@@ -643,6 +750,14 @@ class _CandleChartState extends State<CandleChart> {
                         candle: widget.candles[legendIndex],
                       ),
                     ),
+                  ),
+                if (_movedRange != null)
+                  // Fits the moved range again (022 research D6): bottom
+                  // right of the price pane, left of the price axis.
+                  Positioned(
+                    right: CandleChartPainter.priceAxisWidth + 4,
+                    bottom: constraints.maxHeight - layout.priceBottom + 4,
+                    child: _fitButtonWith(AppStrings.of(context).fitPrices),
                   ),
               ],
             ),
@@ -908,7 +1023,12 @@ class CandleChartPainter extends CustomPainter {
     this.selectedDrawingId,
     this.preview,
     this.interval = const Duration(days: 1),
+    this.priceRange,
   });
+
+  /// The moved price range (022), passed to [frame]; null fits the range to
+  /// the candles in view.
+  final PriceRange? priceRange;
 
   /// Drawings on the price pane; they never change its price range.
   final List<Drawing> drawings;
@@ -978,6 +1098,7 @@ class CandleChartPainter extends CustomPainter {
         ),
         interval: interval,
         noteSize: noteBoxSize,
+        priceRange: priceRange,
       );
 
   @override
@@ -1945,7 +2066,8 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.drawings != drawings ||
         oldDelegate.selectedDrawingId != selectedDrawingId ||
         oldDelegate.preview != preview ||
-        oldDelegate.interval != interval;
+        oldDelegate.interval != interval ||
+        oldDelegate.priceRange != priceRange;
   }
 }
 

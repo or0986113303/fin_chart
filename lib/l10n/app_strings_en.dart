@@ -43,6 +43,8 @@ final class AppStringsEn extends AppStrings {
   @override
   String get noData => 'No data';
   @override
+  String get fitPrices => 'Fit prices to candles';
+  @override
   String ohlcLegend(String open, String high, String low, String close) =>
       'O $open  H $high  L $low  C $close';
   @override

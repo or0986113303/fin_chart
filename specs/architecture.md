@@ -63,7 +63,8 @@ flowchart TB
 
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move,<br/>preview in newDrawingStyle (013)"]
-    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()"]
+    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing();<br/>fitted or moved price range (priceRange, 022)"]
+    pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
     painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013)"]
@@ -248,6 +249,8 @@ flowchart TB
   notifier --> plugin[("flutter_local_notifications<br/>Android channel / browser service worker")]
   cc --> frame
   painter --> frame
+  cc -- "moved range (view state, never stored)" --> pricePan
+  frame --> pricePan
   frame --> viewport
   frame --> drawingM
   appState --> drawingM
@@ -757,7 +760,7 @@ default.
 flowchart TD
   A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset<br/>offset < 0: empty area right of the newest candle, last = newest"]
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
-  B2 --> C["ChartFrame (009): price range from candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count); yOf / xOfIndex / xOfTime shared with the gestures"]
+  B2 --> C["ChartFrame (009): price range fitted to candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count), or the moved range when the user dragged the price pane (priceRange, 022);<br/>yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
   D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
@@ -804,6 +807,8 @@ sequenceDiagram
   CC->>CS: onSelect(id or null)
   U->>CC: drag starting on the selected drawing (decided at pointer down)
   Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor; any other drag pans as before
+  U->>CC: any other one-pointer drag starting in the price pane rows (price axis included, 022)
+  Note over CC: PricePan: past 10 px vertically from the press, the range shown then moves by the whole<br/>vertical distance (prices follow the pointer); the horizontal part pans as before; a second pointer<br/>ends it for the gesture; sub-panes and the time axis never move prices.<br/>price-fit (shown while moved) or a load (viewResetCount) fits the range again
   CC->>CS: onMove(drawing) at the end of the drag
   CS->>AS: updateDrawing(symbol, drawing) (the alert watches its side anew)
   U->>CS: drawing-edit (a note is selected)
@@ -1587,6 +1592,20 @@ classDiagram
     +inPricePane(p) bool
     +noteSize Function
     +noteRect(note) Rect
+    +PriceRange priceRange
+  }
+  class PriceRange {
+    +double lo
+    +double hi
+    +height double
+  }
+  class PricePan {
+    +Offset down
+    +PriceRange base
+    +bool cancelled
+    +threshold$ double
+    +update(focal, shown, paneHeight, maxHigh) PriceRange
+    +cancel()
   }
   class CandleChart {
     +List~Candle~ candles
@@ -1634,6 +1653,7 @@ classDiagram
     +int pricePaneIndex
     +List~Drawing~ drawings
     +Drawing preview
+    +PriceRange priceRange
     +frame(size) ChartFrame
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
@@ -1724,6 +1744,10 @@ classDiagram
   ChartScreen ..> _NoteDialog : place / edit a note
   CandleChart ..> ChartFrame : hit tests, placing (painter.frame())
   CandleChartPainter ..> ChartFrame : paint coordinates
+  CandleChart *-- PricePan : vertical part of a drag (022)
+  CandleChart ..> PriceRange : moved range (view state)
+  ChartFrame --> PriceRange : priceRange
+  PricePan ..> PriceRange : movePriceRange()
   ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
   ChartScreen --> MarketHub : repositoryOf(listing.market)
@@ -2011,3 +2035,12 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   `test/tool/` to `test/consistency/` and became the `consistency` item (`scripts/test.sh --consistency`, required as
   `local/consistency` and `ci/consistency` on `develop` and `main`); `language` and `consistency` check both kinds
   (constitution 2.3.0). See [021-commit-checks-by-change](021-commit-checks-by-change/plan.md).
+- 2026-12-07 (022): vertical movement of the price pane. The price range is *fitted* (as before) or *moved*: a
+  one-pointer drag that starts in the price pane rows (price axis included) and not on the selected drawing moves the
+  range once it is more than 10 px from the press vertically, by the whole vertical distance, so prices follow the
+  pointer; the horizontal part pans as before. The moved range is absolute (`PriceRange`), kept during pans, zooms and
+  live updates, limited to `[min(0, lo), max(lo, 10 × highest high)]` for its lowest price, and passed through
+  `CandleChartPainter.priceRange` into `ChartFrame`, so painting, hit tests and placing drawings keep one geometry. A
+  gesture that ever had two pointers never moves prices. The `price-fit` button (bottom right of the price pane, shown
+  while moved) and every load (`viewResetCount`) fit it again; it is view state of `CandleChart` and never stored.
+  See [022-price-vertical-pan](022-price-vertical-pan/plan.md).
