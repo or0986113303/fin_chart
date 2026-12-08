@@ -17,6 +17,7 @@ import '../models/mvrv_config.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
+import '../models/stablecoin_config.dart';
 import '../models/volume_config.dart';
 import '../models/watch_group.dart';
 
@@ -642,6 +643,16 @@ class AppState extends ChangeNotifier {
       return false;
     }
     final next = setupFor(symbol).copyWith(mvrv: config);
+    await _update(symbol, next);
+    return true;
+  }
+
+  /// Replaces the stablecoin sub-pane settings of [symbol] (024).
+  Future<bool> setStablecoins(String symbol, StablecoinConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    final next = setupFor(symbol).copyWith(stablecoins: config);
     await _update(symbol, next);
     return true;
   }

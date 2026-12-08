@@ -224,6 +224,7 @@ void main() {
             ChartPane.delta,
             ChartPane.rsi,
             ChartPane.mvrv,
+            ChartPane.stablecoins,
           ],
         ),
       );

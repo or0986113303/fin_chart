@@ -78,6 +78,26 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get paneMvrv => 'MVRV Z';
   @override
+  String get stablecoinTitle => '穩定幣增發／贖回';
+  @override
+  String get stablecoinHint => '每日 USDT 與 USDC 的增發與贖回量';
+  @override
+  String get stablecoinFormIssuedRedeemed => '增發／贖回';
+  @override
+  String get stablecoinFormNet => '淨變化';
+  @override
+  String get stablecoinLoading => '載入中…';
+  @override
+  String get stablecoinUnavailable => '無法取得數值，點此重試';
+  @override
+  String stablecoinDay(String date) => date;
+  @override
+  String stablecoinDaily(String date) => '$date（全日）';
+  @override
+  String stablecoinWeek(String date) => '$date 當週';
+  @override
+  String stablecoinLatest(String date) => '最新 $date';
+  @override
   String get mvrvLoading => '載入中…';
   @override
   String get mvrvUnavailable => '無法取得數值，點此重試';
