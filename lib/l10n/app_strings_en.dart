@@ -110,6 +110,13 @@ final class AppStringsEn extends AppStrings {
 
   @override
   String get moonPhasesHint => 'New and full moons, on every chart';
+
+  @override
+  String get dateLinesTitle => 'Date lines';
+
+  @override
+  String get dateLinesHint =>
+      'Day, week, month or year starts by interval, on every chart';
   @override
   String mvrvLatest(String value, String date) => 'Latest $value ($date)';
   @override

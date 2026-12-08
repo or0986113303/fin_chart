@@ -609,6 +609,15 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                   (value) => widget.state.setMoonPhases(value),
                   reason: strings.moonPhasesHint,
                 ),
+                // Date lines (025): the second app-wide switch, right after
+                // the moon phases.
+                _subChartHeader(
+                  strings.dateLinesTitle,
+                  const Key('date-lines-switch'),
+                  widget.state.dateLines,
+                  (value) => widget.state.setDateLines(value),
+                  reason: strings.dateLinesHint,
+                ),
                 const Divider(height: 32),
                 _subChartHeader(
                   strings.volumeTitle,

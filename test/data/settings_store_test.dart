@@ -490,6 +490,29 @@ void main() {
     });
   });
 
+  group('date lines (025)', () {
+    test('saved and read back under dateLines', () async {
+      expect(await SettingsStore().loadDateLines(), isNull);
+      await SettingsStore().saveDateLines(true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('dateLines'), isTrue);
+      expect(await SettingsStore().loadDateLines(), isTrue);
+      await SettingsStore().saveDateLines(false);
+      expect(await SettingsStore().loadDateLines(), isFalse);
+    });
+
+    test('a value that is not a bool reads as null', () async {
+      for (final Object stored in ['true', 1, 0.5]) {
+        SharedPreferences.setMockInitialValues({'dateLines': stored});
+        expect(
+          await SettingsStore().loadDateLines(),
+          isNull,
+          reason: 'stored $stored',
+        );
+      }
+    });
+  });
+
   group('coin icons (017)', () {
     const svg =
         '<svg xmlns="http://www.w3.org/2000/svg"><path d="M0 0"/></svg>';

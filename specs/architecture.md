@@ -67,8 +67,8 @@ flowchart TB
     pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013);<br/>moon phase marks under the candles, moonMarks() (023)"]
-    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default;<br/>the app-wide moon phase switch (023)"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013);<br/>moon phase marks under the candles, moonMarks() (023);<br/>dashed date lines through every pane, dateLines() (025)"]
+    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default;<br/>the app-wide moon phase (023) and date line (025) switches"]
     avatar["CoinAvatar (017)<br/>coin icon or letter badge at a fixed size,<br/>source mark at the bottom-right (lists, search);<br/>rebuilds only for its own coin"]
   end
 
@@ -79,7 +79,7 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023)"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023),<br/>date lines on / off, app-wide (025)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
@@ -134,6 +134,7 @@ flowchart TB
     sourceM["MarketSource (binance, bybit, hyperliquid, coinbase) / MarketKind (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
     listingM["Market / Listing (pure, 018)<br/>listing key, parse(), of(), coin per market, iconCoinOf()"]
     moonM["MoonPhase / MoonPhaseEvent, moonPhaseEvents() / moonPhaseIn() (pure, 023)<br/>new and full moons in UTC: Meeus ch. 49 minus ΔT, on the device"]
+    periodM["DatePeriod, datePeriodFor() / periodStarts() (pure, 025)<br/>UTC day, Monday week, month, year starts by calendar arithmetic"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
@@ -254,6 +255,7 @@ flowchart TB
   cc --> frame
   painter --> frame
   painter -- "marks of the visible span (023)" --> moonM
+  painter -- "period starts of the visible span (025)" --> periodM
   cc -- "phase of the crosshair candle (legend, 023)" --> moonM
   cc -- "moved range (view state, never stored)" --> pricePan
   frame --> pricePan
@@ -728,7 +730,9 @@ The default setup and the other symbols never change through a mutator. Every in
 
 The moon phase switch (023) in the same sheet is not part of any setup: `setMoonPhases(on)` changes one app-wide value,
 notifies (every open `ChartScreen` passes it to `CandleChart.moonPhases`) and writes the key `moonPhases`; an unchanged
-value neither notifies nor writes, and "Reset this chart" / "Make default" never touch it.
+value neither notifies nor writes, and "Reset this chart" / "Make default" never touch it. The date line switch
+(`date-lines-switch`, 025) right after it follows the same pattern: `setDateLines(on)`, `CandleChart.showDateLines`,
+the key `dateLines`.
 
 The stablecoin switch (`stablecoin-switch`, after MVRV Z) and its form (`stablecoin-form`: issued / redeemed or net,
 shown only while on) are part of the symbol's setup (024): both call `setStablecoins(symbol, config)`, which follows the
@@ -791,7 +795,8 @@ flowchart TD
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
   B2 --> C["ChartFrame (009): price range fitted to candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count), or the moved range when the user dragged the price pane (priceRange, 022);<br/>yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → moon phase marks when on (023: moonMarks(), new / full moons of the<br/>visible span from the first candle, empty area included, at xOfTime(), discs / rings 8 px above the pane bottom) →<br/>candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
+  D --> D2["Date lines when on (025: dateLines(), period starts of the interval's period (day / Monday week /<br/>month / year, UTC) from the first candle's start to the right plot edge, empty area included, at xOfTime()<br/>clamped to the plot width; dashed 4 / 4, 1 px, text colour at 35 %, from the top of the plot to the bottom of the<br/>last pane, all in one drawRawPoints() call before the pane clips, so behind everything below)"]
+  D2 --> E["Price pane (clipped): band fill → moon phase marks when on (023: moonMarks(), new / full moons of the<br/>visible span from the first candle, empty area included, at xOfTime(), discs / rings 8 px above the pane bottom) →<br/>candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
@@ -1214,6 +1219,8 @@ classDiagram
     +setLanguage(language) Future~bool~
     +bool moonPhases
     +setMoonPhases(on) Future~bool~
+    +bool dateLines
+    +setDateLines(on) Future~bool~
     +List~WatchGroup~ groups
     +ListId shownList
     -Map _sorts
@@ -1280,6 +1287,8 @@ classDiagram
     +saveLanguage(language) Future
     +loadMoonPhases() Future
     +saveMoonPhases(on) Future
+    +loadDateLines() Future
+    +saveDateLines(on) Future
     +loadDefaultSetup() Future
     +saveDefaultSetup(setup) Future
     +loadLegacySetup() Future~IndicatorSetup~
@@ -1758,6 +1767,12 @@ classDiagram
     +moonMarkInset$ double
     +frame(size) ChartFrame
     +moonMarks(size) List
+    +bool showDateLines
+    +dateLineDash$ double
+    +dateLineGap$ double
+    +dateLineWidth$ double
+    +Color dateLineColor
+    +dateLines(size) List
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
     +strokeOf(drawing, selected)$ record
@@ -1934,6 +1949,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
 | `moonPhases` | `bool` | Moon phase marks on every chart (023); written by `setMoonPhases()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the phase moments are computed, never stored |
+| `dateLines` | `bool` | Date lines on every chart (025); written by `setDateLines()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the period starts are computed, never stored |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
@@ -2184,3 +2200,15 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   stay readable at 1 000 candles; about 0.5 ms more per paint on 1 000 candles (limit 1 ms), after the axis range
   stopped building the stacked segments of every visible candle on each of its three calls per paint. The stablecoin and MVRV Z
   legends both credit Coin Metrics. See [024-stablecoin-supply-flows](024-stablecoin-supply-flows/plan.md).
+- 2026-12-08 (025): vertical date lines. A faint dashed line at every period start in view, through the price pane
+  and every sub-pane: days on 15m and 1h charts, Monday weeks on 4h, months on 1d, years on 1w, all in UTC. The starts
+  come from `lib/models/date_period.dart` (`periodStarts()`: truncation, then calendar arithmetic, never fixed
+  durations for months and years); the painter asks for the visible span on every paint (`dateLines()`, shared with the
+  tests, from the first candle's start to the right plot edge with both edges included) and places each line at
+  `xOfTime()` like drawings, so a January 1st inside a weekly candle lands inside it and the empty area has its lines.
+  All dashes go into one `drawRawPoints()` call right after the grid and the pane separators and before the per-pane
+  clips, so the lines reach every pane and stay behind everything; about 0.02-0.06 ms per paint on 1 000 candles
+  (limit 1 ms). While a new interval loads over the previous interval's candles the lines already follow the chosen
+  interval, as drawings and moon marks do. One app-wide switch after the moon phase switch, stored under `dateLines`,
+  outside `IndicatorSetup` (owner's answer); no labels. The hand-placed vertical line tool is a later feature. See
+  [025-vertical-date-lines](025-vertical-date-lines/plan.md).

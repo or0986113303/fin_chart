@@ -1152,3 +1152,41 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Owner: try the sub-pane on the web build or a device and review the Traditional Chinese texts.
 3. The remaining request of 2026-12-07 as its own feature: vertical date lines. The owner started 024 ahead of it, so
    the 2026-12-07 note calling 024 "the last of the four requests" is wrong: vertical date lines are still open.
+
+## 2026-12-08 Vertical date lines (025)
+
+**Done**
+- The whole branch `025-vertical-date-lines`: the automatic half of the 2026-12-07 request "vertical lines by date";
+  the owner split it into these separators and a later hand-placed vertical line tool, and chose the period by
+  interval and one app-wide switch.
+- Documents: spec, plan, research D1-D8, data model, contract (D1-D5, P1-P6, S1-S6, M1), quickstart, dual design
+  documents (`5cbc17c`). `/speckit-analyze` found six issues, none critical or high (the lines while a new interval
+  loads, FR-004 wording, `dateLineColor` naming, the text tests missing from the plan, a sub-pixel overshoot at the
+  right edge, one oversized test task); all fixed, a second round clean (`2ff9ce2`).
+- Implementation (26 tasks): `lib/models/date_period.dart` (`DatePeriod`, `datePeriodFor()`, `periodStarts()` by
+  calendar arithmetic); `CandleChartPainter.showDateLines` / `dateLines()` / dash, gap, width and colour, painted as one
+  `drawRawPoints()` call after the grid and the pane separators and before the per-pane clips, x clamped to the plot;
+  `CandleChart.showDateLines`; `AppState.dateLines` / `setDateLines()` and the `dateLines` key; the
+  `date-lines-switch` row after the moon phase switch; `dateLinesTitle` / `dateLinesHint` in both languages.
+- Tests: `date_period_test` (22), `date_lines_test` (20, P1-P6), `date_lines_flow_test` (5, incl. the interval switch
+  while loading), `date_lines_perf_test` (5 intervals), new groups in `settings_store_test`, `app_state_test`,
+  `app_strings_test`.
+- Documents updated: `specs/architecture.md` (diagrams, flows, classes, stored data, decision log), `CLAUDE.md`,
+  `README.md`, `specs/README.md`; format comparison filled (verdict: the Spec Kit documents predicted the scope
+  exactly), `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T003, T010, T020), integration tests on the emulator and in
+  headless Chrome included; date line cost 0.02-0.06 ms per paint on 1 000 candles (limit 1 ms). The final run (T026)
+  follows this note; the assertion report lists no changed assertion.
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips: a few English messages between tool calls (restated in Chinese); an `// ignore:` written into a new
+  test and removed in the next edit; two wrong assumptions in new tests (a paint's colour compared as a `Color`; the
+  fake repository's candles taken to follow the interval), fixed by correcting the tests' premises, not by loosening
+  existing checks.
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the lines on the web build or a device and review the Traditional Chinese texts (`dateLinesTitle` and `dateLinesHint` of
+   `AppStringsZhHant`).
+3. The other half of the request as its own feature: a hand-placed vertical line drawing tool.

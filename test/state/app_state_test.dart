@@ -1299,6 +1299,72 @@ void main() {
     });
   });
 
+  group('date lines (025)', () {
+    test('off by default', () async {
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('a change notifies once, is stored and kept by a restart', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setDateLines(true), isTrue);
+      expect(state.dateLines, isTrue);
+      expect(notified, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('dateLines'), isTrue);
+      expect((await loadState()).dateLines, isTrue);
+
+      expect(await state.setDateLines(false), isTrue);
+      expect(notified, 2);
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('the same value neither notifies nor writes', () async {
+      final state = await loadState();
+      await state.setDateLines(true);
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setDateLines writes again.
+      await prefs.setString('dateLines', 'marker');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setDateLines(true), isTrue);
+      expect(notified, 0);
+      expect(prefs.getString('dateLines'), 'marker');
+    });
+
+    test('a stored value that is not a bool reads as off', () async {
+      SharedPreferences.setMockInitialValues({'dateLines': 'yes'});
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('reset, make default and the moon phase switch leave it alone',
+        () async {
+      final state = await loadState();
+      state.openSymbol('BTCUSDT');
+      await state.setDateLines(true);
+      await state.resetSymbol('BTCUSDT');
+      expect(state.dateLines, isTrue);
+      await state.makeDefault('BTCUSDT');
+      expect(state.dateLines, isTrue);
+      await state.setMoonPhases(true);
+      await state.setMoonPhases(false);
+      expect(state.dateLines, isTrue);
+      expect((await loadState()).dateLines, isTrue);
+    });
+
+    test('the moon phase switch is independent of it', () async {
+      final state = await loadState();
+      await state.setDateLines(true);
+      expect(state.moonPhases, isFalse);
+      await state.setDateLines(false);
+      await state.setMoonPhases(true);
+      expect(state.dateLines, isFalse);
+    });
+  });
+
   test('notifies listeners on change', () async {
     final state = await loadState();
     var notified = 0;

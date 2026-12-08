@@ -150,6 +150,13 @@ abstract class AppStrings {
   /// The hint under the moon phase switch: the setting is app-wide.
   String get moonPhasesHint;
 
+  /// The title of the date lines switch in the indicator sheet (025).
+  String get dateLinesTitle;
+
+  /// The hint under the date lines switch: the period follows the interval
+  /// and the setting is app-wide.
+  String get dateLinesHint;
+
   /// The MVRV Z-Score sub-pane while its values load.
   String get mvrvLoading;
 
