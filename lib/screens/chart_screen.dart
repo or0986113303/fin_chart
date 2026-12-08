@@ -399,69 +399,87 @@ class _ChartScreenState extends State<ChartScreen> {
             .drawingsFor(widget.symbol)
             .where((d) => d.id == selectedId)
             .firstOrNull;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4),
-      child: Row(
-        children: [
-          IconButton(
-            key: const Key('tool-hline'),
-            tooltip: strings.toolHorizontalLine,
-            isSelected: _tool == DrawingTool.hline,
-            icon: const Icon(Icons.horizontal_rule),
-            onPressed: () => _toggleTool(DrawingTool.hline),
-          ),
-          IconButton(
-            key: const Key('tool-trend'),
-            tooltip: strings.toolTrendLine,
-            isSelected: _tool == DrawingTool.trend,
-            icon: const Icon(Icons.trending_up),
-            onPressed: () => _toggleTool(DrawingTool.trend),
-          ),
-          IconButton(
-            key: const Key('tool-fib'),
-            tooltip: strings.toolFibonacci,
-            isSelected: _tool == DrawingTool.fib,
-            icon: const Icon(Icons.format_line_spacing),
-            onPressed: () => _toggleTool(DrawingTool.fib),
-          ),
-          IconButton(
-            key: const Key('tool-text'),
-            tooltip: strings.toolText,
-            isSelected: _tool == DrawingTool.text,
-            icon: const Icon(Icons.text_fields),
-            onPressed: () => _toggleTool(DrawingTool.text),
-          ),
-          const Spacer(),
-          if (selected is TextNote)
+    // Compact buttons: five tools and up to three actions fit a 360 px phone
+    // (026 research D7).
+    return IconButtonTheme(
+      data: IconButtonThemeData(
+        style: IconButton.styleFrom(visualDensity: VisualDensity.compact),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4),
+        child: Row(
+          children: [
             IconButton(
-              key: const Key('drawing-edit'),
-              tooltip: strings.noteEditTitle,
-              icon: const Icon(Icons.edit_outlined),
-              onPressed: _editSelectedNote,
+              key: const Key('tool-hline'),
+              tooltip: strings.toolHorizontalLine,
+              isSelected: _tool == DrawingTool.hline,
+              icon: const Icon(Icons.horizontal_rule),
+              onPressed: () => _toggleTool(DrawingTool.hline),
             ),
-          // Only lines carry alerts (011 research D1).
-          if (selected is LineDrawing)
             IconButton(
-              key: const Key('drawing-alert'),
-              tooltip: strings.alert,
-              icon: const Icon(Icons.notifications_outlined),
-              onPressed: _openAlertSheet,
+              key: const Key('tool-trend'),
+              tooltip: strings.toolTrendLine,
+              isSelected: _tool == DrawingTool.trend,
+              icon: const Icon(Icons.trending_up),
+              onPressed: () => _toggleTool(DrawingTool.trend),
             ),
-          if (selected != null)
             IconButton(
-              key: const Key('drawing-style'),
-              tooltip: strings.drawingStyleTooltip,
-              icon: const Icon(Icons.palette_outlined),
-              onPressed: _openStyleSheet,
+              key: const Key('tool-fib'),
+              tooltip: strings.toolFibonacci,
+              isSelected: _tool == DrawingTool.fib,
+              icon: const Icon(Icons.format_line_spacing),
+              onPressed: () => _toggleTool(DrawingTool.fib),
             ),
-          if (_selectedDrawingId != null)
             IconButton(
-              key: const Key('drawing-delete'),
-              tooltip: strings.deleteDrawing,
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _deleteSelected,
+              key: const Key('tool-text'),
+              tooltip: strings.toolText,
+              isSelected: _tool == DrawingTool.text,
+              icon: const Icon(Icons.text_fields),
+              onPressed: () => _toggleTool(DrawingTool.text),
             ),
-        ],
+            // The horizontal line's glyph turned upright (026 research D6).
+            IconButton(
+              key: const Key('tool-vline'),
+              tooltip: strings.toolVerticalLine,
+              isSelected: _tool == DrawingTool.vline,
+              icon: const RotatedBox(
+                quarterTurns: 1,
+                child: Icon(Icons.horizontal_rule),
+              ),
+              onPressed: () => _toggleTool(DrawingTool.vline),
+            ),
+            const Spacer(),
+            if (selected is TextNote)
+              IconButton(
+                key: const Key('drawing-edit'),
+                tooltip: strings.noteEditTitle,
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: _editSelectedNote,
+              ),
+            // Only lines carry alerts (011 research D1).
+            if (selected is LineDrawing)
+              IconButton(
+                key: const Key('drawing-alert'),
+                tooltip: strings.alert,
+                icon: const Icon(Icons.notifications_outlined),
+                onPressed: _openAlertSheet,
+              ),
+            if (selected != null)
+              IconButton(
+                key: const Key('drawing-style'),
+                tooltip: strings.drawingStyleTooltip,
+                icon: const Icon(Icons.palette_outlined),
+                onPressed: _openStyleSheet,
+              ),
+            if (_selectedDrawingId != null)
+              IconButton(
+                key: const Key('drawing-delete'),
+                tooltip: strings.deleteDrawing,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _deleteSelected,
+              ),
+          ],
+        ),
       ),
     );
   }

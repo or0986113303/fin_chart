@@ -304,6 +304,9 @@ abstract class AppStrings {
   String get toolTrendLine;
   String get toolFibonacci;
   String get toolText;
+
+  /// The vertical line drawing tool (026).
+  String get toolVerticalLine;
   String get deleteDrawing;
 
   /// Title of the note dialog when placing a note.

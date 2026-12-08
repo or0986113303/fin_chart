@@ -590,6 +590,7 @@ void main() {
       FibRetracement(
           id: 'd3', first: point(20, 60000), second: point(22, 50000)),
       TextNote(id: 'd4', at: point(23, 55000), text: 'note'),
+      VerticalLine(id: 'd5', time: utc(21, 6)),
     ];
 
     test('the kind matches the JSON type', () {
@@ -674,6 +675,92 @@ void main() {
       expect(fib.withEnd(0, point(19, 61000)).style, red);
       final note = drawings[3].withStyle(red) as TextNote;
       expect(note.withText('other').style, red);
+    });
+  });
+
+  group('vertical line (026, V1-V3)', () {
+    final at = DateTime.utc(2024, 11, 5, 13);
+    final red = DrawingStyle(color: drawingColors[2], size: 3);
+
+    test('JSON round trip without and with a style (V1)', () {
+      final line = VerticalLine(id: 'd5', time: at);
+      expect(line.toJson(), {
+        'id': 'd5',
+        'type': 'vline',
+        't': at.millisecondsSinceEpoch,
+      });
+      expect(Drawing.fromJson(line.toJson()), line);
+
+      final styled = line.withStyle(red);
+      expect(styled.toJson()['style'], red.toJson());
+      expect(Drawing.fromJson(styled.toJson()), styled);
+    });
+
+    test('the time is UTC to the millisecond, also from local time (V1)', () {
+      final line = VerticalLine(id: 'd5', time: at.toLocal());
+      expect(line.time.isUtc, isTrue);
+      expect(line.time, at);
+      expect(line, VerticalLine(id: 'd5', time: at));
+      final ms = DateTime.utc(2024, 11, 5, 13, 0, 0, 123);
+      expect(
+        (Drawing.fromJson(VerticalLine(id: 'd5', time: ms).toJson())!
+                as VerticalLine)
+            .time,
+        ms,
+      );
+    });
+
+    test('an unreadable moment skips the entry (V2)', () {
+      for (final Object? t in [null, '1730811600000', 1.5, true]) {
+        expect(
+          Drawing.fromJson({'id': 'd5', 'type': 'vline', 't': t}),
+          isNull,
+          reason: 't = $t',
+        );
+      }
+    });
+
+    test('an unreadable style takes the default; an alert is ignored (V2)', () {
+      final json = {
+        'id': 'd5',
+        'type': 'vline',
+        't': at.millisecondsSinceEpoch,
+        'style': 'red',
+        'alert': waiting.toJson(),
+      };
+      final line = Drawing.fromJson(json)!;
+      expect(line, VerticalLine(id: 'd5', time: at));
+      expect(line.style, DrawingStyle.lineDefault);
+      expect(line.alert, isNull);
+    });
+
+    test('kind, alert, validity, moves and copies (V3)', () {
+      final line = VerticalLine(id: 'd5', time: at);
+      expect(line.kind, DrawingKind.vline);
+      expect(line.alert, isNull);
+      expect(line.isValid, isTrue);
+      expect(line, isNot(isA<LineDrawing>()));
+      expect(
+        line.moveBy(const Duration(hours: 3), 250),
+        VerticalLine(id: 'd5', time: at.add(const Duration(hours: 3))),
+      );
+      expect(line.withStyle(red), VerticalLine(id: 'd5', time: at, style: red));
+      expect(line.withId('d9'), VerticalLine(id: 'd9', time: at));
+      expect(
+        DrawingStyle.defaultFor(DrawingKind.vline),
+        DrawingStyle.lineDefault,
+      );
+      expect(line.style, DrawingStyle.lineDefault);
+    });
+
+    test('ids count vertical lines', () {
+      expect(
+        nextDrawingId([
+          const HorizontalLine(id: 'd2', price: 1),
+          VerticalLine(id: 'd7', time: at),
+        ]),
+        'd8',
+      );
     });
   });
 }

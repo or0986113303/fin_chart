@@ -53,6 +53,14 @@ void main() {
     });
   });
 
+  group('vertical line tool text (026)', () {
+    test('the tool name in both languages', () {
+      expect(en.toolVerticalLine, 'Vertical line');
+      expect(zh.toolVerticalLine, isNotEmpty);
+      expect(zh.toolVerticalLine, isNot(en.toolVerticalLine));
+    });
+  });
+
   group('date line texts (025)', () {
     test('the switch title and hint in both languages', () {
       expect(en.dateLinesTitle, 'Date lines');

@@ -321,8 +321,9 @@ lib/
                                  withAlert()) ← HorizontalLine (snapped price) / TrendLine (a.time ≤ b.time, equal times invalid); FibRetracement
                                  (first / second kept in the order set, levels of fibRatios, non-positive left out, equal times invalid) and TextNote
                                  (at, text: trimmed, ≤ TextNote.maxLength 100 user-perceived characters via package:characters, withText()), never an
-                                 alert; id `d<n>` (nextDrawingId(), gaps not reused), moveBy() / withEnd() (a line's alert side is decided anew),
-                                 JSON types hline / trend / fib / text (unreadable alert dropped, line kept), pure;
+                                 alert; VerticalLine (026: time UTC, no price, never an alert, always valid, moveBy() moves the time only);
+                                 id `d<n>` (nextDrawingId(), gaps not reused), moveBy() / withEnd() (a line's alert side is decided anew),
+                                 JSON types hline / trend / fib / text / vline (`t` UTC ms; unreadable alert dropped, line kept), pure;
                                  DrawingKind (= JSON type) and DrawingStyle (013: color from drawingColors = drawing blue + IndicatorConfig.palette,
                                  size step 0–3 → lineWidths 1.2 / 2 / 3 / 4 or noteFontSizes 10 / 12 / 14 / 18; defaultFor(kind), lines size 0, notes
                                  size 1); Drawing.kind / style / withStyle(); JSON "style" only when not the kind's default, unreadable parts default
@@ -461,7 +462,8 @@ lib/
   screens/chart_screen.dart      the chart of one listing key: its market's repository from the hub and the source symbol for the CandleFeed (018);
                                  interval switch (15m/1h/4h/1d/1w), owns a CandleFeed (paused while the app is hidden), computes indicators from
                                  setupFor(symbol) and passes them to CandleChart with the remembered view; saves views (not while loading);
-                                 not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text; drawing-alert sheet for lines,
+                                 not-live indication; drawing tool row (tool-hline / tool-trend / tool-fib / tool-text / tool-vline (026, the
+                                 horizontal_rule glyph turned upright), compact buttons so 5 tools + 3 actions fit 360 px; drawing-alert sheet for lines,
                                  drawing-edit for notes, drawing-style → _StyleSheet (style-sheet, style-color-<i>, style-size-<i>; 013),
                                  drawing-delete; choosing a tool clears the selection), _NoteDialog (note-field ≤ 100, note-save / note-cancel),
                                  alerts-button; newDrawingStyle = drawingStyleFor(tool.kind) for the preview;
@@ -472,8 +474,9 @@ lib/
                                  line (chart-source-icon, sourceAndKind(source as is, translated market kind))
   screens/alerts_screen.dart     `/alerts`: every alert of every listing, titled titleOf(key) (type, level now, once / every time, state), switch and
                                  menu per row (alert-row-<KEY>-<id>), notifications-off banner
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text
-                                 (each with its DrawingKind), newDrawingStyle (preview style, 013),
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text /
+                                 vline (each with its DrawingKind; vline places VerticalLine(slotStartAt(x)) and a move snaps per slot, 026),
+                                 newDrawingStyle (preview style, 013),
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove;
                                  moved price range _movedRange with PricePan _pan and pointer tracking (a gesture with two pointers never
                                  moves prices), the price-fit button (cached instance, shown while moved; 022); moonPhases (023): the legend's
@@ -498,7 +501,9 @@ lib/
                                  press, moves the range shown then by the whole vertical distance; cancel()), pure (022)
   widgets/chart_frame.dart       ChartFrame: price range (fitted, or priceRange when moved, 022; drawings never count), yOf / priceAt, xOfIndex, xOfTime / timeAt (interpolated between candle
                                  starts, extrapolated by the interval), slotEnd(i) (next candle start or start + interval, 023), inPricePane; noteSize / noteRect() (note box: left edge at the anchor, centred,
-                                 shifted left at the plot edge); hitDrawing() (12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
+                                 shifted left at the plot edge); slotStartAt(x) (the candle start under x, extrapolated by the interval outside the
+                                 candles, 026), inPlot(); hitDrawing() (null outside the plot; vertical lines first, in every pane, then the other kinds
+                                 in the price pane only, 026; 12 px, last drawn wins; Fibonacci points 0 / 1, levels in the time span,
                                  joining line; notes inside the box + 4 px or at the anchor), pure
   widgets/chart_viewport.dart    ChartViewport (visible, offset; clamp / pan / zoom / follow / indexAt; remember() / restore() ↔ RememberedView), pure
   widgets/coin_avatar.dart       CoinAvatar (017; symbol holds the listing key, the coin from iconCoinOf(), the source mark from its market, 018):
@@ -567,7 +572,13 @@ test/
   widget/watchlist_icons_perf_test.dart  SC-001 / SC-002 (017): 200 rows, ≤ 1 ms more per row built or scrolled with icons than with badges,
                                  live updates within 10 %, also with stored icons and a failing service
   widget/chart_viewport_test.dart  ChartViewport limits, follow and indexAt
-  widget/chart_frame_test.dart   ChartFrame range (fitted and moved, 022), price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect
+  widget/chart_frame_test.dart   ChartFrame range (fitted and moved, 022), price / time mapping, hitDrawing (lines, Fibonacci, notes), noteRect;
+                                 slotStartAt(), inPlot(), vertical lines hit in every pane and before other kinds (026)
+  widget/vertical_line_test.dart  026 P1-P6: lines through every pane above the pane contents, every interval and zoom, inside a longer candle,
+                                 before the first candle, selected look, the time axis label and its edges, nothing else changes (TestRecordingCanvas)
+  widget/vertical_line_flow_test.dart  026 F1-F8: two taps place a line on a slot start (also both empty areas), every interval / restart / no
+                                 other listing, following pans / zooms / live candles, select and drag (one slot at a time) in the price pane and a
+                                 sub-pane, sub-pane gestures away from lines, style and remembered style, delete, both languages, the row at 360 px
   widget/price_pan_test.dart     PriceRange, movePriceRange() (direction, scale, limits L1–L4, tiny prices), PricePan (threshold, activation,
                                  cancel) (022)
   widget/price_pan_flow_test.dart  022 flows: vertical drags, sideways wobble, pans / wheel / pinch / live updates keep a moved range, two
@@ -709,6 +720,9 @@ Principles (architecture conventions; the general principles are in the constitu
   tool the gestures stay as before; a drag moves a drawing only when the pointer went down on the selected one. Only lines carry alerts
   (011): the alert lives inside a `LineDrawing`, and the alert code (`alertLevel()`, `alertDrawings`, `setAlert()` / `deleteAlert()` /
   `updateAlert()`) takes lines only, so a new kind without alerts extends `Drawing` directly and a new line kind extends `LineDrawing`.
+  Drawings live in the price pane (painted inside its clip, hit there only), with one exception (026): `VerticalLine` spans every pane, is
+  painted in a pass of its own after the sub-panes and is hit by `hitDrawing()` anywhere in the plot, before the other kinds. A future
+  kind meant for every pane follows it; every other kind keeps to the price pane.
   A drawing whose size comes from text layout (a note box) is measured by the painter and passed into `ChartFrame` (`noteSize` →
   `noteRect()`), used by painting and hit tests alike; labels go through `CandleChartPainter.labelLayout()` (cached). Dialogs for drawings
   belong to `ChartScreen` (`onPlaceNote` → `_NoteDialog`); `CandleChart` only reports gestures. Only `AlertMonitor` evaluates alerts (pure `alertLevel()` / `evaluateAlert()` in `lib/models/alert.dart`) and writes them back
@@ -865,10 +879,13 @@ Done: `024-stablecoin-supply-flows` (daily USDT and USDC issuance and redemption
 redeemed or net, stacked bars in two colours, loading and retry in the legend; the MVRV Z legend credits Coin Metrics too).
 
 Done: `025-vertical-date-lines` (faint dashed lines at every UTC day, Monday week, month or year start by interval, through every pane
-behind everything, the empty area included; one app-wide switch). The hand-placed vertical line drawing tool is still open.
+behind everything, the empty area included; one app-wide switch).
+
+Done: `026-vertical-line-tool` (a hand-placed vertical line per symbol at a candle start, through every pane, selected and moved one
+candle at a time in any pane, styled, labelled on the time axis; the drawing row made compact for narrow phones).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z and stablecoin flows are done).
-2. More drawing tools (vertical lines, rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
+2. More drawing tools (rays, channels; Fibonacci, text, vertical lines and styles are done) and alert conditions beyond lines.
 3. Further markets (stocks, other exchanges): each a `MarketRepository` plus a `Market` value and its source icon.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.

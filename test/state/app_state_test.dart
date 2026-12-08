@@ -1299,6 +1299,47 @@ void main() {
     });
   });
 
+  group('vertical lines (026)', () {
+    test('addDrawing applies the remembered vline style', () async {
+      final state = await loadState();
+      const red = DrawingStyle(color: 0xFFE91E63, size: 2);
+      final first = await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 5)),
+      );
+      expect(first!.style, DrawingStyle.lineDefault);
+      await state.setDrawingStyle('BTCUSDT', first.id, red);
+      expect(state.drawingStyleFor(DrawingKind.vline), red);
+      final second = await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 6)),
+      );
+      expect(second!.style, red);
+      // The other kinds keep their own remembered style.
+      expect(
+        state.drawingStyleFor(DrawingKind.hline),
+        DrawingStyle.lineDefault,
+      );
+    });
+
+    test('alertDrawings never lists a vertical line', () async {
+      final state = await loadState();
+      final line = await state.addDrawing(
+        'BTCUSDT',
+        const HorizontalLine(price: 51000),
+      );
+      await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 5)),
+      );
+      await state.setAlert('BTCUSDT', line!.id, AlertRepeat.once);
+      expect(
+        [for (final a in state.alertDrawings) a.drawing.id],
+        [line.id],
+      );
+    });
+  });
+
   group('date lines (025)', () {
     test('off by default', () async {
       expect((await loadState()).dateLines, isFalse);
@@ -1920,8 +1961,10 @@ void main() {
         DrawingKind.trend: green,
         DrawingKind.fib: const DrawingStyle(color: 0xFFE91E63, size: 1),
         DrawingKind.text: const DrawingStyle(color: 0xFF4CAF50, size: 3),
+        DrawingKind.vline: const DrawingStyle(color: 0xFFE91E63, size: 2),
       };
       final drawings = <DrawingKind, Drawing>{
+        DrawingKind.vline: VerticalLine(time: DateTime.utc(2024, 11, 3)),
         DrawingKind.hline: const HorizontalLine(price: 51000),
         DrawingKind.trend: trend,
         DrawingKind.fib: FibRetracement(

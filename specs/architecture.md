@@ -63,7 +63,7 @@ flowchart TB
 
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move,<br/>preview in newDrawingStyle (013)"]
-    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing();<br/>fitted or moved price range (priceRange, 022)"]
+    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()<br/>(vertical lines in every pane, 026), slotStartAt() / inPlot() (026);<br/>fitted or moved price range (priceRange, 022)"]
     pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
@@ -129,7 +129,7 @@ flowchart TB
     dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
     sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
-    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
+    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, VerticalLine (026), ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
     sourceM["MarketSource (binance, bybit, hyperliquid, coinbase) / MarketKind (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
     listingM["Market / Listing (pure, 018)<br/>listing key, parse(), of(), coin per market, iconCoinOf()"]
@@ -803,7 +803,8 @@ flowchart TD
   H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null) /<br/>_paintStablecoins (024: zero line, stablecoinBars() stacked per candle, USDT first,<br/>issuance up and redemption down or the signed net, one path per coin in its colour)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
+  F -- no --> V["Vertical lines (026: verticalLines(), drawings of that kind within the plot ± their stroke, at xOfTime();<br/>one solid line each from the top of the plot to the bottom of the last pane under one clip of the plot,<br/>strokeOf() colour and width, a handle in the price pane when selected; above every pane's contents)"]
+  V --> K["Last price label, time labels (candles only),<br/>vertical line labels (026: verticalLabelRect(), a 16 px box in the line colour with formatTime() of its<br/>moment, centred and kept inside the plot width),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
 ```
 
 ### Placing and moving a drawing
@@ -817,7 +818,7 @@ sequenceDiagram
   participant AS as AppState
   participant SS as SettingsStore
 
-  U->>CS: tool-hline / tool-trend / tool-fib / tool-text (toggle)
+  U->>CS: tool-hline / tool-trend / tool-fib / tool-text / tool-vline (toggle; compact row, 026)
   CS->>CC: tool, newDrawingStyle = drawingStyleFor(tool.kind) (013)
   U->>CC: tap in the price pane
   CC->>F: painter.frame(size): priceAt(y), timeAt(x)
@@ -829,6 +830,8 @@ sequenceDiagram
     CC->>CS: onPlace(TrendLine(a, b)) (equal moments refused)
   else Fibonacci, second tap
     CC->>CS: onPlace(FibRetracement(first, second)) in the order set<br/>(at the first point's moment: keeps waiting)
+  else vertical line (026)
+    CC->>CS: onPlace(VerticalLine(slotStartAt(x))): the start of the candle slot under the tap,<br/>extrapolated by the interval left of the first and right of the newest candle
   else text note
     CC->>CS: onPlaceNote(point)
     CS->>U: _NoteDialog (note-field, at most 100 characters, note-save / note-cancel)
@@ -837,10 +840,10 @@ sequenceDiagram
   CS->>AS: addDrawing(symbol, drawing) → d<n> in drawingStyleFor(kind) (013); tool put away
   AS->>SS: saveDrawings(symbol) → drawings.SYMBOL
   U->>CC: tap without a tool
-  CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins)
+  CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins; vertical lines first and in every pane, the<br/>other kinds in the price pane only, 026)
   CC->>CS: onSelect(id or null)
-  U->>CC: drag starting on the selected drawing (decided at pointer down)
-  Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor; any other drag pans as before
+  U->>CC: drag starting on the selected drawing (decided at pointer down; a vertical line in any pane)
+  Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor, a vertical line one slot at a time (slotStartAt(line x + finger dx), 026);<br/>any other drag pans as before
   U->>CC: any other one-pointer drag starting in the price pane rows (price axis included, 022)
   Note over CC: PricePan: past 10 px vertically from the press, the range shown then moves by the whole<br/>vertical distance (prices follow the pointer); the horizontal part pans as before; a second pointer<br/>ends it for the gesture; sub-panes and the time axis never move prices.<br/>price-fit (shown while moved) or a load (viewResetCount) fits the range again
   CC->>CS: onMove(drawing) at the end of the drag
@@ -1061,6 +1064,10 @@ classDiagram
     +maxLength$ int
     +withText(text) TextNote
   }
+  class VerticalLine {
+    +DateTime time
+    +moveBy(dt, dp) VerticalLine
+  }
   class DrawingStyle {
     +int color
     +int size
@@ -1163,6 +1170,7 @@ classDiagram
   LineDrawing <|-- TrendLine
   Drawing <|-- FibRetracement
   Drawing <|-- TextNote
+  Drawing <|-- VerticalLine
   Drawing --> DrawingStyle
   AlertNotifier <|.. PluginAlertNotifier
   AlertNotifier <|.. UnsupportedAlertNotifier
@@ -1697,7 +1705,9 @@ classDiagram
     +xOfTime(t) double
     +timeAt(x) DateTime
     +slotEnd(i) DateTime
+    +slotStartAt(x) DateTime
     +inPricePane(p) bool
+    +inPlot(p) bool
     +noteSize Function
     +noteRect(note) Rect
     +PriceRange priceRange
@@ -1773,6 +1783,9 @@ classDiagram
     +dateLineWidth$ double
     +Color dateLineColor
     +dateLines(size) List
+    +verticalLines(size) List
+    +verticalLabelRect(size, line) Rect
+    +verticalLabelHeight$ double
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
     +strokeOf(drawing, selected)$ record
@@ -1942,7 +1955,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
 | `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run. Since 024 also `"stablecoins":{"enabled":false,"form":"issuedRedeemed"}` (`form` `issuedRedeemed` or `net`; an unknown form reads as the default) and `"stablecoins"` in `paneOrder` after `"mvrv"` (older setups get it appended); the stablecoin days live only in `StablecoinFeed` for the run |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
-| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert. Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
+| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert; since 026 also `{"id":"d5","type":"vline","t":<UTC ms>}` (no price, no alert; an unreadable `t` skips the entry; older builds skip the type). Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `drawingStyles` | JSON string (`"v": 1`) | `{"v":1,"trend":{"color":4293467747,"size":2}}`: the style last chosen per drawing kind (`hline`, `trend`, `fib`, `text`), app-wide (013); written by `setDrawingStyle()` when it changes; a kind never restyled is absent and uses its default. Missing, wrong version or unreadable: empty; an unreadable kind is left out |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
@@ -2212,3 +2225,14 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   interval, as drawings and moon marks do. One app-wide switch after the moon phase switch, stored under `dateLines`,
   outside `IndicatorSetup` (owner's answer); no labels. The hand-placed vertical line tool is a later feature. See
   [025-vertical-date-lines](025-vertical-date-lines/plan.md).
+- 2026-12-08 (026): the vertical line drawing tool. `VerticalLine` is a fifth drawing kind (`vline`: a UTC moment and a
+  style, no price) that extends `Drawing` directly, so the alert code excludes it by type. One tap of `tool-vline` on the
+  price pane places it at the start of the candle slot under the tap (`ChartFrame.slotStartAt()`, extrapolated by the
+  interval left of the first and right of the newest candle; owner's answers: snapped, allowed before the first candle);
+  a drag moves it one slot at a time. It is the one kind drawn and hit across every pane (owner's answer: selected in
+  any pane it crosses): painted in a pass of its own after the sub-panes under one clip of the plot, above every pane's
+  contents and above the 025 date lines, and tested first by `hitDrawing()`, which still limits the other kinds to the
+  price pane. Its moment is labelled on the time axis in its colour with `formatTime()`, the axis labels' own format,
+  which shows local time, so the label matches the axis under it while the stored moment stays UTC. The drawing row's
+  buttons became compact so five tools and three actions fit a 360 px phone. 50 lines with labels add about 0.25 ms per
+  paint on 1 000 candles (limit 2 ms). See [026-vertical-line-tool](026-vertical-line-tool/plan.md).

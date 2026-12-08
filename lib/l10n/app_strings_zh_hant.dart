@@ -302,6 +302,9 @@ final class AppStringsZhHant extends AppStrings {
   String get toolFibonacci => '斐波那契回撤';
   @override
   String get toolText => '文字';
+
+  @override
+  String get toolVerticalLine => '垂直線';
   @override
   String get deleteDrawing => '刪除繪圖';
   @override

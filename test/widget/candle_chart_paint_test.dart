@@ -252,4 +252,33 @@ void main() {
       reason: 'without: ${without.round()} us, with: ${with1.round()} us',
     );
   });
+
+  test(
+      'SC-003 (026): 50 vertical lines with their labels add at most 2 ms '
+      'per paint', () {
+    final data = candles();
+    final lines = [
+      for (var k = 0; k < 50; k++)
+        VerticalLine(
+          id: 'd${k + 1}',
+          time: t0.add(Duration(days: 890 + k * 2)),
+          style: DrawingStyle(
+            color: drawingColors[k % drawingColors.length],
+            size: k % lineWidths.length,
+          ),
+        ),
+    ];
+    final withLines = painterWith(data, lines);
+    expect(withLines.verticalLines(const Size(400, 700)), hasLength(50));
+    final without = averageMicros(painterWith(data, const []));
+    final with50 = averageMicros(withLines);
+    // Recorded in format-comparison.md (026).
+    debugPrint('SC-003 (026): without drawings ${without.round()} us, '
+        '50 vertical lines ${with50.round()} us');
+    expect(
+      with50 - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, with 50: ${with50.round()} us',
+    );
+  });
 }

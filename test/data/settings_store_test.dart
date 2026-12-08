@@ -490,6 +490,30 @@ void main() {
     });
   });
 
+  group('vertical lines (026)', () {
+    test('a vline entry round trips with the other drawings', () async {
+      final drawings = <Drawing>[
+        const HorizontalLine(id: 'd1', price: 51000),
+        VerticalLine(id: 'd2', time: DateTime.utc(2024, 11, 5, 13)),
+        VerticalLine(
+          id: 'd3',
+          time: DateTime.utc(2024, 11, 6),
+          style: const DrawingStyle(color: 0xFFE91E63, size: 2),
+        ),
+      ];
+      await SettingsStore().saveDrawings('BTCUSDT', drawings);
+      expect((await SettingsStore().loadDrawings())['BTCUSDT'], drawings);
+    });
+
+    test('drawingStyles keeps a vline style', () async {
+      const style = DrawingStyle(color: 0xFFE91E63, size: 3);
+      await SettingsStore().saveDrawingStyles({DrawingKind.vline: style});
+      expect(await SettingsStore().loadDrawingStyles(), {
+        DrawingKind.vline: style,
+      });
+    });
+  });
+
   group('date lines (025)', () {
     test('saved and read back under dateLines', () async {
       expect(await SettingsStore().loadDateLines(), isNull);
