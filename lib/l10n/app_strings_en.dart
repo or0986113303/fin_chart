@@ -314,6 +314,9 @@ final class AppStringsEn extends AppStrings {
   String get toolFibonacci => 'Fibonacci retracement';
   @override
   String get toolText => 'Text';
+
+  @override
+  String get toolVerticalLine => 'Vertical line';
   @override
   String get deleteDrawing => 'Delete drawing';
   @override

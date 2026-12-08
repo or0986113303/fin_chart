@@ -153,6 +153,29 @@ class ChartFrame {
       p.dy >= layout.priceTop &&
       p.dy <= layout.priceBottom;
 
+  /// Whether [p] lies in the plot area: every pane, left of the price axis
+  /// and above the time axis (026).
+  bool inPlot(Offset p) =>
+      p.dx >= 0 && p.dx <= chartWidth && p.dy >= 0 && p.dy <= layout.plotHeight;
+
+  /// The start of the candle slot under [x] (026 research D2): a candle's
+  /// start, or left of the first and right of the newest candle the slot
+  /// start extrapolated by [interval]. UTC.
+  DateTime slotStartAt(double x) {
+    final count = candles.length;
+    if (count == 0) {
+      return timeAt(x);
+    }
+    final i = _slotAt(x).floor();
+    if (i < 0) {
+      return candles.first.time.toUtc().add(interval * i);
+    }
+    if (i >= count) {
+      return candles.last.time.toUtc().add(interval * (i - (count - 1)));
+    }
+    return candles[i].time.toUtc();
+  }
+
   static int _us(DateTime t) => t.microsecondsSinceEpoch;
 
   double _slotOfTime(DateTime time) {
@@ -210,19 +233,35 @@ class ChartFrame {
 /// The drawing under [p], the one drawn last first: within [tolerance] of a
 /// horizontal line, of a trend line's or Fibonacci retracement's point (`end`
 /// 0 or 1) or of its body (`end` null), or on a note's box or anchor (`end`
-/// null). Null when none is, or [p] is outside the price pane.
+/// null). A vertical line (026) is hit within [tolerance] of its x anywhere
+/// in the plot and before every other kind, as it is painted above them
+/// (026 research D5); the other kinds only in the price pane. Null when none
+/// is, or [p] is outside the plot.
 ({String id, int? end})? hitDrawing(
   List<Drawing> drawings,
   Offset p,
   ChartFrame f, {
   double tolerance = 12,
 }) {
+  if (!f.inPlot(p)) {
+    return null;
+  }
+  for (var k = drawings.length - 1; k >= 0; k--) {
+    final drawing = drawings[k];
+    if (drawing is VerticalLine &&
+        (p.dx - f.xOfTime(drawing.time)).abs() <= tolerance) {
+      return (id: drawing.id, end: null);
+    }
+  }
   if (!f.inPricePane(p)) {
     return null;
   }
   for (var k = drawings.length - 1; k >= 0; k--) {
     final drawing = drawings[k];
     switch (drawing) {
+      case VerticalLine():
+        // Tested above, in every pane.
+        break;
       case HorizontalLine(:final price):
         if ((p.dy - f.yOf(price)).abs() <= tolerance) {
           return (id: drawing.id, end: null);

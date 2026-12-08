@@ -45,14 +45,14 @@ structure (per-pane segments, one pass, a separate list of marked moments).
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/drawing.dart` | yes | yes | |
-| `lib/widgets/chart_frame.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/screens/chart_screen.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | no change | no change ("check") | |
-| tests: `drawing_test`, `chart_frame_test`, `vertical_line_test`, `vertical_line_flow_test` (new), `candle_chart_paint_test`, `settings_store_test`, `app_state_test`, `app_strings_test` | yes, each named | kinds of tests, no files | |
-| `specs/architecture.md`, `CLAUDE.md`, `README.md`, `specs/README.md` | yes | no | |
+| `lib/models/drawing.dart` | yes | yes | yes (`VerticalLine`, `DrawingKind.vline`, the `vline` case of `fromJson()`) |
+| `lib/widgets/chart_frame.dart` | yes | yes | yes (`slotStartAt()`, `inPlot()`, `hitDrawing()`) |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes (tool, tap, move, `verticalLines()`, `verticalLabelRect()`, two paint steps, two sealed switch cases) |
+| `lib/screens/chart_screen.dart` | yes | yes | yes (the button and the compact row) |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes |
+| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | no change | no change ("check") | no change (both handle drawings and styles by kind) |
+| tests: `drawing_test`, `chart_frame_test`, `vertical_line_test`, `vertical_line_flow_test` (new), `candle_chart_paint_test`, `settings_store_test`, `app_state_test`, `app_strings_test` | yes, each named | kinds of tests, no files | yes, exactly these; two existing tests gained a vertical line in their per-kind fixtures (`drawing_test` "the kind matches the JSON type", `app_state_test` "every kind is remembered"), assertions unchanged |
+| `specs/architecture.md`, `CLAUDE.md`, `README.md`, `specs/README.md` | yes | no | yes |
 
 Diagrams: the legacy flow diagram shows tap, drag and paint in one picture, including the order "vertical lines before
 other drawings" as a decision point; the Spec Kit documents state the same in prose (D3, D5) and fix the values (12 px,
@@ -70,6 +70,21 @@ other drawings" as a decision point; the Spec Kit documents state the same in pr
   noted as covered by every phase's check). The legacy document caught none of them; its test plan also lacks the
   following-the-view case.
 
+- Implementation (2026-12-08): 30 tasks in one session, no rework of the design. Problems met were in tests, not in
+  the plan: two existing per-kind fixtures needed a vertical line once `DrawingKind` grew (the assertions stayed); three
+  new tests had wrong premises (a drag shorter than the gesture slop, slot arithmetic off by one, and a rect selector
+  that later also caught the new axis label); and the 011 Fibonacci timing case of `candle_chart_paint_test.dart`
+  failed once by 7 µs under the load of the full suite (2007 / 2000 µs; alone about 630 µs), passed on a rerun without
+  any change. That file's timing cases run with the other tests rather than alone; moving them to the timing run is
+  left to the owner (it changes how an existing check runs).
+- Measured: 50 vertical lines with labels add about 0.25 ms per paint on 1 000 candles (limit 2 ms).
+
 ## Verdict
 
-(after implementation)
+The Spec Kit documents predicted the implementation exactly: every file in the scope table changed as listed and no
+other did; the members of data-model.md are the code's names; the two decisions the spec left open (the label's time
+zone, D4; the narrow drawing row, D7) were settled before any code and needed no change. The legacy document predicted
+the same files and the same structure (its option B) but left the icon, the label's time zone and the tap order open,
+and its test plan missed the "following the view" case that `/speckit-analyze` added. As in 025, for a feature that
+extends an existing pattern both formats reach the same design; Spec Kit's advantage is the fixed values, the contract
+rules and the test inventory, which is where the analysis rounds found and closed gaps.

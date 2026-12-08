@@ -2,7 +2,7 @@
 
 - Date: 2026-12-08
 - Branch: `026-vertical-line-tool`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying from
 > `plan.md`, so `format-comparison.md` can compare the two. Spec Kit artifacts remain authoritative for implementation.
@@ -173,3 +173,8 @@ classDiagram
 
 - 2026-12-08: snapped to candle starts; selected and moved in any pane; allowed before the first candle (owner's
   answers).
+- 2026-12-08 (implemented): the open items closed as the Spec Kit documents decided them: the icon is the horizontal
+  line glyph turned upright; the label uses the time axis labels' own format (local time) while the moment is stored
+  in UTC; vertical lines win the tap where they cross another drawing, as they are painted above it. The drawing row
+  became compact so five tools and three actions fit a 360 px phone. Measured: 50 lines with labels about 0.25 ms per
+  paint on 1 000 candles.

@@ -35,7 +35,8 @@ enum DrawingTool {
   hline(DrawingKind.hline),
   trend(DrawingKind.trend),
   fib(DrawingKind.fib),
-  text(DrawingKind.text);
+  text(DrawingKind.text),
+  vline(DrawingKind.vline);
 
   const DrawingTool(this.kind);
 
@@ -566,6 +567,11 @@ class _CandleChartState extends State<CandleChart> {
         if (drawing.isValid) {
           widget.onPlace?.call(drawing);
         }
+      case DrawingTool.vline:
+        // At the start of the candle slot under the tap (026 research D2).
+        if (f.inPricePane(p)) {
+          widget.onPlace?.call(VerticalLine(time: f.slotStartAt(p.dx)));
+        }
       case DrawingTool.text:
         // The page asks for the text (011 research D6).
         if (f.inPricePane(p)) {
@@ -621,6 +627,10 @@ class _CandleChartState extends State<CandleChart> {
               end, (end == 0 ? fib.first : fib.second).moveBy(dt, dp)),
         },
       final TextNote note => note.moveBy(dt, dp),
+      // One candle slot at a time (026 research D2).
+      final VerticalLine line => line.copyWith(
+          time: f.slotStartAt(f.xOfTime(line.time) + to.dx - move.from.dx),
+        ),
     };
   }
 
@@ -1265,6 +1275,60 @@ class CandleChartPainter extends CustomPainter {
     return [for (final t in starts) (time: t, x: f.xOfTime(t))];
   }
 
+  /// The vertical lines (026) for [size], used by [paint] and the tests: each
+  /// one whose x lies within the plot or within its stroke width of it, at
+  /// its moment's x, in drawing order (026 research D3).
+  List<({VerticalLine line, double x})> verticalLines(Size size) {
+    if (candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final lines = <({VerticalLine line, double x})>[];
+    for (final drawing in drawings) {
+      if (drawing is! VerticalLine) {
+        continue;
+      }
+      final x = f.xOfTime(drawing.time);
+      final width = strokeOf(drawing, drawing.id == selectedDrawingId).width;
+      if (x >= -width && x <= f.chartWidth + width) {
+        lines.add((line: drawing, x: x));
+      }
+    }
+    return lines;
+  }
+
+  /// The height of a vertical line's label on the time axis (026).
+  static const double verticalLabelHeight = 16;
+
+  /// The space between a vertical line's label text and its box.
+  static const double verticalLabelPadding = 4;
+
+  /// The text of [line]'s label: the time axis labels' own format, so it
+  /// reads as the label of the candle it stands on (026 research D4).
+  String _verticalLabelText(VerticalLine line) =>
+      formatTime(line.time, withTime: showTime);
+
+  /// The box of [line]'s label on the time axis for [size]: centred at the
+  /// line, shifted to stay within the plot width (026 research D4).
+  Rect verticalLabelRect(Size size, VerticalLine line) {
+    final f = frame(size);
+    final label = labelLayout(
+      _verticalLabelText(line),
+      labelTextOn(Color(line.style.color)),
+    );
+    final width = label.width + 2 * verticalLabelPadding;
+    _releaseLabel(label);
+    final left = (f.xOfTime(line.time) - width / 2)
+        .clamp(0.0, math.max(0.0, f.chartWidth - width))
+        .toDouble();
+    return Rect.fromLTWH(
+      left,
+      f.layout.plotHeight + 3,
+      width,
+      verticalLabelHeight,
+    );
+  }
+
   /// The moved price range (022), passed to [frame]; null fits the range to
   /// the candles in view.
   final PriceRange? priceRange;
@@ -1598,6 +1662,29 @@ class CandleChartPainter extends CustomPainter {
       canvas.restore();
     }
 
+    // Vertical lines (026) through every pane, above the panes' contents:
+    // one pass under a clip of the whole plot (026 research D3).
+    final verticals = verticalLines(size);
+    if (verticals.isNotEmpty) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, chartW, plotH));
+      for (final (:line, :x) in verticals) {
+        final selected = line.id == selectedDrawingId;
+        final (:color, :width, dashed: _) = strokeOf(line, selected);
+        canvas.drawLine(
+          Offset(x, 0),
+          Offset(x, plotH),
+          Paint()
+            ..color = color
+            ..strokeWidth = width,
+        );
+        if (selected) {
+          _paintHandle(canvas, Offset(x, (mainTop + mainBottom) / 2), color);
+        }
+      }
+      canvas.restore();
+    }
+
     // Last price label.
     final lastCandle = candles[count - 1];
     final lastY = yOf(lastCandle.close);
@@ -1632,6 +1719,26 @@ class CandleChartPainter extends CustomPainter {
         textColor,
         center: true,
       );
+    }
+
+    // Moments of vertical lines on the time axis, over its labels, in each
+    // line's colour (026 research D4).
+    for (final (:line, :x) in verticals) {
+      if (x < 0 || x > chartW) {
+        continue;
+      }
+      final fill = Color(line.style.color);
+      final rect = verticalLabelRect(size, line);
+      canvas.drawRect(rect, Paint()..color = fill);
+      final label = labelLayout(_verticalLabelText(line), labelTextOn(fill));
+      label.paint(
+        canvas,
+        Offset(
+          rect.left + verticalLabelPadding,
+          rect.top + (rect.height - label.height) / 2,
+        ),
+      );
+      _releaseLabel(label);
     }
 
     // Prices of horizontal lines on the axis, over the grid labels.
@@ -1750,6 +1857,9 @@ class CandleChartPainter extends CustomPainter {
         );
       case TextNote():
         _paintNote(canvas, f, drawing, color, selected);
+      case VerticalLine():
+        // Painted in a pass of its own across every pane (026 research D3).
+        break;
     }
   }
 

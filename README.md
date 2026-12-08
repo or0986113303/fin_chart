@@ -12,8 +12,8 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
 - Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
   MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data); the pane order can be
   changed, and one setup can become the default
-- Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements and text notes in a chosen colour and
-  size; price alerts on lines, told in the app and by system notifications, with an alert list
+- Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements, text notes and vertical lines (through
+  every pane, labelled on the time axis) in a chosen colour and size; price alerts on lines, told in the app and by system notifications, with an alert list
 - Languages: Traditional Chinese (default) and English, chosen in the app
 - Everything is saved on the device
 

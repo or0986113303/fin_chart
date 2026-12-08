@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-08
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Hand-placed vertical line tool" (in Traditional Chinese in the request). The other half of the
 2026-12-07 request "draw vertical lines according to dates (on the price pane and the sub-panes)": 025 added the

@@ -1190,3 +1190,50 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Owner: try the lines on the web build or a device and review the Traditional Chinese texts (`dateLinesTitle` and `dateLinesHint` of
    `AppStringsZhHant`).
 3. The other half of the request as its own feature: a hand-placed vertical line drawing tool.
+
+## 2026-12-08 Vertical line drawing tool (026)
+
+**Done**
+- 025 merged into `develop` through PR #7 (`f824e6d`, required checks green; the informational `ci/test-timing` failed
+  on 017's `watchlist_icons_perf_test`, not 025's); branch `025-vertical-date-lines` deleted locally and on GitHub.
+- The whole branch `026-vertical-line-tool`, the hand-placed half of the 2026-12-07 request "vertical lines by date".
+  Owner's answers: snapped to candle starts; selected and moved in any pane the line crosses; allowed before the first
+  candle. The owner confirmed the design (the label in the time axis labels' format, which is local time; a compact
+  drawing row for 360 px phones) by going on to `/speckit-tasks`.
+- Documents: spec, plan, research D1-D10, data model, contract (V1-V3, G1-G3, P1-P6, F1-F9, M1), quickstart, dual
+  design documents; `/speckit-analyze` found seven issues, none critical or high (lines following the view and
+  SC-002 on every interval untested, among others), all fixed; a second round left one table-order nit, fixed
+  (`726d18c`).
+- Implementation (30 tasks): `VerticalLine` and `DrawingKind.vline` (JSON `vline` with `t`), `ChartFrame.slotStartAt()`
+  / `inPlot()`, `hitDrawing()` testing vertical lines first and in every pane; `DrawingTool.vline`, placing on a tap
+  in the price pane, moving one slot at a time; `verticalLines()` and a paint pass after the sub-panes under one clip
+  of the plot (handle when selected); `verticalLabelRect()` and the time axis label; `tool-vline` (the horizontal
+  line glyph turned upright) and compact drawing row buttons; `toolVerticalLine` in both languages.
+- Tests: new `vertical_line_test` (18), `vertical_line_flow_test` (12), new groups in `drawing_test`, `chart_frame_test`,
+  `settings_store_test`, `app_state_test`, `app_strings_test`, a timing case in `candle_chart_paint_test`. Two existing
+  per-kind fixtures (`drawing_test` "the kind matches the JSON type", `app_state_test` "every kind is remembered")
+  gained a vertical line when `DrawingKind` grew; their assertions are unchanged.
+- Documents updated: `specs/architecture.md` (diagrams, flows, classes, stored data, decision log), `CLAUDE.md` (layout,
+  tests, the across-panes exception in "Drawings and alerts", roadmap), `README.md`, `specs/README.md`; format comparison
+  filled (verdict: the Spec Kit documents predicted the scope exactly), `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T006, T014, T020, T024), integration tests on the emulator and
+  in headless Chrome included; 50 vertical lines with labels add about 0.25 ms per paint (limit 2 ms). The final run
+  (T030) follows this note; the assertion report lists no changed assertion.
+- T006 first failed on the existing per-kind fixture of `app_state_test` (fixed as above). T024 first failed on 011's
+  Fibonacci timing case in `candle_chart_paint_test.dart` by 7 us (2007 / 2000 us) under the load of the full suite
+  (alone about 630 us); a rerun without any change passed (1633 us). That file's timing cases run with the other tests,
+  not alone like `*_perf_test.dart`; moving them is the owner's call (it changes how an existing check runs).
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips: a few English messages between tool calls (restated in Chinese); T006 marked done before its check had
+  finished (reverted, then marked after the rerun passed); three new tests with wrong premises (a drag under the gesture
+  slop, slot arithmetic off by one, a rect selector that later also caught the axis label), fixed in the tests.
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the tool on the web build or a device (placing, dragging in the volume pane, the label, a 360 px width) and
+   review the Traditional Chinese tool name (`toolVerticalLine` of `AppStringsZhHant`).
+3. Owner decision: run the timing cases of `candle_chart_paint_test.dart` alone (as `*_perf_test.dart`), since 011's
+   Fibonacci case has little margin under load.
+4. `develop` is ahead of `main` by 021-026: a release pull request when the owner wants one.
