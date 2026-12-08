@@ -33,7 +33,7 @@ items() {
   cat <<'ITEMS'
 analyze|both|both|code|stream|analyze-latest.log|bash scripts/analyze.sh
 test|both|both|code|stream|test-latest.log|bash scripts/test.sh --no-timing
-test-timing|both|local|code|stream|test-timing-latest.log|bash scripts/test.sh --timing-only
+test-timing|local|local|code|stream|test-timing-latest.log|bash scripts/test.sh --timing-only
 consistency|both|both|both|stream|consistency-latest.log|bash scripts/test.sh --consistency
 language|both|both|both|stream|language-latest.log|bash scripts/check_language.sh
 language-check-tests|both|both|code|capture|language-check-tests-latest.log|bash scripts/test_check_language.sh

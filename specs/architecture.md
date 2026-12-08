@@ -2236,3 +2236,10 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   which shows local time, so the label matches the axis under it while the stored moment stays UTC. The drawing row's
   buttons became compact so five tools and three actions fit a 360 px phone. 50 lines with labels add about 0.25 ms per
   paint on 1 000 candles (limit 2 ms). See [026-vertical-line-tool](026-vertical-line-tool/plan.md).
+- 2026-12-08 (027): the timing tests (`test-timing`) run on the owner's machine only. Their budgets belong to that
+  machine, and on GitHub's shared runners `ci/test-timing` (never required) failed or lagged on most recent pull
+  requests without new information, leaving them "unstable". The item's "where" field is `local`, so `--ci-json` and
+  with it the workflow matrix leave it out; `local/test-timing` stays required on `develop` and `main` and is reported
+  on push as before. The paint-time cases of the chart painter moved to `test/widget/candle_chart_paint_perf_test.dart`,
+  so they run alone in the timing run instead of among the other tests (011's Fibonacci case had failed once by 7 us
+  under that load; alone it uses about a third of its budget). See [027-local-timing-checks](027-local-timing-checks/plan.md).

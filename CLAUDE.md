@@ -604,8 +604,9 @@ test/
   widget/stablecoin_perf_test.dart  SC-003 (024): the pane adds at most 1 ms per paint on 1 000 daily and weekly candles
   widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
                                  noteBoxSize() per text size (013)
-  widget/candle_chart_paint_test.dart  SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci with and without the label cache; mixed kinds);
-                                 SC-004 (012): the MVRV sub-pane on 1 000 candles; SC-004 (013): 50 drawings of every kind in mixed styles
+  widget/candle_chart_paint_perf_test.dart  a timing test, run alone (027): SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci
+                                 with and without the label cache; mixed kinds); SC-004 (012): the MVRV sub-pane on 1 000 candles; SC-004 (013):
+                                 50 drawings of every kind in mixed styles; SC-003 (026): 50 vertical lines with their labels
   support/fake_repository.dart   FakeRepository: sine-wave candles, pricesError / candlesError, gates, enableLive() with test-owned streams;
                                  day opens 2 % below the prices by default, setChanges(), dayOpensError / dayOpensFailures / dayOpensGate,
                                  pushPriceToAll() (every open price stream of a symbol: watchlist and alert monitor); takerBuyVolume = false for
