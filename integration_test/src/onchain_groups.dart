@@ -5,6 +5,7 @@ import 'dart:convert';
 
 import 'package:fin_chart/data/coin_metrics_repository.dart';
 import 'package:fin_chart/indicators/mvrv.dart';
+import 'package:fin_chart/models/stablecoin.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 
@@ -54,6 +55,55 @@ void onchainGroups() {
         (row as Map<String, dynamic>).remove('CapMVRVCur');
       }
       expect(parseMvrvDays(jsonEncode(json)), isEmpty);
+    }, timeout: _serviceTimeout);
+
+    integrationTest('the stablecoin history gives plausible recent flows (024)',
+        () async {
+      final series = await fromService(repo.fetchStablecoinDays);
+      final now = DateTime.now().toUtc();
+      final today = DateTime.utc(now.year, now.month, now.day);
+      for (final coin in Stablecoin.values) {
+        final days = series[coin]!.keys.toList();
+        expect(days.length, greaterThanOrEqualTo(2500), reason: '$coin');
+        for (var i = 1; i < days.length; i++) {
+          expect(days[i].isAfter(days[i - 1]), isTrue, reason: '$coin $i');
+        }
+        expect(
+          days.last.isBefore(today.subtract(const Duration(days: 3))),
+          isFalse,
+          reason: '$coin: latest day ${days.last}',
+        );
+        for (final day in days.skip(days.length - 30)) {
+          final flow = series[coin]![day]!;
+          expect(flow.issued, inInclusiveRange(0.0, 100e9),
+              reason: '$coin $day issued');
+          expect(flow.redeemed, inInclusiveRange(0.0, 100e9),
+              reason: '$coin $day redeemed');
+        }
+      }
+    }, timeout: _serviceTimeout);
+
+    integrationTest(
+        'negative control: a real stablecoin body without the supply gives no '
+        'flows', () async {
+      final res = await http
+          .get(Uri.parse('${repo.baseUrl}/timeseries/asset-metrics?assets=usdt'
+              '&metrics=IssTotNtv,SplyCur&frequency=1d&page_size=10'));
+      expect(res.statusCode, 200,
+          reason: 'network: history answered ${res.statusCode}');
+      expect(
+        stablecoinFlows(parseStablecoinDays(res.body))[Stablecoin.usdt],
+        isNotEmpty,
+      );
+      final json = jsonDecode(res.body) as Map<String, dynamic>;
+      final rows = json['data'] as List<dynamic>;
+      for (final row in rows) {
+        (row as Map<String, dynamic>).remove('SplyCur');
+      }
+      final flows = stablecoinFlows(parseStablecoinDays(jsonEncode(json)));
+      for (final coin in Stablecoin.values) {
+        expect(flows[coin] ?? const {}, isEmpty, reason: '$coin');
+      }
     }, timeout: _serviceTimeout);
   });
 }

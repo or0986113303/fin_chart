@@ -1058,3 +1058,97 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Commit (the pre-commit hook runs the full check), push, open the pull request into `develop`, merge when every
    required check is green.
 3. The other two requests as their own features: vertical date lines, daily USDT / USDC issuance and redemption.
+
+## 2026-12-07 Daily stablecoin issuance and redemption (024, in progress)
+
+**Done**
+- Since the 023 note: pull request #5 (023) merged into `develop` on GitHub (`0335681`); branch
+  `023-moon-phase-marks` deleted locally and on GitHub. The owner had reviewed the 023 Traditional Chinese texts.
+- Feature `024-stablecoin-supply-flows`, the last of the four requests of 2026-12-07 ("the daily USDT and USDC issued
+  and redeemed amounts, sub-pane"). Spec with the owner's answers (issued / redeemed by default with a net change form;
+  USDT and USDC separately in two colours; the MVRV Z legend credits Coin Metrics too, FR-008a), plan, research
+  D1-D11, data model, contract S/F/A/P/L/M, 36 tasks, dual design documents; two `/speckit-analyze` rounds (the second
+  clean); committed as `cd1d8c2` before implementation.
+- Data source probe (owner-approved list, 9 requests; raw answers in `.dev/024-sources/`): Coin Metrics Community
+  `IssTotNtv` (coins created, never negative) and `SplyCur` of the multi-chain assets `usdt` / `usdc`; redeemed =
+  max(0, created - supply change). DefiLlama gives the supply only (fallback).
+- Implemented (uncommitted), tasks T001-T025:
+  - Phase 1-2: fixture `test/data/fixtures/coin_metrics_stablecoins.json` (2026-08-01 to 2026-12-06, both coins);
+    `lib/models/stablecoin.dart` (`Stablecoin`, `StablecoinSupplyRow`, `StablecoinFlow`, `StablecoinSeries`,
+    `stablecoinFlows()`), `lib/models/stablecoin_config.dart` (`StablecoinForm { issuedRedeemed, net }`,
+    `StablecoinConfig`), `IndicatorSetup.stablecoins`, `ChartPane.stablecoins` (appended last),
+    `OnChainRepository.fetchStablecoinDays()` with `parseStablecoinDays()` in `CoinMetricsRepository` (paging shared
+    with MVRV through `_pages()` / `_history()`), `lib/state/stablecoin_feed.dart` (`StablecoinFeed`, hourly reload
+    while a coin lacks yesterday), `FakeOnChainRepository` stablecoin support and `stablecoinSeriesOf()`.
+  - Phase 3 (US1): `lib/indicators/stablecoin_flows.dart` (`stablecoinForCandles()`, `stablecoinLatest()`,
+    `stablecoinBars()`, `stablecoinAxisRange()`); `StablecoinPane` in `candle_chart.dart` (stacked bars, one path per
+    coin, zero line, axis labels, legend with day / amounts / loading / retry / "Coin Metrics", legend taps for the
+    retry, `_SubPaneLegend.crosshair`); `ChartScreen` and `FinChartApp` wiring; ten `AppStrings` members plus the
+    concrete `onChainSource`.
+  - Phase 4 (US2): `AppState.setStablecoins()`; `stablecoin-switch` and the `stablecoin-form` segmented button in the
+    indicator sheet after MVRV Z.
+  - Tests: `stablecoin_test`, `stablecoin_config_test`, `stablecoin_flows_test` (18), `stablecoin_feed_test` (10),
+    `stablecoin_pane_test` (10), `stablecoin_flow_test` (7), Coin Metrics additions (SC-001 over 254 recorded days
+    plus three days by hand), `AppState` additions; existing full pane-order lists extended with `stablecoins`.
+
+**Status**
+- Branch `024-stablecoin-supply-flows`: T001-T025 done, T026-T036 open; implementation not committed.
+- `scripts/check.sh` passed every item after phases 1, 2 and 3 (T002, T012, T021). T026 (after US2): every item passed
+  except `integration-device`, where the real Bybit API answered `retCode 10006` "Too many visits" (rate limit after
+  many check runs that day) in "bybit perpetual candles of BTCUSDT on all five intervals"; unrelated to 024. The rerun
+  was stopped by the owner's request before it finished, so T026 is not done.
+- Assertion report: 3 changed assertions, all following the new last pane (`indicator_setup_test.dart:109`,
+  `pane_order_test.dart:81-82`: MVRV Z second to last, stablecoins last); shown to the owner.
+- Process slips in this session: one temporary Dart probe written with Bash (removed at once), a few edits sent before
+  their import, and a few English messages to the owner.
+
+**Next**
+1. Rerun `scripts/check.sh` for T026 (later, so Bybit's rate limit has reset); mark T026.
+2. Phase 5 (US3): T027 widget tests (loading with the gate, failure and `stablecoin-retry`, one request across
+   charts, newest candles without a flow), T028 `onchain` integration cases (real history plausibility, negative
+   control without `SplyCur`), T029 is implemented already (legend states and taps in T018/T019); T030 check.
+3. Phase 6: T031 MVRV Z `mvrv-legend-source` (test then `_SubPaneLegend`), T032 timing test, T033 documents
+   (`architecture.md`, `CLAUDE.md`, `README.md`, `specs/README.md`), T034 format comparison, T035-T036.
+4. Then commit, push, pull request into `develop`.
+
+## 2026-12-08 Daily stablecoin issuance and redemption (024, complete)
+
+**Done**
+- The whole branch `024-stablecoin-supply-flows`: the documents of the 2026-12-07 note (spec, plan, research D1-D11,
+  contract, 36 tasks, dual design documents; `cd1d8c2`), T001-T025 of that note (models, Coin Metrics request and
+  parser, `StablecoinFeed`, alignment and bars, `StablecoinPane` with its legend, the switch and form in the indicator
+  sheet, `setStablecoins()`), and today T026-T036:
+  - T026: `scripts/check.sh` rerun, every item passed (Bybit's rate limit of the day before had reset).
+  - US3: T027 four widget flows (loading with the candles shown, failure and `stablecoin-retry`, a second chart sharing
+    the running load, newer candles without a bar and the latest common day in the legend); T028 two `onchain`
+    integration cases (the real history: both coins ≥ 2 500 ascending days, a day within the last 3, last 30 days'
+    amounts in [0, 100 B]; negative control: a real answer without `SplyCur` gives no flows); T029 confirmed by them;
+    T030 check passed.
+  - T031: `mvrv-legend-source` ("Coin Metrics") on the MVRV Z legend in all four states, test first.
+  - T032: `test/widget/stablecoin_perf_test.dart` (SC-003 on 1 000 daily and weekly candles). The first runs met the
+    1 ms budget with little margin (about 0.84 ms); a probe found `stablecoinAxisRange()` rebuilding the stacked
+    segments of every visible candle on each of its three calls per paint. It now sums the stacked extremes directly
+    (same results, tests unchanged): about 0.5 ms. Drawing the bars as vertices would save about 0.14 ms more; not
+    done (would need the painting tests rewritten).
+  - T033: `specs/architecture.md` (component diagram, four flows, three class diagrams, stored data, decision log),
+    `CLAUDE.md` (layout, tests, sub-pane convention, market data, roadmap), `README.md`, `specs/README.md`.
+  - T034: format comparison filled (scope, `/speckit-analyze` findings of both rounds, verdict: the Spec Kit documents
+    predicted the scope almost exactly); `spec.md` and `legacy-design.md` Implemented, divergences recorded.
+  - T035: the quickstart's `scripts/test.sh test/widget` runs the timing test beside the others, where it failed
+    (about 1.2-1.36 ms); the budget is decided alone (`--timing-only`, 018), so the quickstart gained that command.
+
+**Status**
+- Every task of 024 done. `scripts/check.sh` (T036, after the optimisation) passed every item, integration tests on the
+  emulator and in headless Chrome included; stablecoin timing alone 0.50 ms (1d) / 0.51 ms (1w) of 1 ms.
+- Assertion report: the same 3 changed assertions as before (the default pane order now ends with stablecoins).
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips today: a few English messages between tool calls (restated in Chinese); an analyzer error left for one
+  edit while a split change was completed by the next; the analyze-finding count first written short (corrected from the
+  previous session's transcript before it was kept); a wrong first attribution of the paint cost (corrected after the
+  probe).
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the sub-pane on the web build or a device and review the Traditional Chinese texts.
+3. The remaining request of 2026-12-07 as its own feature: vertical date lines. The owner started 024 ahead of it, so
+   the 2026-12-07 note calling 024 "the last of the four requests" is wrong: vertical date lines are still open.

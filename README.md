@@ -10,7 +10,8 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
   long press for the crosshair, the view remembered per symbol and interval; optional new and full moon marks on every
   chart
 - Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
-  MACD, MVRV Z-Score (on-chain data); the pane order can be changed, and one setup can become the default
+  MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data); the pane order can be
+  changed, and one setup can become the default
 - Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements and text notes in a chosen colour and
   size; price alerts on lines, told in the app and by system notifications, with an alert list
 - Languages: Traditional Chinese (default) and English, chosen in the app
@@ -221,5 +222,7 @@ tool/                 development tools: language scan, reply-language and edit-
 - Market data comes from public APIs without keys (Binance, Bybit, Hyperliquid, Coinbase; on-chain values from Coin
   Metrics); a market that is down shows its own error and retry.
 - Delta / CVD need the taker buy volume, which only Binance provides; other markets show "—".
-- MVRV values are published about a day late, so the newest candles usually have none.
+- MVRV values and stablecoin flows are published about a day late, so the newest candles usually have none.
+- Stablecoin issuance and redemption are coins created and destroyed on the chains Coin Metrics covers; a USDT issuance
+  is the day Tether minted the coins, not necessarily the day the money arrived.
 - For development and learning only; not investment advice.

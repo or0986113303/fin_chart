@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-07
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Daily USDT / USDC issuance and redemption" (in Traditional Chinese in the request). The
 last of four requests given together on 2026-12-07, there worded as "the daily USDT and USDC issued and redeemed

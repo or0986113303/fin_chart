@@ -8,6 +8,7 @@ import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/mvrv_config.dart';
+import 'package:fin_chart/models/stablecoin_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
@@ -33,6 +34,7 @@ final IndicatorSetup custom = IndicatorSetup(
     ChartPane.volume,
     ChartPane.delta,
     ChartPane.rsi,
+    ChartPane.stablecoins,
   ],
 );
 
@@ -86,6 +88,7 @@ void main() {
       ChartPane.rsi,
       ChartPane.delta,
       ChartPane.mvrv,
+      ChartPane.stablecoins,
     ]);
   });
 
@@ -106,7 +109,10 @@ void main() {
         ..['paneOrder'] = ['macd', 'price', 'volume', 'delta', 'rsi'];
       final setup = IndicatorSetup.fromJson(json)!;
       expect(setup.mvrv, MvrvConfig.defaults);
-      expect(setup.paneOrder.last, ChartPane.mvrv);
+      // MVRV Z is appended in the default order, before the later
+      // stablecoin pane (024).
+      expect(setup.paneOrder.sublist(setup.paneOrder.length - 2),
+          [ChartPane.mvrv, ChartPane.stablecoins]);
     });
 
     test('an unreadable mvrv makes the setup unreadable', () {
@@ -116,6 +122,42 @@ void main() {
     test('copyWith and equality include mvrv', () {
       expect(custom.copyWith(mvrv: MvrvConfig.defaults), isNot(custom));
       expect(custom.toJson()['mvrv'], {'enabled': true});
+    });
+  });
+
+  group('stablecoin issuance and redemption (024)', () {
+    test('off by default and part of copyWith, equality and JSON', () {
+      expect(IndicatorSetup.defaults.stablecoins, StablecoinConfig.defaults);
+      const on = StablecoinConfig(enabled: true, form: StablecoinForm.net);
+      final setup = custom.copyWith(stablecoins: on);
+      expect(setup, isNot(custom));
+      expect(setup.hashCode, isNot(custom.hashCode));
+      expect(setup.stablecoins, on);
+      expect(setup.toJson()['stablecoins'], {'enabled': true, 'form': 'net'});
+      expect(
+        IndicatorSetup.fromJson(
+            jsonDecode(jsonEncode(setup.toJson())) as Map<String, Object?>),
+        setup,
+      );
+    });
+
+    test('a stored setup without it reads the default, with the pane last', () {
+      final json = storedJson()
+        ..remove('stablecoins')
+        ..['paneOrder'] = ['macd', 'mvrv', 'price', 'volume', 'delta', 'rsi'];
+      final setup = IndicatorSetup.fromJson(json)!;
+      expect(setup.stablecoins, StablecoinConfig.defaults);
+      expect(setup.paneOrder.last, ChartPane.stablecoins);
+    });
+
+    test('an unreadable stablecoins makes the setup unreadable', () {
+      expect(IndicatorSetup.fromJson(storedJson()..['stablecoins'] = 'on'),
+          isNull);
+      expect(
+        IndicatorSetup.fromJson(
+            storedJson()..['stablecoins'] = {'enabled': 'yes'}),
+        isNull,
+      );
     });
   });
 

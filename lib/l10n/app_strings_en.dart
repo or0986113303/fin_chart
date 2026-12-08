@@ -79,6 +79,26 @@ final class AppStringsEn extends AppStrings {
   @override
   String get paneMvrv => 'MVRV Z';
   @override
+  String get stablecoinTitle => 'Stablecoin issuance / redemption';
+  @override
+  String get stablecoinHint => 'USDT and USDC created and redeemed per day';
+  @override
+  String get stablecoinFormIssuedRedeemed => 'Issued / redeemed';
+  @override
+  String get stablecoinFormNet => 'Net change';
+  @override
+  String get stablecoinLoading => 'Loading…';
+  @override
+  String get stablecoinUnavailable => 'Values unavailable – tap to retry';
+  @override
+  String stablecoinDay(String date) => date;
+  @override
+  String stablecoinDaily(String date) => '$date (daily)';
+  @override
+  String stablecoinWeek(String date) => 'Week of $date';
+  @override
+  String stablecoinLatest(String date) => 'Latest $date';
+  @override
   String get mvrvLoading => 'Loading…';
   @override
   String get mvrvUnavailable => 'Values unavailable – tap to retry';

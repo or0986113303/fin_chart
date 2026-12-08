@@ -6,7 +6,8 @@ Supplements the automated tests (contract `contracts/stablecoin-pane.md`); nothi
 
 ```bash
 scripts/test.sh test/models test/indicators test/data test/state   # S, F, A rules
-scripts/test.sh test/widget                                         # P, L rules, SC-003 / SC-004
+scripts/test.sh test/widget                                         # P, L rules, SC-004 (the timing test may fail here: it runs beside the others)
+scripts/test.sh --timing-only                                       # SC-003: the timing tests alone, the run that decides the budget
 scripts/integration_test.sh                                         # onchain group: the real service (D10)
 scripts/check.sh                                                    # everything
 ```

@@ -2,7 +2,7 @@
 
 - Date: 2026-12-07
 - Branch: `024-stablecoin-supply-flows`
-- Status: Confirmed
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying from
 > `plan.md`, so `format-comparison.md` can compare the two. Spec Kit artifacts remain authoritative for implementation.
@@ -174,3 +174,23 @@ classDiagram
 ## Decision Log
 
 - 2026-12-07: MVRV Z credit added to this feature on the owner's request.
+
+Where the implementation differs from this design, and why (2026-12-08):
+
+- Bars: stacked per candle (USDT first; issuance up, redemption down; in the net form each coin's net, positive up and
+  negative down), the open item settled as this design leaned, so both coins stay readable at 1 000 candles.
+- Colours: USDT `0xFF4CAF50` (green), USDC `0xFF2196F3` (blue) from the indicator palette, apart from the candle bull and
+  bear colours (the second open item); the legend amounts use the same colours.
+- Legend without the crosshair: the latest day published for *both* coins, not the latest published day, so the two
+  amounts always belong to one day (the Spec Kit research D5; the spec was aligned to it).
+- Redemption is clamped at zero (`max(0, created − supply change)`), and the net form is `issued − redeemed`, so both
+  forms agree on the one day of rounding noise in the history (2021-03-18); this design stated the formula without the
+  clamp.
+- The source credit is one text, `AppStrings.onChainSource` ("Coin Metrics", not translated), shared by the stablecoin
+  and MVRV Z legends.
+- Paint cost: first about 0.84–0.9 ms more on 1 000 daily or weekly candles (timing test run alone), within the 1 ms
+  budget but with little margin. A probe showed the axis range built the stacked segments of every visible candle three
+  times per paint; `stablecoinAxisRange()` now sums the stacked extremes directly, which brought the cost to about
+  0.48–0.55 ms. The rest is mostly the bars (up to four rectangles per candle; an empty pane adds about 0.12 ms, a volume
+  pane about 0.28 ms). Drawing the bars as vertices instead of paths would save about 0.14 ms more and was not needed.
+- Status: Implemented.

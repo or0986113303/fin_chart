@@ -15,6 +15,7 @@ import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/stablecoin_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -1018,6 +1019,62 @@ void main() {
     });
   });
 
+  group('stablecoin settings (024)', () {
+    const on = StablecoinConfig(enabled: true);
+    const net = StablecoinConfig(enabled: true, form: StablecoinForm.net);
+
+    test('is hidden by default', () async {
+      final state = await loadState();
+      expect(state.setupFor('BTCUSDT').stablecoins, StablecoinConfig.defaults);
+      expect(state.defaultSetup.stablecoins, StablecoinConfig.defaults);
+    });
+
+    test('changing it writes only the own setup of that symbol', () async {
+      final state = await loadState();
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(await state.setStablecoins('BTCUSDT', net), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNotNull);
+      expect(prefs.getString('setup.ETHUSDT'), isNull);
+      expect(prefs.getString('defaultSetup'), isNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').stablecoins, net);
+        expect(s.setupFor('ETHUSDT').stablecoins, StablecoinConfig.defaults);
+      }
+    });
+
+    test('an unchanged value neither notifies nor writes', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setStablecoins('BTCUSDT', StablecoinConfig.defaults),
+          isTrue);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNull);
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(notified, 1);
+    });
+
+    test('reset turns it back to the default; make default carries it (P7)',
+        () async {
+      final state = await loadState();
+      await state.setStablecoins('BTCUSDT', net);
+      await state.makeDefault('BTCUSDT');
+      await state.openSymbol('SOLUSDT');
+      expect(state.setupFor('SOLUSDT').stablecoins, net);
+
+      await state.setStablecoins('ETHUSDT', on);
+      await state.resetSymbol('ETHUSDT');
+      for (final s in [state, await loadState()]) {
+        expect(s.defaultSetup.stablecoins, net);
+        expect(s.setupFor('ETHUSDT').stablecoins, net,
+            reason: 'reset takes the default setup');
+      }
+    });
+  });
+
   group('MVRV Z-Score settings', () {
     const mvrvOn = MvrvConfig(enabled: true);
 
@@ -1104,6 +1161,7 @@ void main() {
         ChartPane.delta,
         ChartPane.rsi,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ];
       expect(state.setupFor('BTCUSDT').paneOrder, expected);
       expect((await loadState()).setupFor('BTCUSDT').paneOrder, expected);

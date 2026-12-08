@@ -10,9 +10,11 @@ import '../indicators/bollinger.dart';
 import '../indicators/macd.dart';
 import '../indicators/moving_average.dart';
 import '../indicators/mvrv.dart';
+import '../indicators/stablecoin_flows.dart';
 import '../indicators/rsi.dart';
 import '../models/mvrv_day.dart';
 import '../state/mvrv_feed.dart';
+import '../state/stablecoin_feed.dart';
 import '../indicators/volume_delta.dart';
 import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
@@ -44,6 +46,7 @@ class ChartScreen extends StatefulWidget {
     required this.hub,
     this.monitor,
     this.mvrv,
+    this.stablecoins,
     this.icons,
   });
 
@@ -55,6 +58,10 @@ class ChartScreen extends StatefulWidget {
   /// MVRV Z-Scores shared by the whole app; none in tests that build the
   /// screen alone (the sub-pane then says the asset is unsupported).
   final MvrvFeed? mvrv;
+
+  /// Stablecoin issuance and redemption shared by the whole app (024); none
+  /// in tests that build the screen alone (the sub-pane then stays loading).
+  final StablecoinFeed? stablecoins;
 
   /// Coin icons shared by the whole app (017); the title shows the badge
   /// without one.
@@ -113,12 +120,15 @@ class _ChartScreenState extends State<ChartScreen> {
       onShow: () {
         _feed.resume();
         _ensureMvrv();
+        _ensureStablecoins();
       },
     );
     _mvrvOn = widget.state.setupFor(widget.symbol).mvrv.enabled;
+    _stablecoinsOn = widget.state.setupFor(widget.symbol).stablecoins.enabled;
     widget.state.addListener(_onStateChanged);
-    // After this build: the feed notifies as soon as a load starts.
+    // After this build: the feeds notify as soon as a load starts.
     Future.microtask(_ensureMvrv).ignore();
+    Future.microtask(_ensureStablecoins).ignore();
   }
 
   @override
@@ -134,11 +144,17 @@ class _ChartScreenState extends State<ChartScreen> {
   bool _mvrvOn = false;
 
   void _onStateChanged() {
-    final on = widget.state.setupFor(widget.symbol).mvrv.enabled;
+    final setup = widget.state.setupFor(widget.symbol);
+    final on = setup.mvrv.enabled;
     if (on && !_mvrvOn) {
       _ensureMvrv();
     }
     _mvrvOn = on;
+    final stablecoinsOn = setup.stablecoins.enabled;
+    if (stablecoinsOn && !_stablecoinsOn) {
+      _ensureStablecoins();
+    }
+    _stablecoinsOn = stablecoinsOn;
   }
 
   /// Asks the feed for this symbol's MVRV values when the sub-pane is on;
@@ -167,6 +183,23 @@ class _ChartScreenState extends State<ChartScreen> {
         .ignore();
   }
 
+  /// Whether the stablecoin sub-pane of this symbol was on at the last state
+  /// change, so turning it on loads the values once.
+  bool _stablecoinsOn = false;
+
+  /// Asks the app-wide feed for the stablecoin flows when the sub-pane is
+  /// on; the feed decides whether a request is due. Never awaited: the
+  /// candles do not wait for on-chain values (024 SC-004).
+  void _ensureStablecoins() {
+    final feed = widget.stablecoins;
+    if (!mounted ||
+        feed == null ||
+        !widget.state.setupFor(widget.symbol).stablecoins.enabled) {
+      return;
+    }
+    feed.ensure().ignore();
+  }
+
   void _setInterval(String interval) {
     if (interval == _feed.interval) {
       return;
@@ -181,6 +214,7 @@ class _ChartScreenState extends State<ChartScreen> {
     // The feed decides whether a request is due (hourly while yesterday is
     // missing, or after a failure).
     _ensureMvrv();
+    _ensureStablecoins();
     // Keep the browser URL in step so a reload reopens this interval.
     // Replace the history entry: switching intervals is not navigation.
     SystemNavigator.routeInformationUpdated(
@@ -592,6 +626,44 @@ class _ChartScreenState extends State<ChartScreen> {
     switch (pane) {
       case ChartPane.price:
         return null;
+      case ChartPane.stablecoins:
+        final config = setup.stablecoins;
+        if (!config.enabled) {
+          return null;
+        }
+        final label = AppStrings.of(context).stablecoinTitle;
+        final dayNote = switch (_feed.interval) {
+          '1w' => StablecoinDayNote.weekly,
+          '1d' => StablecoinDayNote.daily,
+          _ => StablecoinDayNote.intraday,
+        };
+        final feed = widget.stablecoins;
+        return switch (feed?.state) {
+          StablecoinReady(:final series) => StablecoinPane(
+              label: label,
+              values: stablecoinForCandles(
+                candles,
+                _intervalLength(_feed.interval),
+                series,
+              ),
+              form: config.form,
+              latest: stablecoinLatest(series),
+              dayNote: dayNote,
+            ),
+          StablecoinFailed() => StablecoinPane(
+              label: label,
+              form: config.form,
+              status: StablecoinPaneStatus.unavailable,
+              dayNote: dayNote,
+              onRetry: () => feed?.retry().ignore(),
+            ),
+          StablecoinLoading() || null => StablecoinPane(
+              label: label,
+              form: config.form,
+              status: StablecoinPaneStatus.loading,
+              dayNote: dayNote,
+            ),
+        };
       case ChartPane.mvrv:
         if (!setup.mvrv.enabled) {
           return null;
@@ -722,7 +794,8 @@ class _ChartScreenState extends State<ChartScreen> {
     final withTime = interval != '1d' && interval != '1w';
     final viewResetCount = _feed.viewResetCount + _manualResets;
     return ListenableBuilder(
-      listenable: Listenable.merge([widget.state, widget.mvrv]),
+      listenable:
+          Listenable.merge([widget.state, widget.mvrv, widget.stablecoins]),
       builder: (context, _) {
         // Enabled sub-panes in the user's order; the price pane goes after
         // the sub-panes listed before it.

@@ -5,6 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../indicators/macd.dart';
 import '../indicators/mvrv.dart';
+import '../indicators/stablecoin_flows.dart';
+import '../models/stablecoin.dart';
+import '../models/stablecoin_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/candle.dart';
@@ -202,6 +205,58 @@ final class MvrvPane extends SubPane {
   /// Whether the legend takes taps (the retry).
   bool get legendTakesTaps =>
       status == MvrvPaneStatus.unavailable && onRetry != null;
+}
+
+/// What the stablecoin sub-pane can show (024 data-model.md
+/// "StablecoinPane").
+enum StablecoinPaneStatus {
+  /// Values loaded (possibly an older series while a reload runs or failed).
+  ready,
+
+  /// No series yet; a load runs.
+  loading,
+
+  /// The load failed and there is no series; the legend offers a retry.
+  unavailable,
+}
+
+/// How the legend names the day of a candle: its own day, the whole day of
+/// an intraday candle, or the week of a weekly candle.
+enum StablecoinDayNote { daily, intraday, weekly }
+
+/// Daily USDT and USDC issuance and redemption as stacked bars around a zero
+/// line (024 research D7, D8).
+final class StablecoinPane extends SubPane {
+  const StablecoinPane({
+    required this.label,
+    this.values = const {},
+    this.form = StablecoinForm.issuedRedeemed,
+    this.status = StablecoinPaneStatus.ready,
+    this.latest,
+    this.dayNote = StablecoinDayNote.daily,
+    this.onRetry,
+  });
+
+  /// The translated title.
+  final String label;
+
+  /// Per coin, as long as the candles when [status] is ready; may be empty
+  /// otherwise.
+  final Map<Stablecoin, List<StablecoinFlow?>> values;
+  final StablecoinForm form;
+  final StablecoinPaneStatus status;
+
+  /// The latest day published for every coin, shown without the crosshair
+  /// or on a candle without a flow; null when not ready or none.
+  final StablecoinLatest? latest;
+  final StablecoinDayNote dayNote;
+
+  /// Called from the legend when [status] is unavailable.
+  final VoidCallback? onRetry;
+
+  /// Whether the legend takes taps (the retry).
+  bool get legendTakesTaps =>
+      status == StablecoinPaneStatus.unavailable && onRetry != null;
 }
 
 /// Candlestick chart that can be dragged and zoomed.
@@ -752,17 +807,20 @@ class _CandleChartState extends State<CandleChart> {
                     left: 8,
                     top: layout.subPaneTop(k) + 2,
                     right: CandleChartPainter.priceAxisWidth + 8,
-                    // Only the MVRV retry takes taps; every other legend
-                    // lets gestures through to the chart.
+                    // Only the MVRV and stablecoin retries take taps; every
+                    // other legend lets gestures through to the chart.
                     child: IgnorePointer(
                       ignoring: switch (panes[k]) {
                         MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
+                        StablecoinPane(:final legendTakesTaps) =>
+                          !legendTakesTaps,
                         _ => true,
                       },
                       child: _SubPaneLegend(
                         pane: panes[k],
                         index: legendIndex,
                         candle: widget.candles[legendIndex],
+                        crosshair: _selected != null,
                       ),
                     ),
                   ),
@@ -868,11 +926,17 @@ class _SubPaneLegend extends StatelessWidget {
     required this.pane,
     required this.index,
     required this.candle,
+    this.crosshair = false,
   });
 
   final SubPane pane;
   final int index;
   final Candle candle;
+
+  /// Whether [index] is the candle under the crosshair (otherwise the
+  /// newest); the stablecoin legend then names the latest published day
+  /// (024 contract L2).
+  final bool crosshair;
 
   @override
   Widget build(BuildContext context) {
@@ -959,64 +1023,166 @@ class _SubPaneLegend extends StatelessWidget {
         :final onRetry,
         :final latest
       ) =>
-        switch (status) {
-          MvrvPaneStatus.ready => [
-              Text(label, style: base),
-              Text(
-                _text(_at(values), (v) => v.toStringAsFixed(2)),
-                key: const Key('mvrv-legend-value'),
-                style: base?.copyWith(color: const Color(MvrvConfig.color)),
-              ),
-              if (_at(values) == null &&
-                  latest != null &&
-                  _afterDay(candle.time, latest.day))
+        [
+          ...switch (status) {
+            MvrvPaneStatus.ready => [
+                Text(label, style: base),
                 Text(
-                  AppStrings.of(context).mvrvLatest(
-                    latest.value.toStringAsFixed(2),
-                    formatUtcDate(latest.day),
+                  _text(_at(values), (v) => v.toStringAsFixed(2)),
+                  key: const Key('mvrv-legend-value'),
+                  style: base?.copyWith(color: const Color(MvrvConfig.color)),
+                ),
+                if (_at(values) == null &&
+                    latest != null &&
+                    _afterDay(candle.time, latest.day))
+                  Text(
+                    AppStrings.of(context).mvrvLatest(
+                      latest.value.toStringAsFixed(2),
+                      formatUtcDate(latest.day),
+                    ),
+                    key: const Key('mvrv-legend-latest'),
+                    style: base,
                   ),
-                  key: const Key('mvrv-legend-latest'),
+              ],
+            MvrvPaneStatus.loading => [
+                Text(label, style: base),
+                Text(
+                  AppStrings.of(context).mvrvLoading,
+                  key: const Key('mvrv-legend-status'),
                   style: base,
                 ),
-            ],
-          MvrvPaneStatus.loading => [
-              Text(label, style: base),
-              Text(
-                AppStrings.of(context).mvrvLoading,
-                key: const Key('mvrv-legend-status'),
-                style: base,
-              ),
-            ],
-          MvrvPaneStatus.unavailable => [
-              Text(label, style: base),
-              GestureDetector(
-                key: const Key('mvrv-retry'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onRetry,
-                child: Text(
-                  AppStrings.of(context).mvrvUnavailable,
-                  style: base?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                    decoration: TextDecoration.underline,
+              ],
+            MvrvPaneStatus.unavailable => [
+                Text(label, style: base),
+                GestureDetector(
+                  key: const Key('mvrv-retry'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRetry,
+                  child: Text(
+                    AppStrings.of(context).mvrvUnavailable,
+                    style: base?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          MvrvPaneStatus.unsupported => [
-              Text(label, style: base),
-              Text(
-                AppStrings.of(context).mvrvUnsupported,
-                key: const Key('mvrv-legend-status'),
-                style: base,
-              ),
-            ],
-        },
+              ],
+            MvrvPaneStatus.unsupported => [
+                Text(label, style: base),
+                Text(
+                  AppStrings.of(context).mvrvUnsupported,
+                  key: const Key('mvrv-legend-status'),
+                  style: base,
+                ),
+              ],
+          },
+          Text(
+            AppStrings.of(context).onChainSource,
+            key: const Key('mvrv-legend-source'),
+            style: base,
+          ),
+        ],
+      StablecoinPane(:final label, :final status, :final onRetry) => [
+          Text(label, style: base),
+          ...switch (status) {
+            StablecoinPaneStatus.ready =>
+              _stablecoinParts(context, base, pane as StablecoinPane),
+            StablecoinPaneStatus.loading => [
+                Text(
+                  AppStrings.of(context).stablecoinLoading,
+                  key: const Key('stablecoin-legend-status'),
+                  style: base,
+                ),
+              ],
+            StablecoinPaneStatus.unavailable => [
+                GestureDetector(
+                  key: const Key('stablecoin-retry'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRetry,
+                  child: Text(
+                    AppStrings.of(context).stablecoinUnavailable,
+                    style: base?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
+          },
+          Text(
+            AppStrings.of(context).onChainSource,
+            key: const Key('stablecoin-legend-source'),
+            style: base,
+          ),
+        ],
     };
     return Wrap(spacing: 10, runSpacing: 2, children: children);
   }
 
   double? _at(List<double?> values) =>
       index < values.length ? values[index] : null;
+
+  /// The day and the amounts of both coins (024 contract L1, L2): the
+  /// candle's own day under the crosshair when it has a flow, otherwise the
+  /// latest day published for every coin; nothing without either.
+  List<Widget> _stablecoinParts(
+    BuildContext context,
+    TextStyle? base,
+    StablecoinPane pane,
+  ) {
+    final strings = AppStrings.of(context);
+    final own = {
+      for (final coin in Stablecoin.values)
+        coin: switch (pane.values[coin]) {
+          final list? when index < list.length => list[index],
+          _ => null,
+        },
+    };
+    final String dayText;
+    final Map<Stablecoin, StablecoinFlow?> flows;
+    final latest = pane.latest;
+    if (crosshair && own.values.any((f) => f != null)) {
+      final t = candle.time.toUtc();
+      final date = formatUtcDate(DateTime.utc(t.year, t.month, t.day));
+      dayText = switch (pane.dayNote) {
+        StablecoinDayNote.daily => strings.stablecoinDay(date),
+        StablecoinDayNote.intraday => strings.stablecoinDaily(date),
+        StablecoinDayNote.weekly => strings.stablecoinWeek(date),
+      };
+      flows = own;
+    } else if (latest != null) {
+      dayText = strings.stablecoinLatest(formatUtcDate(latest.day));
+      flows = latest.flows;
+    } else {
+      return const [];
+    }
+    return [
+      Text(dayText, key: const Key('stablecoin-legend-day'), style: base),
+      for (final coin in Stablecoin.values)
+        Text(
+          _stablecoinAmount(coin, flows[coin], pane.form),
+          key: Key('stablecoin-legend-${coin.asset}'),
+          style: base?.copyWith(color: Color(coin.color)),
+        ),
+    ];
+  }
+
+  /// `USDT +1.20B / -350.00M`, or the signed net in the net form; a dash
+  /// without a flow. Symbols and amounts are not translated.
+  static String _stablecoinAmount(
+    Stablecoin coin,
+    StablecoinFlow? flow,
+    StablecoinForm form,
+  ) {
+    if (flow == null) {
+      return '${coin.symbol} —';
+    }
+    return switch (form) {
+      StablecoinForm.issuedRedeemed => '${coin.symbol} '
+          '+${formatVolume(flow.issued)} / -${formatVolume(flow.redeemed)}',
+      StablecoinForm.net => '${coin.symbol} ${formatSignedVolume(flow.net)}',
+    };
+  }
 
   /// Whether [time] falls on a UTC day after the UTC midnight [day].
   static bool _afterDay(DateTime time, DateTime day) {
@@ -1345,6 +1511,8 @@ class CandleChartPainter extends CustomPainter {
           _paintMacd(canvas, frame, pane);
         case MvrvPane():
           _paintMvrv(canvas, frame, pane);
+        case StablecoinPane():
+          _paintStablecoins(canvas, frame, pane);
       }
       // Continue the crosshair's vertical line through the sub-pane.
       final sel = selected;
@@ -1818,6 +1986,8 @@ class CandleChartPainter extends CustomPainter {
           for (var i = f.first; i <= f.last && i < values.length; i++)
             values[i],
         ]);
+      case StablecoinPane(:final values, :final form):
+        return stablecoinAxisRange(values, form, f.first, f.last);
     }
   }
 
@@ -1918,6 +2088,16 @@ class CandleChartPainter extends CustomPainter {
             _unpadded(lo, hi).$1,
           })
             if (v == 0 || v.abs() >= 0.005) (v, v.toStringAsFixed(2)),
+        ],
+      // The stacked extremes and zero, in the short volume form; an
+      // extreme at zero is labelled once.
+      StablecoinPane() => [
+          for (final v in {
+            _unpadded(lo, hi).$2,
+            0.0,
+            _unpadded(lo, hi).$1,
+          })
+            if (v == 0 || v.abs() >= 1) (v, formatSignedVolume(v)),
         ],
     };
     final color = switch (pane) {
@@ -2078,6 +2258,31 @@ class CandleChartPainter extends CustomPainter {
       yOf,
       strokeWidth: 1.5,
     );
+  }
+
+  /// The zero line, then the stacked bars of every visible candle, one path
+  /// per coin so a frame stays cheap with 1 000 candles (024 research D7,
+  /// SC-003).
+  void _paintStablecoins(Canvas canvas, _PaneFrame f, StablecoinPane pane) {
+    final yOf = _yMapper(f, pane);
+    _drawZeroLine(canvas, f, yOf(0));
+    final paths = {for (final coin in Stablecoin.values) coin: Path()};
+    for (var i = f.first; i <= f.last; i++) {
+      final x = f.xOf(i);
+      for (final bar in stablecoinBars(pane.values, pane.form, i)) {
+        final a = yOf(bar.from);
+        final b = yOf(bar.to);
+        paths[bar.coin]!.addRect(Rect.fromLTRB(
+          x - f.barW / 2,
+          math.min(a, b),
+          x + f.barW / 2,
+          math.max(math.max(a, b), math.min(a, b) + 0.5),
+        ));
+      }
+    }
+    for (final MapEntry(key: coin, value: path) in paths.entries) {
+      canvas.drawPath(path, Paint()..color = Color(coin.color));
+    }
   }
 
   /// Draws [values] as a polyline, breaking the line at null gaps.

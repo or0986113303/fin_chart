@@ -108,6 +108,38 @@ abstract class AppStrings {
   String get paneMacd;
   String get paneMvrv;
 
+  /// The stablecoin sub-pane (024): the indicator sheet switch and the pane
+  /// order name.
+  String get stablecoinTitle;
+
+  /// The explanation under the stablecoin switch.
+  String get stablecoinHint;
+
+  /// The two forms of the stablecoin sub-pane.
+  String get stablecoinFormIssuedRedeemed;
+  String get stablecoinFormNet;
+
+  /// The stablecoin legend while the values load, and after a failure
+  /// (tap to retry).
+  String get stablecoinLoading;
+  String get stablecoinUnavailable;
+
+  /// The day of a daily candle in the stablecoin legend; [date] formatted.
+  String stablecoinDay(String date);
+
+  /// The day of an intraday candle: the values are of the whole day.
+  String stablecoinDaily(String date);
+
+  /// The week of a weekly candle, from its first day [date].
+  String stablecoinWeek(String date);
+
+  /// The latest day published for every coin.
+  String stablecoinLatest(String date);
+
+  /// The on-chain data source, credited in the MVRV Z and stablecoin
+  /// legends (024 FR-008, FR-008a); a name, not translated.
+  String get onChainSource => 'Coin Metrics';
+
   /// Why MVRV Z is off for a symbol whose base asset has no on-chain values
   /// (the settings switch and the sub-pane).
   String get mvrvUnsupported;
@@ -339,6 +371,7 @@ abstract class AppStrings {
         ChartPane.rsi => paneRsi,
         ChartPane.macd => paneMacd,
         ChartPane.mvrv => paneMvrv,
+        ChartPane.stablecoins => stablecoinTitle,
       };
 
   String cvdLabel(CvdReset reset) => switch (reset) {

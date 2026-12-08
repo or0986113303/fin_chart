@@ -9,7 +9,11 @@ enum ChartPane {
   macd,
 
   /// The MVRV Z-Score (012); appended to older saved orders.
-  mvrv;
+  mvrv,
+
+  /// Stablecoin issuance and redemption (024); appended to older saved
+  /// orders.
+  stablecoins;
 
   /// Top-to-bottom order used until the user changes it.
   static const List<ChartPane> defaultOrder = [
@@ -19,6 +23,7 @@ enum ChartPane {
     rsi,
     macd,
     mvrv,
+    stablecoins,
   ];
 }
 

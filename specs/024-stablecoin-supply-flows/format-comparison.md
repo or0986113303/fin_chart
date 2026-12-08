@@ -45,18 +45,24 @@ structure.
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/stablecoin.dart` | yes | yes ("model file(s)") | |
-| `lib/models/stablecoin_config.dart` | yes | yes | |
-| `lib/indicators/stablecoin_flows.dart` | yes | yes | |
-| `lib/state/stablecoin_feed.dart` | yes | yes | |
-| `lib/data/onchain_repository.dart`, `coin_metrics_repository.dart` | yes | yes | |
-| `lib/models/indicator_setup.dart`, `pane_order.dart` | yes | yes | |
-| `lib/state/app_state.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/widgets/indicator_sheet.dart`, `lib/screens/chart_screen.dart`, `lib/app.dart` | yes | yes | |
-| `test/support/fake_onchain_repository.dart` | yes | yes | |
-| `integration_test/src/onchain_groups.dart` | yes | yes | |
+| `lib/models/stablecoin.dart` | yes | yes ("model file(s)") | yes (new: coins, rows, flows, `stablecoinFlows()`) |
+| `lib/models/stablecoin_config.dart` | yes | yes | yes (new) |
+| `lib/indicators/stablecoin_flows.dart` | yes | yes | yes (new: alignment, latest common day, bars, axis range) |
+| `lib/state/stablecoin_feed.dart` | yes | yes | yes (new) |
+| `lib/data/onchain_repository.dart`, `coin_metrics_repository.dart` | yes | yes | yes (paging and the history request shared with MVRV through `_pages()` / `_history()`) |
+| `lib/models/indicator_setup.dart`, `pane_order.dart` | yes | yes | yes |
+| `lib/state/app_state.dart` | yes | yes | yes (`setStablecoins()`) |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes (ten members, `paneName()` branch, the concrete `onChainSource`) |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes: `StablecoinPane`, range, axis labels, `_paintStablecoins()`, legend with taps, MVRV credit |
+| `lib/widgets/indicator_sheet.dart`, `lib/screens/chart_screen.dart`, `lib/app.dart` | yes | yes | yes |
+| `test/support/fake_onchain_repository.dart` | yes | yes | yes (`stablecoinSeriesOf()`, gate, error, request count) |
+| `integration_test/src/onchain_groups.dart` | yes | yes | yes (history plausibility, negative control) |
+| `test/data/fixtures/coin_metrics_stablecoins.json` and tests `stablecoin_test`, `stablecoin_config_test`, `stablecoin_flows_test`, `stablecoin_feed_test`, `stablecoin_pane_test`, `stablecoin_flow_test`, `stablecoin_perf_test` (new); `coin_metrics_repository_test`, `indicator_setup_test`, `pane_order_test`, `app_state_test` | yes, each named | partly (kinds of tests, no files) | yes, as Spec Kit named them |
+| `test/data/settings_store_test.dart`, `test/widget/app_flow_test.dart` | no (covered only as "pane order tests") | no | yes: one line each, a full pane order list gains `stablecoins` |
+| `specs/architecture.md`, `CLAUDE.md`, `README.md`, `specs/README.md` | yes | no | yes |
+
+19 code and test files changed and 12 added; the only files the Spec Kit documents did not name are the two one-line
+pane order lists above. `lib/main.dart` stayed unchanged, as the plan predicted.
 
 Diagrams: the legacy flow diagram shows the `ensure()` decisions in one picture, which the Spec Kit documents spread
 over D4 and F1–F5; the Spec Kit contract names keys and exact values that the legacy diagrams leave out.
@@ -64,8 +70,37 @@ over D4 and F1–F5; the Spec Kit contract names keys and exact values that the 
 ## Effort
 
 - Time or size of each format: Spec Kit about 5 documents (~450 lines); legacy ~190 lines.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` that the legacy document also / did not catch (round 1 of 2026-12-07: 1 critical,
+  2 high, 2 medium, 4 low, coverage 100 %, all fixed in the documents; round 2: every earlier item resolved and one new
+  low, T3, an example legend in research D8 starting with `Stablecoins` instead of `<stablecoinTitle>`, fixed during
+  implementation):
+  - C1 (critical: three acceptance scenarios without a test: bars kept on their day through pans, zooms and live candles;
+    the chart unchanged when off; legend colours equal to the bars): the legacy test plan missed all three.
+  - F1, F2 (high: tasks citing `StablecoinPane` / `StablecoinFeed` without their constrained fields), D1, U2 (low:
+    duplicated text member, unnamed test file): Spec Kit format issues; not applicable to the legacy document.
+  - T1, T2, T3 (low, terminology: the form named `flows` though it also covers the net, renamed `issuedRedeemed`; the
+    spec's entity names against the data model's classes; the example legend title): the legacy document used the
+    spec's words throughout, so it neither had nor caught them.
+  - I1 (medium: the spec's "latest published day" against the research's "latest day both coins have"): the legacy
+    document had the spec's wording and no rule for coins with different newest days, so it shared the gap.
+  - U1 (medium: no test that a published zero day reads `+0 / -0` in the legend): the legacy test plan named "missing
+    day ≠ zero" only for the parser, not for the legend.
 
 ## Verdict
 
-(after implementation)
+- Which document predicted the implementation better, and why: the Spec Kit documents. The implementation followed the
+  data model and the contract rules (S1–S4, F1–F5, A1–A3, P1–P8, L1–L6, M1) with the test files the tasks named; the
+  scope table above has no file the plan missed apart from two one-line pane order lists. The two choices the legacy
+  design left open (bar layout, colours) were fixed by research D7 before tasks and held; the legend rule of D5 (latest
+  common day) and the clamp of D2 were needed by the real data (one coin a day ahead; one day of rounding noise) and are
+  missing from the legacy design. The first timing run met M1 with little margin (about 0.84–0.9 ms of 1 ms when run
+  alone), a risk neither format foresaw: the axis range was computed three times per paint, each time building the
+  stacked segments of every visible candle. Summing the stacked extremes directly brought it to about 0.48–0.55 ms; the
+  rest is mostly the bars (up to four rectangles per candle, four times the volume pane; an empty pane adds about
+  0.12 ms).
+- What the other format caught that this one missed: nothing the implementation needed. The legacy flow diagram of
+  `ensure()` is the clearer single picture of the reload rules and matches what `architecture.md` now shows; its explicit
+  weighing of on-device storage (option B) is the clearest record of why nothing is stored.
+- Recommendation: keep both. As in 022 and 023, the Spec Kit contract with named test files predicted the scope almost
+  exactly; the legacy document stays useful as the independent check, and this time it shared two of the gaps
+  `/speckit-analyze` found (I1, C1), which shows the analysis step rather than the second format catching them.

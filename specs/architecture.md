@@ -10,8 +10,8 @@ A Flutter market chart app (Android, Web) whose interaction model follows the Tr
 app: watchlist → chart → indicators. Market data comes from six markets of four sources, all public and key-free (018):
 Binance spot, Bybit spot and perpetual, Hyperliquid spot and perpetual, and Coinbase spot, each through its REST API
 (loads) and its WebSocket streams (live updates of the newest candle and the prices); every watchlist entry, chart,
-setup, drawing and alert belongs to one listing (market + symbol). Daily on-chain values for the MVRV Z-Score come from
-the key-free Coin Metrics Community API (012).
+setup, drawing and alert belongs to one listing (market + symbol). Daily on-chain values for the MVRV Z-Score (012) and
+the daily USDT / USDC issuance and redemption (024) come from the key-free Coin Metrics Community API.
 This document describes the current overall structure and is the reference for every plan's
 Design Delta. When a feature changes a component, flow or class drawn here, update this document
 on the same branch.
@@ -47,7 +47,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
   end
 
   subgraph routingLayer["routing"]
@@ -84,6 +84,7 @@ flowchart TB
     priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
     mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
+    stableFeed["StablecoinFeed (app-wide, 024)<br/>one series of both coins per run, shared loads,<br/>hourly reload while a coin lacks yesterday, retry"]
     iconFeed["CoinIconFeed (app-wide, 017)<br/>store first, else one download per coin, 4 at once,<br/>miss retried after 24 h, renders() check, never awaited"]
   end
 
@@ -102,7 +103,7 @@ flowchart TB
     store["SettingsStore"]
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
     onChainRepo["OnChainRepository<br/>(interface)"]
-    coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>next_page_url on its own service only"]
+    coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>stablecoin creation and supply of usdt / usdc (024),<br/>next_page_url on its own service only"]
     iconRepo["CoinIconRepository (interface) /<br/>JsDelivrCoinIconRepository (017)<br/>pinned web3icons module, svgFromModule(), 404 = none"]
   end
 
@@ -113,12 +114,14 @@ flowchart TB
     macdF["macd"]
     vd["volumeDelta / cumulativeDelta"]
     mvrvF["mvrvZScore / mvrvForCandles /<br/>mvrvAxisRange / mvrvLatest"]
+    stableF["stablecoinForCandles / stablecoinLatest /<br/>stablecoinBars / stablecoinAxisRange (024)"]
   end
 
   subgraph modelLayer["models"]
     candle["Candle"]
-    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig"]
+    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig<br/>StablecoinConfig (form issued / redeemed or net, 024)"]
     mvrvDayM["MvrvDay / baseAssetOf() (pure)<br/>market and realized value of one UTC day"]
+    stableM["Stablecoin / StablecoinSupplyRow / StablecoinFlow,<br/>stablecoinFlows() (pure, 024)<br/>issued = creation, redeemed = max(0, creation − supply change)"]
     order["ChartPane (pane order)"]
     lang["AppLanguage<br/>zh-Hant / en"]
     setupM["IndicatorSetup<br/>all indicator settings of one symbol, versioned JSON"]
@@ -298,6 +301,14 @@ flowchart TB
   coinMetrics -. implements .-> onChainRepo
   coinMetrics --> coinMetricsApi
   coinMetrics --> mvrvDayM
+  app -.-> stableFeed
+  chart -- "ensure(), state, retry(); never awaited (024)" --> stableFeed
+  stableFeed --> onChainRepo
+  stableFeed --> stableM
+  coinMetrics --> stableM
+  chart --> stableF
+  painter -- "stablecoinBars(), stablecoinAxisRange()" --> stableF
+  stableF --> stableM
   main -.-> iconRepo
   app -.-> iconFeed
   watch --> avatar
@@ -568,11 +579,18 @@ flowchart TD
   M3 --> O1
   O1 -- yes --> O2["MvrvFeed.ensureCatalog(), then ensure(mvrvAssetOf(key)) unless unsupported<br/>(the listing's coin, so every market's BTC shares one series; never awaited)"]
   O2 --> O3["MvrvFeed notifies → _buildChart() (listens to the feed too)<br/>MvrvPane: ready (mvrvForCandles), loading, unavailable + retry, unsupported"]
+  B0 --> Q1{"setupFor(symbol).stablecoins on? (024)"}
+  M3 --> Q1
+  Q1 -- yes --> Q2["StablecoinFeed.ensure() (one series for every listing and market; never awaited)"]
+  Q2 --> Q3["StablecoinFeed notifies → _buildChart() (listens to it too)<br/>StablecoinPane: ready (stablecoinForCandles, stablecoinLatest), loading, unavailable + retry"]
 ```
 
 - With MVRV Z on, opening a chart, switching the interval and `onShow` call the app-wide `MvrvFeed` (012); it fetches
   only without a series, after a failure, or hourly while yesterday's (UTC) value is missing. A sub-pane turned on in
   the sheet calls it at once (`ChartScreen._onStateChanged`).
+- The stablecoin sub-pane (024) works the same way through the app-wide `StablecoinFeed` (`ChartScreen._ensureStablecoins()`):
+  one request of both coins per run, loaded again only while a coin lacks yesterday (UTC), at most hourly, or on a
+  retry from the legend; a running load is shared by every chart. The candles never wait for it.
 
 ### Live update
 
@@ -712,6 +730,10 @@ The moon phase switch (023) in the same sheet is not part of any setup: `setMoon
 notifies (every open `ChartScreen` passes it to `CandleChart.moonPhases`) and writes the key `moonPhases`; an unchanged
 value neither notifies nor writes, and "Reset this chart" / "Make default" never touch it.
 
+The stablecoin switch (`stablecoin-switch`, after MVRV Z) and its form (`stablecoin-form`: issued / redeemed or net,
+shown only while on) are part of the symbol's setup (024): both call `setStablecoins(symbol, config)`, which follows the
+mutator pattern above, so reset and make default carry them like any other indicator.
+
 ### Resetting a chart and making a setup the default
 
 ```mermaid
@@ -773,7 +795,7 @@ flowchart TD
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null)"]
+  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null) /<br/>_paintStablecoins (024: zero line, stablecoinBars() stacked per candle, USDT first,<br/>issuance up and redemption down or the signed net, one path per coin in its colour)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
   F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
@@ -954,9 +976,20 @@ classDiagram
     <<abstract>>
     +fetchMvrvAssets() Future
     +fetchMvrvDays(asset) Future
+    +fetchStablecoinDays() Future
   }
   class MvrvState {
     <<sealed>>
+  }
+  class StablecoinState {
+    <<sealed>>
+  }
+  class StablecoinLoading
+  class StablecoinReady {
+    +StablecoinSeries series
+  }
+  class StablecoinFailed {
+    +Object error
   }
   class MvrvLoading
   class MvrvReady {
@@ -1055,6 +1088,7 @@ classDiagram
     rsi
     macd
     mvrv
+    stablecoins
   }
   class MvrvSupport {
     <<enumeration>>
@@ -1145,6 +1179,11 @@ classDiagram
   MvrvState <|-- MvrvLoading
   MvrvState <|-- MvrvReady
   MvrvState <|-- MvrvFailed
+  SubPane <|-- StablecoinPane
+  ChangeNotifier <|-- StablecoinFeed
+  StablecoinState <|-- StablecoinLoading
+  StablecoinState <|-- StablecoinReady
+  StablecoinState <|-- StablecoinFailed
   CoinIconRepository <|.. JsDelivrCoinIconRepository
   ChangeNotifier <|-- CoinIconFeed
   CoinIconState <|-- CoinIconLoading
@@ -1199,6 +1238,7 @@ classDiagram
     +setRsi(symbol, config) Future~bool~
     +setMacd(symbol, config) Future~bool~
     +setMvrv(symbol, config) Future~bool~
+    +setStablecoins(symbol, config) Future~bool~
     +movePaneBy(symbol, pane, step) Future~bool~
     +setPaneOrder(symbol, order) Future~bool~
     -Map _drawings
@@ -1296,6 +1336,7 @@ classDiagram
     +RsiConfig rsi
     +MacdConfig macd
     +MvrvConfig mvrv
+    +StablecoinConfig stablecoins
     +List~ChartPane~ paneOrder
     +defaults$ IndicatorSetup
     +copyWith(...) IndicatorSetup
@@ -1480,6 +1521,42 @@ classDiagram
   class CoinMetricsRepository {
     +fetchMvrvAssets() Future
     +fetchMvrvDays(asset) Future
+    +fetchStablecoinDays() Future
+  }
+  class StablecoinConfig {
+    +bool enabled
+    +StablecoinForm form
+  }
+  class StablecoinForm {
+    <<enumeration>>
+    issuedRedeemed
+    net
+  }
+  class Stablecoin {
+    <<enumeration>>
+    usdt
+    usdc
+    +String asset
+    +String symbol
+    +int color
+  }
+  class StablecoinSupplyRow {
+    +DateTime day
+    +double issued
+    +double supply
+  }
+  class StablecoinFlow {
+    +double issued
+    +double redeemed
+    +double net
+  }
+  class StablecoinFeed {
+    -OnChainRepository _repository
+    -StablecoinSeries _series
+    +retryAfter 1 h
+    +state StablecoinState
+    +ensure() Future
+    +retry() Future
   }
   class CoinIconFeed {
     -CoinIconRepository _repository
@@ -1527,6 +1604,14 @@ classDiagram
   MvrvFeed --> MvrvSupport
   MvrvFeed --> MvrvState : stateOf()
   CoinMetricsRepository ..> MvrvDay : parseMvrvDays()
+  IndicatorSetup *-- StablecoinConfig
+  StablecoinConfig --> StablecoinForm
+  StablecoinFeed --> OnChainRepository : fetchStablecoinDays()
+  StablecoinFeed --> StablecoinState : state
+  StablecoinFeed ..> Stablecoin : yesterday per coin
+  CoinMetricsRepository ..> StablecoinSupplyRow : parseStablecoinDays()
+  CoinMetricsRepository ..> StablecoinFlow : stablecoinFlows()
+  StablecoinFlow ..> Stablecoin : per coin and UTC day
   CoinIconFeed --> CoinIconRepository : fetchIcon(coin)
   CoinIconFeed --> SettingsStore : coinIcon.COIN, coinIconMisses
   CoinIconFeed --> CoinIconState : stateOf()
@@ -1576,9 +1661,11 @@ classDiagram
     +MarketHub hub
     +AlertMonitor monitor
     +MvrvFeed mvrv
+    +StablecoinFeed stablecoins
     +CoinIconFeed icons
     -_title() avatar, symbol, source line
     -_ensureMvrv()
+    -_ensureStablecoins()
     -DrawingTool _tool
     -String _selectedDrawingId
     -_placeNote(point)
@@ -1720,6 +1807,14 @@ classDiagram
     +MvrvLatest latest
     +onRetry()
   }
+  class StablecoinPane {
+    +Map values
+    +StablecoinForm form
+    +StablecoinPaneStatus status
+    +StablecoinLatest latest
+    +StablecoinDayNote dayNote
+    +onRetry()
+  }
   class MacdResult {
     +List~double~ macd
     +List~double~ signal
@@ -1788,6 +1883,8 @@ classDiagram
   ChartScreen --> MvrvFeed : ensure(), stateOf(), support()
   IndicatorSheet --> MvrvFeed : ensureCatalog(), support()
   ChartScreen ..> MvrvPane : mvrvForCandles(), mvrvLatest()
+  ChartScreen --> StablecoinFeed : ensure(), state, retry()
+  ChartScreen ..> StablecoinPane : stablecoinForCandles(), stablecoinLatest()
 ```
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
@@ -1800,7 +1897,10 @@ data; `Candle.takerBuyVolume` is `double?`;
 `CandleChart.initialView` and `RememberedView.lastTime` are nullable (`null` = the default view, resp. at the newest candle);
 `CandleChart.onViewChanged` and `IndicatorSheet.onReset` are optional callbacks; `MvrvPane.latest` (a record
 `({DateTime day, double value})?`) and `onRetry`, `ChartScreen.mvrv` / `IndicatorSheet.mvrv` (no on-chain source) are
-nullable;
+nullable; `StablecoinPane.values` is `Map<Stablecoin, List<StablecoinFlow?>>` (one list per coin as long as the
+candles), `StablecoinPane.latest` a record `({DateTime day, Map<Stablecoin, StablecoinFlow> flows})?` (the latest day
+every coin has), `StablecoinPane.onRetry` and `ChartScreen.stablecoins` nullable; `StablecoinSeries` is
+`Map<Stablecoin, Map<DateTime, StablecoinFlow>>`;
 `ListId.groupId` is `String?` (`null` for "All"), `ListSort.key` is `SortKey?` (`null` = manual order),
 `AppState.renameGroup()` returns `GroupNameError?` and `createGroup()` a record `({GroupNameError? error, String? id})`;
 `PriceFeed.now` is the injectable clock (tests); `SettingsStore.loadX()` are the loaders of
@@ -1825,7 +1925,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
 | `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
-| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run |
+| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run. Since 024 also `"stablecoins":{"enabled":false,"form":"issuedRedeemed"}` (`form` `issuedRedeemed` or `net`; an unknown form reads as the default) and `"stablecoins"` in `paneOrder` after `"mvrv"` (older setups get it appended); the stablecoin days live only in `StablecoinFeed` for the run |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
 | `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert. Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `drawingStyles` | JSON string (`"v": 1`) | `{"v":1,"trend":{"color":4293467747,"size":2}}`: the style last chosen per drawing kind (`hline`, `trend`, `fib`, `text`), app-wide (013); written by `setDrawingStyle()` when it changes; a kind never restyled is absent and uses its default. Missing, wrong version or unreadable: empty; an unreadable kind is left out |
@@ -2071,3 +2171,16 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   and its UTC moment only with the crosshair on a candle whose span (`ChartFrame.slotEnd()`) holds it. One app-wide
   switch stored under `moonPhases`, outside `IndicatorSetup`, so "Reset this chart" and "Make default" leave it alone.
   See [023-moon-phase-marks](023-moon-phase-marks/plan.md).
+- 2026-12-08 (024): daily USDT and USDC issuance and redemption as a sixth sub-pane. One request to the Coin Metrics
+  Community API (the MVRV Z service) for `IssTotNtv` (coins created that UTC day, never negative) and `SplyCur` of the
+  multi-chain assets `usdt` and `usdc`; redeemed = max(0, created − supply change), so the net form (issued − redeemed)
+  agrees with the bars on every day; the first day and a day after a gap have no flow. `OnChainRepository` gains
+  `fetchStablecoinDays()` rather than a second interface; an app-wide `StablecoinFeed` (one series for the whole app,
+  reloaded at most hourly while a coin lacks yesterday, retry from the legend, nothing stored) sits next to `MvrvFeed`.
+  Although the data is the same for every listing, the switch and the form (issued / redeemed or net) stay per symbol in
+  `IndicatorSetup` with `ChartPane.stablecoins` last (owner's answer: the pane takes height, so its place belongs to each
+  chart's pane order; the app-wide pattern of 023 is for overlays without a pane). Bars are stacked per candle (USDT
+  first, issuance up, redemption down; weekly candles sum their published days) in two palette colours, so both coins
+  stay readable at 1 000 candles; about 0.5 ms more per paint on 1 000 candles (limit 1 ms), after the axis range
+  stopped building the stacked segments of every visible candle on each of its three calls per paint. The stablecoin and MVRV Z
+  legends both credit Coin Metrics. See [024-stablecoin-supply-flows](024-stablecoin-supply-flows/plan.md).
