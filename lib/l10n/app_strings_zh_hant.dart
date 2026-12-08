@@ -109,6 +109,12 @@ final class AppStringsZhHant extends AppStrings {
 
   @override
   String get moonPhasesHint => '在所有圖表標出新月與滿月';
+
+  @override
+  String get dateLinesTitle => '日期分隔線';
+
+  @override
+  String get dateLinesHint => '依時間週期標出日、週、月或年的起點，套用於所有圖表';
   @override
   String mvrvLatest(String value, String date) => '最新 $value（$date）';
   @override

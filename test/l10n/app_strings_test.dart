@@ -53,6 +53,20 @@ void main() {
     });
   });
 
+  group('date line texts (025)', () {
+    test('the switch title and hint in both languages', () {
+      expect(en.dateLinesTitle, 'Date lines');
+      expect(
+        en.dateLinesHint,
+        'Day, week, month or year starts by interval, on every chart',
+      );
+      expect(zh.dateLinesTitle, isNotEmpty);
+      expect(zh.dateLinesHint, isNotEmpty);
+      expect(zh.dateLinesTitle, isNot(en.dateLinesTitle));
+      expect(zh.dateLinesHint, isNot(en.dateLinesHint));
+    });
+  });
+
   group('AppLanguage', () {
     test('tags are the BCP 47 language tags', () {
       expect(AppLanguage.zhHant.tag, 'zh-Hant');

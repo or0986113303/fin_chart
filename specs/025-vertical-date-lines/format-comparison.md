@@ -41,14 +41,14 @@ structure.
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `lib/models/date_period.dart` (new) | yes | yes ("new pure model file") | |
-| `lib/widgets/candle_chart.dart` | yes | yes | |
-| `lib/screens/chart_screen.dart` | yes | yes | |
-| `lib/widgets/indicator_sheet.dart` | yes | yes | |
-| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | yes | yes | |
-| `lib/l10n/app_strings*.dart` | yes | yes | |
-| tests: `date_period_test`, `date_lines_test`, `date_lines_flow_test`, `date_lines_perf_test` (new); `app_state_test`, `settings_store_test` | yes, each named | partly (kinds of tests, no files) | |
-| `specs/architecture.md`, `CLAUDE.md` | yes | no | |
+| `lib/models/date_period.dart` (new) | yes | yes ("new pure model file") | yes (56 lines) |
+| `lib/widgets/candle_chart.dart` | yes | yes | yes (+72: imports of `date_period.dart`, `dart:typed_data` and `PointMode`, the painter members, the paint step, `shouldRepaint`, the widget flag) |
+| `lib/screens/chart_screen.dart` | yes | yes | yes (1 line) |
+| `lib/widgets/indicator_sheet.dart` | yes | yes | yes (the switch row) |
+| `lib/state/app_state.dart`, `lib/data/settings_store.dart` | yes | yes | yes |
+| `lib/l10n/app_strings*.dart` | yes | yes | yes |
+| tests: `date_period_test`, `date_lines_test`, `date_lines_flow_test`, `date_lines_perf_test` (new); `app_state_test`, `settings_store_test`, `app_strings_test` | yes, each named (`app_strings_test` added by the first `/speckit-analyze` round) | partly (kinds of tests, no files) | yes, exactly these; no other test changed |
+| `specs/architecture.md`, `CLAUDE.md` | yes | no | yes (plus `README.md`, `specs/README.md`) |
 
 Diagrams: the legacy flow diagram puts the paint steps and the switch's way to every open chart in one picture, which
 the Spec Kit documents state in prose (D2–D4); the Spec Kit contract fixes the values (dash, colour, bounds) the legacy
@@ -67,6 +67,18 @@ document leaves open.
   document caught none of them: it leaves colour and the right-edge question open (its "Open questions") and does not
   mention the loading state or the text tests.
 
+- Implementation (2026-12-08): 26 tasks in one session, no rework of the design; the four problems met were in the new
+  tests, not in the plan: an `// ignore:` written and removed at once, a `Paint` colour compared as a `Color` (a paint
+  keeps 32-bit ARGB), the fake repository's candles being daily on every interval (the loading test now checks the
+  list identity instead of the spacing), and `dart:ui` needed after all for `PointMode` / `PointerDeviceKind`. The
+  definitions of T007 / T009 were written before the T005 tests so that no analyzer error was left across an edit;
+  T005 still preceded the paint step it tests (T008).
+
 ## Verdict
 
-(after implementation)
+The Spec Kit documents predicted the implementation exactly: every file in the scope table changed and no other did;
+the members and names of data-model.md are the code's names; the contract's values (dash 4 / 4, width 1, 35 %, the
+inclusive right edge, the clamp of U2) needed no change. The legacy document predicted the same files and the same
+overall structure but left colour, dash and the right edge open and named no test files; its "Open Items" were
+exactly the gaps `/speckit-analyze` and the contract closed. For a small feature following an existing pattern (023)
+both formats reach the same design; Spec Kit's advantage is in the fixed values and the test inventory.

@@ -1,4 +1,6 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,6 +13,7 @@ import '../models/stablecoin_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/candle.dart';
+import '../models/date_period.dart';
 import '../models/drawing.dart';
 import '../models/moon_phase.dart';
 import '../models/mvrv_config.dart';
@@ -290,11 +293,16 @@ class CandleChart extends StatefulWidget {
     this.onSelect,
     this.onMove,
     this.moonPhases = false,
+    this.showDateLines = false,
   });
 
   /// Whether new and full moons are marked on the price pane (023); one
   /// app-wide setting, passed in by the chart page.
   final bool moonPhases;
+
+  /// Whether dashed vertical lines mark every period start through every pane
+  /// (025); one app-wide setting, passed in by the chart page.
+  final bool showDateLines;
 
   /// Called with the tapped moment and price when the text tool is chosen;
   /// the page asks for the text (011 research D6).
@@ -513,6 +521,7 @@ class _CandleChartState extends State<CandleChart> {
       interval: widget.interval,
       priceRange: _movedRange,
       moonPhases: widget.moonPhases,
+      showDateLines: widget.showDateLines,
     );
   }
 
@@ -1220,7 +1229,41 @@ class CandleChartPainter extends CustomPainter {
     this.interval = const Duration(days: 1),
     this.priceRange,
     this.moonPhases = false,
+    this.showDateLines = false,
   });
+
+  /// Whether a dashed vertical line marks every period start in view, through
+  /// every pane (025).
+  final bool showDateLines;
+
+  /// The dash and gap lengths and the stroke width of a date line (025
+  /// research D3).
+  static const double dateLineDash = 4;
+  static const double dateLineGap = 4;
+  static const double dateLineWidth = 1;
+
+  /// The colour of the date lines: the text colour at 35 % opacity, faint but
+  /// readable on the dark background (025 research D3).
+  Color get dateLineColor => textColor.withValues(alpha: textColor.a * 0.35);
+
+  /// The date lines for [size], used by [paint] and the tests: every start of
+  /// the chart interval's period from the first candle's start to the right
+  /// edge of the plot (both edges included), at its moment's x (025 research
+  /// D2). Empty when [showDateLines] is off or there are no candles.
+  List<({DateTime time, double x})> dateLines(Size size) {
+    if (!showDateLines || candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final first = candles.first.time;
+    final left = f.timeAt(0);
+    final starts = periodStarts(
+      left.isBefore(first) ? first : left,
+      f.timeAt(f.chartWidth).add(const Duration(milliseconds: 1)),
+      datePeriodFor(interval),
+    );
+    return [for (final t in starts) (time: t, x: f.xOfTime(t))];
+  }
 
   /// The moved price range (022), passed to [frame]; null fits the range to
   /// the candles in view.
@@ -1378,6 +1421,32 @@ class CandleChartPainter extends CustomPainter {
     canvas.drawLine(Offset(chartW, 0), Offset(chartW, plotH), gridPaint);
     for (final y in [...layout.separators, plotH]) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    }
+
+    // Date lines (025) behind everything else, through every pane: all dashes
+    // of all lines in one call, before the per-pane clips.
+    final dates = dateLines(size);
+    if (dates.isNotEmpty) {
+      const step = dateLineDash + dateLineGap;
+      final perLine = (plotH / step).ceil();
+      final points = Float32List(dates.length * perLine * 4);
+      var n = 0;
+      for (final line in dates) {
+        final x = line.x.clamp(0.0, chartW);
+        for (var y = 0.0; y < plotH; y += step) {
+          points[n++] = x;
+          points[n++] = y;
+          points[n++] = x;
+          points[n++] = math.min(y + dateLineDash, plotH);
+        }
+      }
+      canvas.drawRawPoints(
+        PointMode.lines,
+        n == points.length ? points : Float32List.sublistView(points, 0, n),
+        Paint()
+          ..color = dateLineColor
+          ..strokeWidth = dateLineWidth,
+      );
     }
 
     canvas.save();
@@ -2355,7 +2424,8 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.preview != preview ||
         oldDelegate.interval != interval ||
         oldDelegate.priceRange != priceRange ||
-        oldDelegate.moonPhases != moonPhases;
+        oldDelegate.moonPhases != moonPhases ||
+        oldDelegate.showDateLines != showDateLines;
   }
 }
 

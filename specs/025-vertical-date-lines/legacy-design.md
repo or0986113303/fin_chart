@@ -2,7 +2,7 @@
 
 - Date: 2026-12-08
 - Branch: `025-vertical-date-lines`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying from
 > `plan.md`, so `format-comparison.md` can compare the two. Spec Kit artifacts remain authoritative for implementation.
@@ -170,3 +170,7 @@ classDiagram
 ## Decision Log
 
 - 2026-12-08: automatic separators only; the hand-placed vertical line is a later feature (owner's answer).
+- 2026-12-08 (implemented): the open items closed as the Spec Kit contract fixed them: dashes of 4 px with 4 px gaps,
+  1 px, the text colour at 35 %; a line at the right plot edge is drawn (the span ends one millisecond after the edge
+  and the x is clamped to the plot width). While a new interval loads over the previous interval's candles the lines
+  already follow the chosen interval. Measured cost: 0.02-0.06 ms per paint on 1 000 candles (limit 1 ms).

@@ -565,6 +565,24 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool _dateLines = false;
+
+  /// Whether date lines mark every period start, on every chart (025); off by
+  /// default. Not part of any symbol's setup, so resets and defaults leave it
+  /// alone.
+  bool get dateLines => _dateLines;
+
+  /// Always returns true. An unchanged value neither notifies nor writes.
+  Future<bool> setDateLines(bool on) async {
+    if (on == _dateLines) {
+      return true;
+    }
+    _dateLines = on;
+    notifyListeners();
+    await _store.saveDateLines(_dateLines);
+    return true;
+  }
+
   /// Moves [pane] of [symbol] up (negative [step]) or down. Returns false
   /// when it is already at that end.
   Future<bool> movePaneBy(String symbol, ChartPane pane, int step) async {
@@ -597,6 +615,7 @@ class AppState extends ChangeNotifier {
     _setups = await _store.loadSetups();
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
     _moonPhases = await _store.loadMoonPhases() ?? false;
+    _dateLines = await _store.loadDateLines() ?? false;
     _views = await _store.loadViews();
     _drawings = {
       for (final MapEntry(:key, :value)

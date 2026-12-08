@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-08
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Vertical date lines" (in Traditional Chinese in the request). The third of the four
 requests given together on 2026-12-07, worded there as "draw vertical lines according to dates (on the price pane and

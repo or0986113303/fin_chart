@@ -304,6 +304,9 @@ lib/
   models/moon_phase.dart         MoonPhase (newMoon / fullMoon), MoonPhaseEvent (phase, UTC time), moonPhaseEvents(from, to) (from ≤ time < to),
                                  moonPhaseIn(start, end), moonPhaseMoment(k) (Meeus, Astronomical Algorithms ch. 49, minus ΔT),
                                  deltaTSeconds() (Espenak-Meeus 2005-2050, clamped), pure, no network (023)
+  models/date_period.dart        DatePeriod (day / week / month / year), datePeriodFor(interval) (up to 1 h → day, below 1 d → week, below 1 w →
+                                 month, else year), periodStarts(from, to, period) (UTC starts with from ≤ t < to, weeks from Monday, months and
+                                 years by calendar arithmetic), pure (025)
   models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv / stablecoins) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
                                  MVRV Z, stablecoins (024), pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
@@ -400,14 +403,14 @@ lib/
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
-                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
+                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); dateLines (bool, 025); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
                                  return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier; every `symbol` parameter and stored symbol is a listing key (018): watchlist (= manual order of "All"),
                                  groups, one ListSort per list, shownList (symbolsOf(), sortOf(), moveSymbol(), setSort(), group mutators,
                                  addSymbol(key, {groupId}): Listing.parse(), stores listing.key), language, moonPhases / setMoonPhases()
-                                 (app-wide, outside every setup, 023), defaultSetup, one IndicatorSetup
+                                 (app-wide, outside every setup, 023), dateLines / setDateLines() (the same, 025), defaultSetup, one IndicatorSetup
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
                                  saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
                                  removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
@@ -480,6 +483,10 @@ lib/
                                  strokeOf(drawing, selected) → colour / width / dashed (013), fibJoiningWidth(), labelTextOn() for the axis price box;
                                  moonPhases, moonMarks(size) (events of the visible span from the first candle, empty area included, at xOfTime(),
                                  8 px above the pane bottom), painted under the candles: disc = new moon, ring = full moon, radius moonMarkRadius 5; 023);
+                                 showDateLines (CandleChart and painter, 025), dateLines(size) (periodStarts() of datePeriodFor(interval) from
+                                 max(first candle, timeAt(0)) to timeAt(chartWidth) + 1 ms, at xOfTime()), dateLineDash / dateLineGap 4,
+                                 dateLineWidth 1, dateLineColor (text colour at 35 %): one drawRawPoints() call after the grid and the pane
+                                 separators, before the pane clips, x clamped to the plot width, from the plot top to the last pane's bottom;
                                  MvrvPane (values, upperZone, MvrvPaneStatus ready / loading / unavailable / unsupported, latest, onRetry;
                                  mvrv-retry; mvrv-legend-value / -latest / -status / -source (Coin Metrics, 024));
                                  StablecoinPane (024: values per coin, form, StablecoinPaneStatus ready / loading / unavailable, latest,
@@ -500,7 +507,7 @@ lib/
                                  40 % + a 4 % ring of the scaffold background) at the bottom-right; listens to the feed but rebuilds only for its own
                                  coin; picture and letters excluded from semantics, the source mark reads its name
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
-                                 and parameters; moon-switch after Bollinger Bands (the app-wide setMoonPhases(), 023); mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; stablecoin-switch after it and, while on, the stablecoin-form segmented button (stablecoin-form-issued-redeemed / -net), both setStablecoins() (024); pane order; "Reset this chart" and "Make default" with confirmation dialogs)
+                                 and parameters; moon-switch after Bollinger Bands (the app-wide setMoonPhases(), 023) and date-lines-switch right after it (the app-wide setDateLines(), 025); mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; stablecoin-switch after it and, while on, the stablecoin-form segmented button (stablecoin-form-issued-redeemed / -net), both setStablecoins() (024); pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests; mvrv (Z-Score vs a two-pass computation incl.
                                  6 000 days, alignment 15m / 1h / 4h / 1d / 1w, mvrvLatest, axis range; SC-002 on recorded BTC days in fixtures/);
@@ -512,7 +519,9 @@ test/
                                  FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert;
                                  DrawingStyle validity / JSON, style carried by every copy, stored only when not default (013);
                                  moon_phase_test (023): every new and full moon of 2009-2040 within 10 minutes of the USNO table recorded in
-                                 fixtures/ (largest difference 42 s), alternation and spacing, span bounds, ΔT; stablecoin_test /
+                                 fixtures/ (largest difference 42 s), alternation and spacing, span bounds, ΔT; date_period_test (025):
+                                 datePeriodFor() bands, periodStarts() over 2009-2040 (midnights, Mondays, the 1st, January 1st, leap years),
+                                 bounds, local-time arguments; stablecoin_test /
                                  stablecoin_config_test (024): coins, flows from rows (first day, gaps, clamp), config JSON and defaults
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries,
@@ -570,6 +579,12 @@ test/
   widget/moon_phase_flow_test.dart  023 S1-S2, L1-L4: the moon-switch in two taps, on for every symbol / interval / market, both languages;
                                  the moon-legend with the crosshair only, a phase at a candle start, semantics
   widget/moon_phase_perf_test.dart  SC-003 (023): marks add at most 1 ms per paint on 1 000 daily and weekly candles
+  widget/date_lines_test.dart    025 P1-P6: lines off / on, the period starts of the visible span on every interval and zoom, inside a weekly
+                                 candle, empty area, edges, following pans / zooms / live candles, one drawRawPoints() call before the clips
+                                 through every pane (0, 1, 3 sub-panes), dashes / width / colour, clamp, nothing else changes (TestRecordingCanvas)
+  widget/date_lines_flow_test.dart  025 S1, S2, S6, P4: the date-lines-switch in two taps after the moon-switch, on for every symbol / interval /
+                                 market, selection and pans with the lines on, the interval switch while loading, both languages
+  widget/date_lines_perf_test.dart  SC-003 (025): lines add at most 1 ms per paint on 1 000 candles of every interval with two sub-panes
   widget/stablecoin_pane_test.dart  024 P3-P4, L1-L6: stacked bars per coin and form, axis, legend with and without the crosshair, day notes,
                                  zero days, loading / unavailable / retry, Coin Metrics credit (also on the MVRV Z legend, L5a), both languages
   widget/stablecoin_flow_test.dart  024 US1-US3: the pane on every market with one request per run, bars kept on their day through pans, zooms
@@ -669,6 +684,9 @@ Principles (architecture conventions; the general principles are in the constitu
   Moon phase marks (023) are not an indicator of a symbol: one app-wide switch (`AppState.moonPhases`, key `moonPhases`, outside
   `IndicatorSetup`, so reset and make default leave it), passed by `_buildChart()` as `CandleChart.moonPhases`; the painter computes the
   events of the visible span itself (`moonMarks()`), so nothing is computed in the screen. A future app-wide overlay follows this pattern.
+  Date lines (025) are the second such overlay (`AppState.dateLines`, key `dateLines`, `CandleChart.showDateLines`, `dateLines()`); they
+  reach every pane because the painter draws them after the grid and the pane separators but before the per-pane clips, so an overlay
+  meant for every pane belongs in that step, one meant for the price pane only inside its clip.
 - **Chart coordinates**: `ChartViewport` (pure, `lib/widgets/chart_viewport.dart`) holds `visible` = number of visible candles (at least 10)
   and `offset` = number of candles scrolled out to the right of the newest one (0 means aligned with the newest; negative down to
   `-visible / 2` = an empty area right of the newest candle with only grid lines, where `indexAt()` is `null`). `CandleChart` resets the
@@ -846,8 +864,11 @@ within a minute of the USNO table, one app-wide switch, the phase and its UTC mo
 Done: `024-stablecoin-supply-flows` (daily USDT and USDC issuance and redemption from Coin Metrics as a sub-pane per symbol, issued /
 redeemed or net, stacked bars in two colours, loading and retry in the legend; the MVRV Z legend credits Coin Metrics too).
 
+Done: `025-vertical-date-lines` (faint dashed lines at every UTC day, Monday week, month or year start by interval, through every pane
+behind everything, the empty area included; one app-wide switch). The hand-placed vertical line drawing tool is still open.
+
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z and stablecoin flows are done).
-2. More drawing tools (rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
+2. More drawing tools (vertical lines, rays, channels; Fibonacci, text and styles are done) and alert conditions beyond lines.
 3. Further markets (stocks, other exchanges): each a `MarketRepository` plus a `Market` value and its source icon.
 
 TradingView is only a reference for features and interaction; do not copy its trademarks, icons or UI assets.

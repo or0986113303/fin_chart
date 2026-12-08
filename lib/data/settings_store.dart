@@ -433,6 +433,22 @@ class SettingsStore {
     await prefs.setBool(_moonPhasesKey, on);
   }
 
+  static const String _dateLinesKey = 'dateLines';
+
+  /// Whether date lines are on (025); null when nothing is saved or the
+  /// saved value is not a bool.
+  Future<bool?> loadDateLines() async {
+    final prefs = await SharedPreferences.getInstance();
+    final Object? raw = prefs.get(_dateLinesKey);
+    return raw is bool ? raw : null;
+  }
+
+  /// Stores whether date lines are on.
+  Future<void> saveDateLines(bool on) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_dateLinesKey, on);
+  }
+
   /// Returns null when nothing is saved, or the saved value is not a known
   /// language tag (or not a string at all).
   Future<AppLanguage?> loadLanguage() async {
