@@ -49,9 +49,10 @@ D5).
 ## D3. Painting: behind everything, across every pane
 
 **Decision**: in `paint()`, right after the grid and the pane separators and before the price pane's clip: for each
-date line, a dashed vertical line from the top of the plot (`0`) to the bottom of the last pane (`plotHeight`), clipped
-to the plot width (`0 … chartWidth`). Dash 4 px, gap 4 px, stroke 1 px, colour `textColor` at 35 % opacity
-(`dateLineColor()`), all dashes of all lines in one `drawRawPoints(PointMode.lines, …)` call. Bands, moon marks,
+date line, a dashed vertical line from the top of the plot (`0`) to the bottom of the last pane (`plotHeight`), its x
+clamped to the plot width (`0 … chartWidth`: the extra millisecond of D2 can put the last start a fraction of a pixel
+past the right edge, and no clip is active at this step). Dash 4 px, gap 4 px, stroke 1 px, colour `textColor` at 35 % opacity
+(the getter `dateLineColor`), all dashes of all lines in one `drawRawPoints(PointMode.lines, …)` call. Bands, moon marks,
 candles, overlays, drawings, sub-pane values, the crosshair and labels are painted afterwards, so the lines are behind
 all of them (FR-003, US1 scenario 6). No label (FR-004).
 
@@ -102,7 +103,9 @@ The Traditional Chinese wording is chosen in `lib/l10n/app_strings_zh_hant.dart`
 
 - `test/models/date_period_test.dart`: D1–D5 of the contract.
 - `test/widget/date_lines_test.dart`: P1–P6 (geometry through `dateLines()`, painting through a recording canvas).
-- `test/widget/date_lines_flow_test.dart`: S1–S2 and the flows.
+- `test/widget/date_lines_flow_test.dart`: S1, S2, S6 and the flows, the interval switch while loading (P4) included.
+- `test/l10n/app_strings_test.dart`: `dateLinesTitle` / `dateLinesHint` present and different in both languages
+  (supplements S6).
 - `test/state/app_state_test.dart`, `test/data/settings_store_test.dart`: S3–S5.
 - `test/widget/date_lines_perf_test.dart`: M1 (timing test, run alone).
 

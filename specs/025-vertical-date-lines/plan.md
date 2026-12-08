@@ -117,9 +117,10 @@ test/
 ├── models/date_period_test.dart             # D1–D5
 ├── data/settings_store_test.dart            # dateLines key (S3)
 ├── state/app_state_test.dart                # S3–S5
+├── l10n/app_strings_test.dart               # the two texts in both languages (supplements S6)
 └── widget/
     ├── date_lines_test.dart                 # P1–P6
-    ├── date_lines_flow_test.dart            # S1, S2, S6
+    ├── date_lines_flow_test.dart            # S1, S2, S6, the interval switch while loading (P4)
     └── date_lines_perf_test.dart            # M1 (timing test, run alone)
 ```
 

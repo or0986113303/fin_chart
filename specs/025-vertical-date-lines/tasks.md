@@ -78,15 +78,16 @@ candles (contract P2, P5).
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T004 [P] [US1] Widget and painter tests in `test/widget/date_lines_test.dart` for contract P1–P6: off gives an empty `dateLines()` and no date line points on a recording canvas, every other call equal to on; on: for 15m, 1h, 4h, 1d and 1w at the smallest and largest zoom the entries equal `periodStarts(max(candles.first.time, frame.timeAt(0)), frame.timeAt(frame.chartWidth) + 1 ms, datePeriodFor(interval))` with `x = frame.xOfTime(time)`; January 1st inside a weekly candle between that candle's slot edges; starts in the empty area included, none before the first candle, a start at either plot edge included; after a pan, a zoom and a live candle the entries follow the new frame; the date line points are one `drawRawPoints` call with `PointMode.lines`, the first call after the grid lines, the price axis labels drawn with them and the pane separators, so it precedes every later band, moon mark, candle, overlay, drawing, selection handle, sub-pane value and axis label, crosshair, last price label and time label call (recording canvas with moon marks, drawings, a selection, the crosshair and two sub-panes), spanning `0 … plotHeight` with zero, one and three sub-panes in any order, dashes of `dateLineDash` / `dateLineGap`, stroke `dateLineWidth`, colour `dateLineColor`, and no text drawn for them; with a moved price range, moon marks on, drawings and a selection the lines are unchanged and the price range, sub-pane ranges, drawings, alert levels, crosshair values and remembered view equal those with the lines off, and `ChartFrame.hitDrawing()`, `indexAt()`, `priceAt()` and `timeAt()` give equal results at the same points; no candles: no lines
-- [ ] T005 [P] [US1] Timing test in `test/widget/date_lines_perf_test.dart` for contract M1 (research D5): median paint of `CandleChartPainter` with two sub-panes on 1 000 candles of each of 15m, 1h, 4h, 1d and 1w, all in view, at most 1 ms more with the lines on than off (101 runs after a warm-up, as `moon_phase_perf_test.dart`)
+- [ ] T004 [P] [US1] Geometry tests in `test/widget/date_lines_test.dart` for contract P1–P3: off gives an empty `dateLines()` and no date line points on a recording canvas, every other call equal to on (P1); on: for 15m, 1h, 4h, 1d and 1w at the smallest and largest zoom the entries equal `periodStarts(max(candles.first.time, frame.timeAt(0)), frame.timeAt(frame.chartWidth) + 1 ms, datePeriodFor(interval))` with `x = frame.xOfTime(time)` (P2); January 1st inside a weekly candle between that candle's slot edges; starts in the empty area included, none before the first candle, a start at either plot edge included (P3)
+- [ ] T005 [US1] Following and painting tests in the same `test/widget/date_lines_test.dart` for contract P4–P6 (after T004: same file): after a pan, a zoom and a live candle the entries follow the new frame (P4); the date line points are one `drawRawPoints` call with `PointMode.lines`, the first call after the grid lines, the price axis labels drawn with them and the pane separators, so it precedes every later band, moon mark, candle, overlay, drawing, selection handle, sub-pane value and axis label, crosshair, last price label and time label call (recording canvas with moon marks, drawings, a selection, the crosshair and two sub-panes), each line at its `x` clamped to `0 … chartWidth` (a start a fraction of a pixel past the right edge drawn at `chartWidth`), spanning `0 … plotHeight` with zero, one and three sub-panes in any order, dashes of `dateLineDash` / `dateLineGap`, stroke `dateLineWidth`, colour `dateLineColor`, and no text drawn for them (P5); with a moved price range, moon marks on, drawings and a selection the lines are unchanged and the price range, sub-pane ranges, drawings, alert levels, crosshair values and remembered view equal those with the lines off, and `ChartFrame.hitDrawing()`, `indexAt()`, `priceAt()` and `timeAt()` give equal results at the same points; no candles: no lines (P6)
+- [ ] T006 [P] [US1] Timing test in `test/widget/date_lines_perf_test.dart` for contract M1 (research D5): median paint of `CandleChartPainter` with two sub-panes on 1 000 candles of each of 15m, 1h, 4h, 1d and 1w, all in view, at most 1 ms more with the lines on than off (101 runs after a warm-up, as `moon_phase_perf_test.dart`)
 
 ### Implementation for User Story 1
 
-- [ ] T006 [US1] In `lib/widgets/candle_chart.dart` add to `CandleChartPainter` data-model.md `CandleChartPainter.showDateLines` (compared in `shouldRepaint`), the constants data-model.md `CandleChartPainter.dateLineDash`, `CandleChartPainter.dateLineGap`, `CandleChartPainter.dateLineWidth`, the getter data-model.md `CandleChartPainter.dateLineColor` and the method data-model.md `CandleChartPainter.dateLines` (span and bounds of research D2)
-- [ ] T007 [US1] In `lib/widgets/candle_chart.dart` paint the lines from `dateLines()` in `paint()` after the grid and the pane separators and before the price pane's clip: all dashes of all lines in one `canvas.drawRawPoints(PointMode.lines, …)` (research D3)
-- [ ] T008 [US1] In `lib/widgets/candle_chart.dart` add data-model.md `CandleChart.showDateLines` (default false) and pass it to the painter in `_CandleChartState._painter()`
-- [ ] T009 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [ ] T007 [US1] In `lib/widgets/candle_chart.dart` add to `CandleChartPainter` data-model.md `CandleChartPainter.showDateLines` (compared in `shouldRepaint`), the constants data-model.md `CandleChartPainter.dateLineDash`, `CandleChartPainter.dateLineGap`, `CandleChartPainter.dateLineWidth`, the getter data-model.md `CandleChartPainter.dateLineColor` and the method data-model.md `CandleChartPainter.dateLines` (span and bounds of research D2)
+- [ ] T008 [US1] In `lib/widgets/candle_chart.dart` paint the lines from `dateLines()` in `paint()` after the grid and the pane separators and before the price pane's clip: each line's `x` clamped to `0 … chartWidth`, all dashes of all lines in one `canvas.drawRawPoints(PointMode.lines, …)` (research D3)
+- [ ] T009 [US1] In `lib/widgets/candle_chart.dart` add data-model.md `CandleChart.showDateLines` (default false) and pass it to the painter in `_CandleChartState._painter()`
+- [ ] T010 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: At this point, User Story 1 should be fully functional and testable independently
 
@@ -103,19 +104,19 @@ new `AppState` on the same preferences: still on; turn it off: every chart as be
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T010 [P] [US2] Store tests in `test/data/settings_store_test.dart` for contract S3: `dateLines` round trip, missing key and a non-bool value read as null
-- [ ] T011 [P] [US2] State tests in `test/state/app_state_test.dart` for contract S3–S5: default false, `setDateLines()` notifies and writes once on a change and neither on the same value, kept by a reload, untouched by `resetSymbol()`, `makeDefault()` and `setMoonPhases()`
-- [ ] T012 [P] [US2] Text tests in `test/l10n/app_strings_test.dart`: `dateLinesTitle` and `dateLinesHint` present and different in both languages
-- [ ] T013 [P] [US2] Flow tests in `test/widget/date_lines_flow_test.dart` for contract S1, S2 and S6: `Key('date-lines-switch')` off by default and placed after `Key('moon-switch')`; from the chart, two taps (`Key('indicators-button')`, then `Key('date-lines-switch')`; scrolling the sheet is not a tap, SC-002) turn it on; on → the chart's painter has date lines at once, off → none; with the lines on, tapping a horizontal line selects it and a horizontal drag pans the chart as with them off (FR-006 gestures); on in one chart → another symbol, another market and another interval have them; in both languages the switch row shows that language's title and hint (FR-007)
+- [ ] T011 [P] [US2] Store tests in `test/data/settings_store_test.dart` for contract S3: `dateLines` round trip, missing key and a non-bool value read as null
+- [ ] T012 [P] [US2] State tests in `test/state/app_state_test.dart` for contract S3–S5: default false, `setDateLines()` notifies and writes once on a change and neither on the same value, kept by a reload, untouched by `resetSymbol()`, `makeDefault()` and `setMoonPhases()`
+- [ ] T013 [P] [US2] Text tests in `test/l10n/app_strings_test.dart` (supplements contract S6): `dateLinesTitle` and `dateLinesHint` present and different in both languages
+- [ ] T014 [P] [US2] Flow tests in `test/widget/date_lines_flow_test.dart` for contract S1, S2, S6 and the interval switch of P4: `Key('date-lines-switch')` off by default and placed after `Key('moon-switch')`; from the chart, two taps (`Key('indicators-button')`, then `Key('date-lines-switch')`; scrolling the sheet is not a tap, SC-002) turn it on; on → the chart's painter has date lines at once, off → none; with the lines on, tapping a horizontal line selects it and a horizontal drag pans the chart as with them off (FR-006 gestures); on in one chart → another symbol, another market and another interval have them; switching 1h → 1d while the new candles are held back by a gate: the painter's entries follow P2 with the 1d interval over the 1h candles shown, and after the gate opens they are those of the daily candles; in both languages the switch row shows that language's title and hint (FR-007)
 
 ### Implementation for User Story 2
 
-- [ ] T014 [P] [US2] In `lib/data/settings_store.dart` add data-model.md `SettingsStore.loadDateLines` and `SettingsStore.saveDateLines` (section "Setting `dateLines`")
-- [ ] T015 [US2] In `lib/state/app_state.dart` add data-model.md `AppState.dateLines` (with the read in `load()`) and `AppState.setDateLines` (section "Setting `dateLines`")
-- [ ] T016 [P] [US2] Add data-model.md `AppStrings.dateLinesTitle` and `AppStrings.dateLinesHint` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (Traditional Chinese: a short usual term for date separators; hint: by interval, on every chart; research D6)
-- [ ] T017 [US2] In `lib/widgets/indicator_sheet.dart` add the switch row (`Key('date-lines-switch')`, title `dateLinesTitle`, hint `dateLinesHint`) right after the moon phase switch row, calling `state.setDateLines()` (research D4)
-- [ ] T018 [US2] In `lib/screens/chart_screen.dart` pass `showDateLines: widget.state.dateLines` to `CandleChart` in `_buildChart()`
-- [ ] T019 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [ ] T015 [P] [US2] In `lib/data/settings_store.dart` add data-model.md `SettingsStore.loadDateLines` and `SettingsStore.saveDateLines` (section "Setting `dateLines`")
+- [ ] T016 [US2] In `lib/state/app_state.dart` add data-model.md `AppState.dateLines` (with the read in `load()`) and `AppState.setDateLines` (section "Setting `dateLines`")
+- [ ] T017 [P] [US2] Add data-model.md `AppStrings.dateLinesTitle` and `AppStrings.dateLinesHint` (section "Texts") to `lib/l10n/app_strings.dart`, then implement them in `lib/l10n/app_strings_en.dart` and `lib/l10n/app_strings_zh_hant.dart` (Traditional Chinese: a short usual term for date separators; hint: by interval, on every chart; research D6)
+- [ ] T018 [US2] In `lib/widgets/indicator_sheet.dart` add the switch row (`Key('date-lines-switch')`, title `dateLinesTitle`, hint `dateLinesHint`) right after the moon phase switch row, calling `state.setDateLines()` (research D4)
+- [ ] T019 [US2] In `lib/screens/chart_screen.dart` pass `showDateLines: widget.state.dateLines` to `CandleChart` in `_buildChart()`
+- [ ] T020 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Stories 1 and 2 work together: the user can turn the lines on and see them on every chart
 
@@ -125,12 +126,12 @@ new `AppState` on the same preferences: still on; turn it off: every chart as be
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T020 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram, Painting the chart, Changing indicator settings, Class Diagrams, Stored Data (`dateLines`), Decision Log
-- [ ] T021 Dual design documents: update `format-comparison.md` with what the implementation actually changed (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`; set the Status of `spec.md` and `legacy-design.md` to Implemented
-- [ ] T022 Update `CLAUDE.md` (architecture layout: `models/date_period.dart`, the new members; tests; "Wiring indicators into the chart": the second app-wide overlay, painted before the pane clips; roadmap), `README.md` (feature list) and add 025 as Implemented to `specs/README.md`
-- [ ] T023 Walk through `specs/025-vertical-date-lines/quickstart.md` "Automated validation"
-- [ ] T024 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T025 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [ ] T021 Update `specs/architecture.md` as listed in plan.md Design Delta: Component Diagram, Painting the chart, Changing indicator settings, Class Diagrams, Stored Data (`dateLines`), Decision Log
+- [ ] T022 Dual design documents: update `format-comparison.md` with what the implementation actually changed (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`; set the Status of `spec.md` and `legacy-design.md` to Implemented
+- [ ] T023 Update `CLAUDE.md` (architecture layout: `models/date_period.dart`, the new members; tests; "Wiring indicators into the chart": the second app-wide overlay, painted before the pane clips; roadmap), `README.md` (feature list) and add 025 as Implemented to `specs/README.md`
+- [ ] T024 Walk through `specs/025-vertical-date-lines/quickstart.md` "Automated validation"
+- [ ] T025 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [ ] T026 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 
@@ -141,15 +142,16 @@ new `AppState` on the same preferences: still on; turn it off: every chart as be
 - **Setup (Phase 1)**: none
 - **Foundational (Phase 2)**: no dependencies - BLOCKS all user stories
 - **US1 (Phase 3)**: Depends on Foundational
-- **US2 (Phase 4)**: Depends on Foundational; T018 passes the flag that T008 adds, so it follows US1
+- **US2 (Phase 4)**: Depends on Foundational; T019 passes the flag that T009 adds, so it follows US1
 - **Documentation and Handoff (Phase 5)**: Depends on all user stories being complete
 
 ### Within Each User Story
 
 - Tests MUST be written and FAIL before implementation
 - Models and pure functions before state, state before screens and widgets
-- T006 → T007 → T008 change the same file (`candle_chart.dart`): one change per message, in order
-- An `AppStrings` member (T016) goes into `app_strings.dart` first, the two implementations in a later message
+- T004 → T005 change the same test file: one change per message, in order
+- T007 → T008 → T009 change the same file (`candle_chart.dart`): one change per message, in order
+- An `AppStrings` member (T017) goes into `app_strings.dart` first, the two implementations in a later message
 - Story complete (checks pass) before moving to the next priority
 
 ### Parallel Opportunities
@@ -160,18 +162,18 @@ new `AppState` on the same preferences: still on; turn it off: every chart as be
 ### Parallel Example: User Story 1
 
 ```text
-T004 test/widget/date_lines_test.dart, T005 test/widget/date_lines_perf_test.dart
-then T006 → T007 → T008 in candle_chart.dart
+T004 then T005 test/widget/date_lines_test.dart, T006 test/widget/date_lines_perf_test.dart
+then T007 → T008 → T009 in candle_chart.dart
 ```
 
 ### Parallel Example: User Story 2
 
 ```text
-T010 test/data/settings_store_test.dart
-T011 test/state/app_state_test.dart
-T012 test/l10n/app_strings_test.dart
-T013 test/widget/date_lines_flow_test.dart
-then T014 settings_store.dart and T016 app_strings*.dart together, T015 after T014, T017 and T018 last
+T011 test/data/settings_store_test.dart
+T012 test/state/app_state_test.dart
+T013 test/l10n/app_strings_test.dart
+T014 test/widget/date_lines_flow_test.dart
+then T015 settings_store.dart and T017 app_strings*.dart together, T016 after T015, T018 and T019 last
 ```
 
 ---

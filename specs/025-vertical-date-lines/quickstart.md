@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | Period starts (D1–D5) | `scripts/test.sh test/models/date_period_test.dart` | all pass |
 | Lines, geometry and painting (P1–P6) | `scripts/test.sh test/widget/date_lines_test.dart` | all pass |
-| Setting and flows (S1–S6) | `scripts/test.sh test/widget/date_lines_flow_test.dart test/state test/data/settings_store_test.dart` | all pass |
+| Setting and flows (S1–S6) | `scripts/test.sh test/widget/date_lines_flow_test.dart test/state test/data/settings_store_test.dart test/l10n` | all pass |
 | Paint cost (M1) | `scripts/test.sh --timing-only` | all pass (timing tests decide their budget only when run alone) |
 | Everything, integration tests included | `scripts/check.sh` | every item passes; the assertion report lists no changed assertion outside this feature |
 

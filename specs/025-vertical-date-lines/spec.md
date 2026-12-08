@@ -72,6 +72,8 @@ chart and on every other symbol and interval; restart the app and they are still
 ### Edge Cases
 
 - A chart without candles (loading, error) shows no line.
+- While a newly chosen interval loads and the previous interval's candles are still shown, the lines follow the chosen
+  interval over the candles shown, as drawings and moon phase marks do; once the new candles arrive they are exact.
 - Zoomed out so far that lines are a few pixels apart: every line is still drawn (no thinning); they stay faint.
 - A line exactly at the left or right edge of the plot is drawn; lines outside the plot are not.
 - The price pane moved vertically by the user (022) does not move or hide the lines; they span the full pane height.
@@ -91,7 +93,8 @@ chart and on every other symbol and interval; restart the app and they are still
   used for drawings and the other time-based marks, and MUST be drawn behind candles, indicators, sub-pane values,
   moon phase marks, drawings and the crosshair.
 - **FR-004**: The lines MUST be faint and dashed, in a colour that reads on the chart background without competing with
-  candles and indicators, and MUST NOT carry labels.
+  candles and indicators (dash, gap, width and colour are fixed in data-model.md "Chart inputs"), and MUST NOT carry
+  labels.
 - **FR-005**: One app-wide switch in the indicator settings MUST turn the lines on or off for every symbol, market and
   interval; it MUST be off by default, MUST be kept across restarts, and MUST NOT be changed by "Reset this chart" or
   "Make default".

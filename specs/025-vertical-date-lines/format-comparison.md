@@ -58,7 +58,14 @@ document leaves open.
 
 - Time or size of each format: Spec Kit about 5 documents and 8 decisions (research, data model, contract with 18
   rules, quickstart, plan); legacy one document of about a third of that size.
-- Issues found by `/speckit-analyze` that the legacy document also / did not catch: (after `/speckit-analyze`)
+- Issues found by `/speckit-analyze` (first round, 2026-12-08; six, none critical or high, all fixed): U1 the lines
+  while a new interval loads over the previous interval's candles (unspecified; now a spec edge case, contract P4 and
+  T014); B1 FR-004's "faint" wording (now points to the fixed values of data-model.md); I1 `dateLineColor` called a
+  getter in data-model.md but `dateLineColor()` in research D3; I2 `test/l10n/app_strings_test.dart` in tasks but not
+  in plan, research D7 or quickstart; U2 the last line's x a fraction of a pixel past the plot edge with no clip active
+  (now clamped, research D3, contract P5, T008); D1 one test task for P1–P6 (split into T004 / T005). The legacy
+  document caught none of them: it leaves colour and the right-edge question open (its "Open questions") and does not
+  mention the loading state or the text tests.
 
 ## Verdict
 
