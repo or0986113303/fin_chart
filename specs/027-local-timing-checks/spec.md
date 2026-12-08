@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-08
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Run the test-timing check item locally only and report it (drop the ci/test-timing job on
 GitHub; local/test-timing stays required), and move the timing cases of test/widget/candle_chart_paint_test.dart into a

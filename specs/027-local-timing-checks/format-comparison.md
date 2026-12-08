@@ -31,12 +31,12 @@
 
 | File / class | Predicted by Spec Kit | Predicted by legacy | Actually changed |
 | --- | --- | --- | --- |
-| `scripts/check_items.sh` | yes | yes | |
-| `test/widget/candle_chart_paint_test.dart` → `_perf_test.dart` | yes | yes | |
-| `test/consistency/check_items_test.dart` | yes (two assertions) | yes | |
-| `README.md`, `CLAUDE.md` | yes | yes | |
-| `specs/architecture.md`, `specs/README.md` | yes | no | |
-| `.github/workflows/checks.yml` | no (reads `--ci-json`) | no | |
+| `scripts/check_items.sh` | yes | yes | yes (one field) |
+| `test/widget/candle_chart_paint_test.dart` → `_perf_test.dart` | yes | yes | yes (git rename; a doc comment added) |
+| `test/consistency/check_items_test.dart` | yes (two assertions) | yes | yes (the two assertions, nothing else) |
+| `README.md`, `CLAUDE.md` | yes | yes | yes |
+| `specs/architecture.md`, `specs/README.md` | yes | no | yes |
+| `.github/workflows/checks.yml` | no (reads `--ci-json`) | no | no |
 
 ## Effort
 
@@ -48,6 +48,13 @@
   that `scripts/test_check_report.sh` also checks the `--timing-only` selection (it checks `--no-timing` only); fixed
   by naming the `test-timing` item's run as the proof. Third round clean.
 
+- Implementation (2026-12-08): 14 tasks, no rework; every check passed first time (T005, T009). The assertion report
+  lists no changed assertion (the rename is seen as a move). Alone, 011's Fibonacci case adds 642 us of its 2 000 us
+  budget (about 1 600-2 000 us among the other tests before).
+
 ## Verdict
 
-(after implementation)
+Both formats predicted the same, small scope, and the implementation matched it file for file. The Spec Kit documents
+added what the legacy page left implicit: the exact assertions to add, that the workflow needs no change because W2
+already ties its matrix to `--ci-json`, and the effect on old pull requests and the verifier. For a change this small
+the legacy page was enough to implement from; the analysis rounds mostly sharpened which existing tests prove what.

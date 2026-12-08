@@ -1237,3 +1237,36 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 3. Owner decision: run the timing cases of `candle_chart_paint_test.dart` alone (as `*_perf_test.dart`), since 011's
    Fibonacci case has little margin under load.
 4. `develop` is ahead of `main` by 021-026: a release pull request when the owner wants one.
+
+## 2026-12-08 Timing checks run locally only (027)
+
+**Done**
+- 026 merged into `develop` through PR #8 (`9f821ec`, required checks green, the informational `ci/test-timing` still
+  running); branch `026-vertical-line-tool` deleted locally and on GitHub.
+- The owner asked whether `ci/test-timing` could run locally and only be reported, and chose to also move the paint
+  timing cases (item 3 of the 026 note). The whole branch `027-local-timing-checks`:
+  - Documents: spec, plan, research D1-D6, data model, contract T1-T6, quickstart, short dual design documents;
+    `/speckit-analyze` three rounds (three low issues, then one low issue in a fix, then clean) (`6abdb11`).
+  - `scripts/check_items.sh`: `test-timing` "where" `both` → `local`; `--ci-json`, and with it the GitHub matrix,
+    leaves it out; `--required develop` / `main` unchanged (compared before and after).
+  - `test/consistency/check_items_test.dart`: two added assertions (`test-timing` where `local`; `--ci-json` without
+    it), no other change; `README.md` check table row "Runs on GitHub: no".
+  - `test/widget/candle_chart_paint_test.dart` renamed to `candle_chart_paint_perf_test.dart` (git rename, a doc
+    comment added, tests unchanged): it now runs alone in the timing run. Alone, 011's Fibonacci case adds 642 us of
+    its 2 000 us budget (about 1 600-2 000 us among the other tests before).
+  - `CLAUDE.md` (test layout), `specs/architecture.md` (decision log), `specs/README.md`, format comparison filled,
+    `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T005, T009), integration tests included; the assertion report
+  lists no changed assertion. The final run (T014) follows this note.
+- Not committed when this note was written; the pull request into `develop` follows the commit. Its checks will show
+  no `ci/test-timing` once GitHub runs the workflow from this branch.
+- Process slip: an English message between tool calls (restated in Chinese).
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green; check that
+   the pull request lists no `ci/test-timing`.
+2. Owner: if the Problems panel still lists `candle_chart_paint_test.dart`, run "Dart: Restart Analysis Server".
+3. Still open from 026: try the vertical line tool, review its Traditional Chinese name; a release pull request
+   (`develop` is ahead of `main` by 021-027).

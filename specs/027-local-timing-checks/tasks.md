@@ -62,14 +62,14 @@ changes by hand after a Spec Kit upgrade.
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T001 [US1] In `test/consistency/check_items_test.dart` add the assertions of research D2 (contract T1, T2): in "the timing tests and web integration are not required on GitHub" `expect(byName['test-timing']!.where, 'local')`; in "--ci-json lists the ci and both items, never ci-pr-develop" `expect(names, isNot(contains('test-timing')))` with a comment naming the owner's decision of 2026-12-08 (027); change or remove no other assertion; run `scripts/test.sh --consistency` and confirm both fail
+- [X] T001 [US1] In `test/consistency/check_items_test.dart` add the assertions of research D2 (contract T1, T2): in "the timing tests and web integration are not required on GitHub" `expect(byName['test-timing']!.where, 'local')`; in "--ci-json lists the ci and both items, never ci-pr-develop" `expect(names, isNot(contains('test-timing')))` with a comment naming the owner's decision of 2026-12-08 (027); change or remove no other assertion; run `scripts/test.sh --consistency` and confirm both fail
 
 ### Implementation for User Story 1
 
-- [ ] T002 [US1] In `scripts/check_items.sh` change data-model.md `CheckItem test-timing.where` from `both` to `local`, every other field of the line and every other line unchanged (research D1)
-- [ ] T003 [US1] In `README.md` change the check table row of `test-timing` as data-model.md "README check table row" ("Runs on GitHub": no), so the README check table test (contract T4) passes
-- [ ] T004 [US1] Confirm contract T2 and T3 with commands: before T002 save the output of `scripts/check_items.sh --required develop` and `--required main` to `.dev/027-required-before-<branch>.txt`; after T002 `--ci-json` lists no `test-timing` and both `--required` outputs equal the saved files (`diff`)
-- [ ] T005 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T002 [US1] In `scripts/check_items.sh` change data-model.md `CheckItem test-timing.where` from `both` to `local`, every other field of the line and every other line unchanged (research D1)
+- [X] T003 [US1] In `README.md` change the check table row of `test-timing` as data-model.md "README check table row" ("Runs on GitHub": no), so the README check table test (contract T4) passes
+- [X] T004 [US1] Confirm contract T2 and T3 with commands: before T002 save the output of `scripts/check_items.sh --required develop` and `--required main` to `.dev/027-required-before-<branch>.txt`; after T002 `--ci-json` lists no `test-timing` and both `--required` outputs equal the saved files (`diff`)
+- [X] T005 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: User Story 1 is complete: GitHub stops running the timing tests once merged
 
@@ -84,13 +84,13 @@ and its six tests pass (contract T5, T6).
 
 ### Tests for User Story 2
 
-- [ ] T006 [US2] Record the selection before the move (contract T5): list the files `scripts/test.sh --no-timing` and `--timing-only` select (the `find` expressions of `scripts/test.sh`) into `.dev/027-selection-before.txt`; `candle_chart_paint_test.dart` is in the regular list
+- [X] T006 [US2] Record the selection before the move (contract T5): list the files `scripts/test.sh --no-timing` and `--timing-only` select (the `find` expressions of `scripts/test.sh`) into `.dev/027-selection-before.txt`; `candle_chart_paint_test.dart` is in the regular list
 
 ### Implementation for User Story 2
 
-- [ ] T007 [US2] `git mv test/widget/candle_chart_paint_test.dart test/widget/candle_chart_paint_perf_test.dart` (research D3, data-model.md "Timing test file"), then with Edit add to its doc comment that it is a timing test run alone by `scripts/test.sh --timing-only` (the Edit also has the post-edit hook analyze the new path); no test, budget or assertion changed; if the Problems panel still shows the old path, ask the owner to run "Dart: Restart Analysis Server" (CLAUDE.md item 6)
-- [ ] T008 [US2] Repeat T006's listing into `.dev/027-selection-after.txt`: the renamed file is only in the timing list; run `scripts/test.sh --timing-only` and confirm its six tests pass
-- [ ] T009 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass; the assertion report must list no changed assertion (contract T6)
+- [X] T007 [US2] `git mv test/widget/candle_chart_paint_test.dart test/widget/candle_chart_paint_perf_test.dart` (research D3, data-model.md "Timing test file"), then with Edit add to its doc comment that it is a timing test run alone by `scripts/test.sh --timing-only` (the Edit also has the post-edit hook analyze the new path); no test, budget or assertion changed; if the Problems panel still shows the old path, ask the owner to run "Dart: Restart Analysis Server" (CLAUDE.md item 6)
+- [X] T008 [US2] Repeat T006's listing into `.dev/027-selection-after.txt`: the renamed file is only in the timing list; run `scripts/test.sh --timing-only` and confirm its six tests pass
+- [X] T009 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass; the assertion report must list no changed assertion (contract T6)
 
 **Checkpoint**: both user stories complete
 
@@ -98,11 +98,11 @@ and its six tests pass (contract T5, T6).
 
 ## Phase 5: Documentation and Handoff
 
-- [ ] T010 Update `CLAUDE.md` (test layout: `widget/candle_chart_paint_perf_test.dart`, a timing test), `specs/architecture.md` (Decision Log: 027) and add 027 as Implemented to `specs/README.md`
-- [ ] T011 Dual design documents: fill `format-comparison.md` (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`; set the Status of `spec.md` and `legacy-design.md` to Implemented
-- [ ] T012 Walk through `specs/027-local-timing-checks/quickstart.md` "Automated validation"
-- [ ] T013 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
-- [ ] T014 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
+- [X] T010 Update `CLAUDE.md` (test layout: `widget/candle_chart_paint_perf_test.dart`, a timing test), `specs/architecture.md` (Decision Log: 027) and add 027 as Implemented to `specs/README.md`
+- [X] T011 Dual design documents: fill `format-comparison.md` (Implementation Scope, Effort, Verdict) and the Decision Log of `legacy-design.md`; set the Status of `spec.md` and `legacy-design.md` to Implemented
+- [X] T012 Walk through `specs/027-local-timing-checks/quickstart.md` "Automated validation"
+- [X] T013 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch
+- [X] T014 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the analyzer reports zero issues and all tests and the language check pass
 
 ---
 

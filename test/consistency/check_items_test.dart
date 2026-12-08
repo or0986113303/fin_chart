@@ -82,11 +82,15 @@ void main() {
       expect(names, isNot(contains('integration-device')));
       // Owner decision 2026-12-01 (020 T056): the web integration tests run locally only.
       expect(names, isNot(contains('integration-web')));
+      // Owner decision 2026-12-08 (027): the timing tests run locally only;
+      // their budgets belong to the owner's machine.
+      expect(names, isNot(contains('test-timing')));
     });
 
     test('the timing tests and web integration are not required on GitHub', () {
       final byName = {for (final item in listItems()) item.name: item};
       expect(byName['test-timing']!.required, 'local');
+      expect(byName['test-timing']!.where, 'local');
       expect(byName['integration-web']!.where, 'local');
       expect(byName['integration-web']!.required, 'local');
       expect(byName['session-log']!.where, 'ci-pr-develop');

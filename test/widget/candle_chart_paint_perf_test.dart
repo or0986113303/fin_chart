@@ -80,6 +80,9 @@ double averageMicros(CandleChartPainter painter, {int runs = 100}) {
   return watch.elapsedMicroseconds / runs;
 }
 
+/// Paint-time budgets of the chart painter (SC-002 of 009 and 011, SC-004 of
+/// 012 and 013, SC-003 of 026). A timing test: `scripts/test.sh
+/// --timing-only` runs it alone, never among the other tests (027).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 

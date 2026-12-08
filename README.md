@@ -126,7 +126,7 @@ protection are all derived from that list (feature 020).
 | --- | --- | --- | --- | --- | --- |
 | `analyze` | yes | yes | `local/analyze`, `ci/analyze` | code | `.dev/logs/analyze-latest.log` |
 | `test` | yes | yes | `local/test`, `ci/test` | code | `.dev/logs/test-latest.log` |
-| `test-timing` | yes | yes | `local/test-timing` (timing budgets of the owner's machine) | code | `.dev/logs/test-timing-latest.log` |
+| `test-timing` | yes | no | `local/test-timing` (timing budgets of the owner's machine) | code | `.dev/logs/test-timing-latest.log` |
 | `consistency` | yes | yes | `local/consistency`, `ci/consistency` | documents and code | `.dev/logs/consistency-latest.log` |
 | `language` | yes | yes | `local/language`, `ci/language` | documents and code | `.dev/logs/language-latest.log` |
 | `language-check-tests` | yes | yes | `local/language-check-tests`, `ci/language-check-tests` | code | `.dev/logs/language-check-tests-latest.log` |

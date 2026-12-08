@@ -2,7 +2,7 @@
 
 - Date: 2026-12-08
 - Branch: `027-local-timing-checks`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying from
 > `plan.md`; kept short, as allowed for a small change.
@@ -55,3 +55,5 @@ check.
 ## Decision Log
 
 - 2026-12-08: owner's request; both parts in one feature.
+- 2026-12-08 (implemented): option A as designed; two assertions added to the consistency tests, none changed; the
+  workflow untouched (its matrix comes from the item list). Alone, 011's Fibonacci case uses 642 us of its 2 000 us.
