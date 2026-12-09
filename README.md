@@ -8,7 +8,8 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
   lists, coin icons (letter badges otherwise) with the source on every entry
 - Candlestick chart: 15m / 1h / 4h / 1d / 1w with a live newest candle, drag to scroll, pinch or mouse wheel to zoom,
   long press for the crosshair, the view remembered per symbol and interval; optional new and full moon marks and
-  vertical date lines (day, week, month or year starts by interval) on every chart
+  vertical date lines (day, week, month or year starts by interval) on every chart; drag the border between two
+  panes to resize them (within limits; kept for every chart, a double tap on a border restores the default)
 - Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
   MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data); the pane order can be
   changed, and one setup can become the default

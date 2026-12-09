@@ -1270,3 +1270,48 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Owner: if the Problems panel still lists `candle_chart_paint_test.dart`, run "Dart: Restart Analysis Server".
 3. Still open from 026: try the vertical line tool, review its Traditional Chinese name; a release pull request
    (`develop` is ahead of `main` by 021-027).
+
+## 2026-12-09 Adjustable pane heights (028)
+
+**Done**
+- Release: PR #10 (`develop` into `main`, 021-027) merged on GitHub (`a587087`) after every check went green (CLEAN);
+  local `main` fast-forwarded. Before it, `scripts/report_checks.sh 0dd2359` posted the local results of the
+  `develop` head (the same tree as the PR #9 head). Branch `027-local-timing-checks` deleted locally and on GitHub.
+  The owner tried the 026 vertical line tool and approved its Traditional Chinese name.
+- The owner's request had two parts; this branch is the first ("chart heights freely adjustable, with limits"). The
+  second, a wallet count sub-pane for BTC and ETH by holding time and holding amount, is a later feature.
+- 028 `028-pane-height-resize`: spec with two owner answers (heights app-wide; limits price pane 30-90 %, sub-pane
+  8-50 %), plan, research D1-D12, data model, contract B1-B12 / L / S / P, quickstart, dual design documents;
+  `/speckit-analyze` two rounds (one high, one medium, two low issues; then clean). The legacy design found the overlap
+  of the border zone with the MVRV / stablecoin retry legends (research D12).
+- Code: new `lib/models/pane_heights.dart` (`PaneHeights`, limits, `subPaneShare()` / `defaultSubShare()` moved from the
+  painter, `resolveSubShares()`, `resizeBorder()`); `PaneLayout(subShares)` with `subPaneHeight(k)` / `borderAt()`
+  (the `subHeight` getter removed); `SubPane.pane`; `CandleChart.paneHeights` / `onPaneHeightsChanged`, the border drag
+  decided at pointer down, the highlighted border, the `resizeRow` cursor, the double tap by pointer time stamps;
+  `AppState.paneHeights` / `setPaneHeights()`, `SettingsStore` key `paneHeights`; `ChartScreen` passes them.
+- Design corrections made in the documents before the code: D3 scales only the part of each share above 8 % (whole
+  shares could go below the limit); D7 lets the border follow only past the touch slop, so a jittering tap changes
+  nothing and counts as a tap.
+- Tests: `pane_heights_test` (31), `pane_layout_test` (+10), `settings_store_test` (+3), `app_state_test` (+9),
+  `pane_resize_flow_test` (28 flows), `pane_resize_perf_test` (SC-003: a border-drag frame about 0.85 of a pan frame,
+  limit 1.1). In `price_pan_flow_test.dart` two gesture positions moved from `subHeight` to `subPaneHeight(0)`; no
+  assertion changed.
+- Documents: `specs/architecture.md` (principle, components, painting, drawings, the flow "Resizing panes (028)",
+  classes, stored data, decision log), `CLAUDE.md`, `README.md`, `specs/README.md`; format comparison filled (verdict:
+  the Spec Kit documents predicted every changed file; the legacy document caught the legend overlap), `spec.md` and
+  `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T008, T016, T022, T025, T027), integration tests on the
+  emulator and in headless Chrome included; the assertion report lists no changed assertion. The final run (T032)
+  follows this note.
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips: several English messages between tool calls (restated in Chinese); two widget tests had wrong premises
+  (a 10 px drag under the touch slop, a double tap on two borders 180 px apart), fixed in the tests.
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try resizing on the web build and on a phone (the 24 px zone on a 360 px screen, the cursor with a mouse, the
+   double tap).
+3. The second part of the request: a wallet count sub-pane (BTC, ETH; by holding time and by holding amount) as feature
+   029; it starts with research into a free data source (see the notes of the abandoned 021 LTH / STH research).

@@ -12,6 +12,7 @@ import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/macd_config.dart';
 import 'package:fin_chart/models/mvrv_config.dart';
+import 'package:fin_chart/models/pane_heights.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
@@ -1403,6 +1404,103 @@ void main() {
       await state.setDateLines(false);
       await state.setMoonPhases(true);
       expect(state.dateLines, isFalse);
+    });
+  });
+
+  group('pane heights (028)', () {
+    test('empty by default', () async {
+      expect((await loadState()).paneHeights, PaneHeights.empty);
+    });
+
+    test('a valid change notifies once', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      final heights = PaneHeights({ChartPane.rsi: 0.2});
+
+      expect(await state.setPaneHeights(heights), isTrue);
+      expect(state.paneHeights, heights);
+      expect(notified, 1);
+
+      expect(await state.setPaneHeights(PaneHeights.empty), isTrue);
+      expect(state.paneHeights, PaneHeights.empty);
+      expect(notified, 2);
+    });
+
+    test('an invalid value is refused without a change', () async {
+      final state = await loadState();
+      await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.2}));
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      for (final bad in [
+        PaneHeights({ChartPane.rsi: 0.6}),
+        PaneHeights({ChartPane.rsi: 0.01}),
+        PaneHeights({ChartPane.price: 0.5}),
+        PaneHeights({ChartPane.rsi: double.nan}),
+      ]) {
+        expect(await state.setPaneHeights(bad), isFalse);
+      }
+      expect(state.paneHeights, PaneHeights({ChartPane.rsi: 0.2}));
+      expect(notified, 0);
+    });
+
+    test('the same value does not notify', () async {
+      final state = await loadState();
+      await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.2}));
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(
+        await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.2})),
+        isTrue,
+      );
+      expect(notified, 0);
+    });
+
+    test('a change is stored and kept by a restart (P2)', () async {
+      final state = await loadState();
+      final heights = PaneHeights({ChartPane.rsi: 0.2, ChartPane.volume: 0.1});
+      await state.setPaneHeights(heights);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('paneHeights'), isNotNull);
+      expect((await loadState()).paneHeights, heights);
+
+      await state.setPaneHeights(PaneHeights.empty);
+      expect((await loadState()).paneHeights, PaneHeights.empty);
+    });
+
+    test('the same value does not write', () async {
+      final state = await loadState();
+      await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.2}));
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setPaneHeights writes again.
+      await prefs.setString('paneHeights', 'marker');
+      await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.2}));
+      expect(prefs.getString('paneHeights'), 'marker');
+    });
+
+    test('an invalid value is not written', () async {
+      final state = await loadState();
+      await state.setPaneHeights(PaneHeights({ChartPane.rsi: 0.9}));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('paneHeights'), isNull);
+    });
+
+    test('an unreadable stored value reads as empty (P3)', () async {
+      SharedPreferences.setMockInitialValues({'paneHeights': 'nope'});
+      expect((await loadState()).paneHeights, PaneHeights.empty);
+    });
+
+    test('reset and make default leave it alone (S5)', () async {
+      final state = await loadState();
+      state.openSymbol('BTCUSDT');
+      final heights = PaneHeights({ChartPane.rsi: 0.2});
+      await state.setPaneHeights(heights);
+      await state.resetSymbol('BTCUSDT');
+      expect(state.paneHeights, heights);
+      await state.makeDefault('BTCUSDT');
+      expect(state.paneHeights, heights);
+      expect((await loadState()).paneHeights, heights);
     });
   });
 

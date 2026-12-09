@@ -6,6 +6,7 @@ import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
+import 'package:fin_chart/models/pane_heights.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
@@ -534,6 +535,47 @@ void main() {
           reason: 'stored $stored',
         );
       }
+    });
+  });
+
+  group('pane heights (028)', () {
+    test('saved and read back under paneHeights', () async {
+      expect(await SettingsStore().loadPaneHeights(), isNull);
+      final heights = PaneHeights({ChartPane.rsi: 0.22, ChartPane.mvrv: 0.1});
+      await SettingsStore().savePaneHeights(heights);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('paneHeights'), isNotNull);
+      expect(await SettingsStore().loadPaneHeights(), heights);
+      await SettingsStore().savePaneHeights(PaneHeights.empty);
+      expect(await SettingsStore().loadPaneHeights(), PaneHeights.empty);
+    });
+
+    test('an unreadable value reads as null (P3)', () async {
+      for (final Object stored in [
+        'not json',
+        '[1, 2]',
+        '{"v": 2, "shares": {}}',
+        '{"v": 1}',
+        7,
+        true,
+      ]) {
+        SharedPreferences.setMockInitialValues({'paneHeights': stored});
+        expect(
+          await SettingsStore().loadPaneHeights(),
+          isNull,
+          reason: 'stored $stored',
+        );
+      }
+    });
+
+    test('a bad entry is dropped, the others kept (P3)', () async {
+      SharedPreferences.setMockInitialValues({
+        'paneHeights': '{"v": 1, "shares": {"rsi": 0.2, "macd": 0.9}}',
+      });
+      expect(
+        await SettingsStore().loadPaneHeights(),
+        PaneHeights({ChartPane.rsi: 0.2}),
+      );
     });
   });
 
