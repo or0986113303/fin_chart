@@ -9,6 +9,7 @@ import '../models/indicator_setup.dart';
 import '../models/macd_config.dart';
 import '../models/pane_order.dart';
 import '../models/rsi_config.dart';
+import '../models/stablecoin_config.dart';
 import '../models/volume_config.dart';
 import '../state/app_state.dart';
 import '../state/mvrv_feed.dart';
@@ -205,6 +206,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       ChartPane.rsi => setup.rsi.enabled,
       ChartPane.macd => setup.macd.enabled,
       ChartPane.mvrv => setup.mvrv.enabled,
+      ChartPane.stablecoins => setup.stablecoins.enabled,
     };
   }
 
@@ -598,6 +600,25 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     ),
                   ),
                 const Divider(height: 32),
+                // Moon phase marks (023): one app-wide switch, not part of
+                // this symbol's setup.
+                _subChartHeader(
+                  strings.moonPhasesTitle,
+                  const Key('moon-switch'),
+                  widget.state.moonPhases,
+                  (value) => widget.state.setMoonPhases(value),
+                  reason: strings.moonPhasesHint,
+                ),
+                // Date lines (025): the second app-wide switch, right after
+                // the moon phases.
+                _subChartHeader(
+                  strings.dateLinesTitle,
+                  const Key('date-lines-switch'),
+                  widget.state.dateLines,
+                  (value) => widget.state.setDateLines(value),
+                  reason: strings.dateLinesHint,
+                ),
+                const Divider(height: 32),
                 _subChartHeader(
                   strings.volumeTitle,
                   const Key('volume-switch'),
@@ -765,6 +786,45 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                           ),
                   reason: mvrvUnsupported ? strings.mvrvUnsupported : null,
                 ),
+                const Divider(height: 32),
+                _subChartHeader(
+                  strings.stablecoinTitle,
+                  const Key('stablecoin-switch'),
+                  widget.setup.stablecoins.enabled,
+                  (value) => widget.state.setStablecoins(
+                    widget.symbol,
+                    widget.setup.stablecoins.copyWith(enabled: value),
+                  ),
+                  reason: strings.stablecoinHint,
+                ),
+                if (widget.setup.stablecoins.enabled) ...[
+                  const SizedBox(height: 8),
+                  SegmentedButton<StablecoinForm>(
+                    key: const Key('stablecoin-form'),
+                    segments: [
+                      ButtonSegment(
+                        value: StablecoinForm.issuedRedeemed,
+                        label: Text(
+                          strings.stablecoinFormIssuedRedeemed,
+                          key: const Key('stablecoin-form-issued-redeemed'),
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: StablecoinForm.net,
+                        label: Text(
+                          strings.stablecoinFormNet,
+                          key: const Key('stablecoin-form-net'),
+                        ),
+                      ),
+                    ],
+                    selected: {widget.setup.stablecoins.form},
+                    onSelectionChanged: (selection) =>
+                        widget.state.setStablecoins(
+                      widget.symbol,
+                      widget.setup.stablecoins.copyWith(form: selection.single),
+                    ),
+                  ),
+                ],
                 const Divider(height: 32),
                 Text(
                   strings.paneOrderTitle,

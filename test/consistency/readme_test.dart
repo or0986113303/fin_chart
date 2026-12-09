@@ -2,6 +2,8 @@
 // configurations, tasks, scripts and options it names exist, the outdated
 // statements are gone, and the summary and layout match the repository.
 // Paths are relative to the repository root, where scripts/test.sh runs.
+// Part of the consistency item (021): it compares documents with code, so it
+// runs for every kind of commit (scripts/test.sh --consistency).
 import 'dart:convert';
 import 'dart:io';
 
@@ -246,6 +248,16 @@ void main() {
           if (!layout.contains(folder)) folder,
       ];
       expect(missing, isEmpty, reason: 'R9: missing from the layout');
+    });
+
+    test('R10: README names the consistency tests and how to run them (021)',
+        () {
+      final text = readmeText();
+      // R6 checks that --consistency is in the usage of scripts/test.sh.
+      expect(refers(text, 'test', '--consistency'), isTrue,
+          reason: 'R10: scripts/test.sh --consistency');
+      expect(text, contains('test/consistency/'),
+          reason: 'R10: the folder of the consistency tests');
     });
   });
 }

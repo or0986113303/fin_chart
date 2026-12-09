@@ -920,3 +920,353 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. Merge pull request #1 on GitHub when the owner asks (`gh pr merge 1 --merge`), then `git pull` on `develop`.
 2. Decide what to do with `fin_chart-archive` (keep private or delete).
 3. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.
+
+## 2026-12-06 Commit checks chosen by the kind of change (021)
+
+**Done**
+- Since the 020 note: pull request #1 (020) merged into `develop` on GitHub (`edd6587`); the release pull request #2
+  (`develop` -> `main`) merged on GitHub (`5f05c08`) after a rerun of the informational `ci/test-timing`; the old
+  private repository `fin_chart-archive` deleted on the owner's confirmation (the pre-rewrite SHAs survive only in
+  `docs/history-rewrite.md`).
+- Feature `021-commit-checks-by-change` (spec, plan, research D1-D10, contract B/D/H8/L/T/P4, 33 tasks, dual design
+  documents; constitution 2.3.0 approved by the owner): the pre-commit hook hands over the parent tree as well;
+  `scripts/check.sh` derives the kind of the commit (documents = `.md`, code = everything else; documents only, code
+  only, both, none) and runs an item only when the kind includes one of its `changes` (a new field of
+  `scripts/check_items.sh`) or the parent tree has no recorded success for it. Other items carry the parent's success as
+  `skipped: <kind>; passed on parent tree <tree>`, naming the tree where the item last ran. No kind, and every item
+  runs, when the committed tree is `none:<reason>`, the parent is missing or not a tree, or the working tree has
+  untracked files or differs from the committed tree; manual runs, `--only`, `scripts/report_checks.sh --run` and
+  GitHub always run every item.
+- `readme_test`, `check_items_test` and `integration_manifest_test` moved to `test/consistency/` as the new
+  `consistency` item (`scripts/test.sh --consistency`; `changes` = both, like `language`). Branch protection of
+  `develop` and `main` gained `local/consistency` and `ci/consistency` (applied with the owner's approval).
+- Script tests: `test_check_report.sh` 123 cases (kinds, renames, `README.MD`, carried twice, missing or failed parent
+  lines, `added-checks-time`, the guard, manual runs, no skip option or variable), `test_git_hooks.sh` 30 cases (parent
+  tree on normal, first, amend and merge commits).
+- Found on the first commit: `check-report-tests` took 42 s of its 20 s budget. Its 020 cases ran `check.sh` on the real
+  repository, where `git diff` on the `/mnt/e` mount takes 1.8-6.5 s, and inside the hook they recorded fake results
+  under the real tree. On the owner's choice they now run a copy outside any git repository: 6-7 s, assertions
+  unchanged.
+- Measured (SC-001, SC-002, `format-comparison.md`): the code commit `7a21390` ran all 16 items in 393 s (`develop`'s
+  last full run: 388 s of items, now plus 3 s for `consistency`); the documents-only commit `58dc277` ran
+  `consistency` and `language` and carried 14 items: 6 s in the hook.
+- Documents: README "Checks: local and on GitHub", CLAUDE.md (commands, logs, layout, automatic checks),
+  `specs/architecture.md` (principle, check node, hook edge, decision log), `specs/README.md`, `format-comparison.md`
+  with the Verdict, the legacy decision log.
+
+**Status**
+- Branch `021-commit-checks-by-change`: all 37 tasks done (T034-T037 added for the verifier fix). The code commit passed
+  the full check in the pre-commit hook (16 items, both integration platforms); the documents-only commits ran
+  `consistency` and `language` and carried the rest from the code commit's tree.
+- Assertion report: 3 changed assertions in `check_items_test` (the item lines gained the `changes` field); lock file:
+  no change.
+- Pull request #3 into `develop`: every required check green (16 `local/*`, the carried ones as `success`; every
+  `ci/*` within 4 minutes; `local/*` within 12 s of the push), GitHub `CLEAN`. The first verification of its head
+  `e648333` still said `fail`: `scripts/verify_pr_checks.sh` (020) read the merge state once, before waiting, and
+  judged the green head against that stale `BLOCKED`. Fixed on this branch on the owner's choice (contract V6, tasks
+  T034-T037: the pull request is read again before every judgement; script test case 119, 124 cases in 7 s).
+- The fix commit `d581f05` passed the full check in the hook (16 items, 402 s). Its verification: `pass` (every
+  required context present, `local/consistency` and `ci/consistency` included; `ci/*` within 5 minutes, `local/*`
+  within 15 s; the merge state read again after the wait, blocked correctly: yes). The informational
+  `ci/test-timing` failed on the slower runner as in 020 (not required), leaving the pull request `UNSTABLE` but
+  mergeable. This note's own documents-only commit carries every item but `consistency` and `language`.
+
+**Next**
+1. Merge the 021 pull request on GitHub when every required check is green and the owner asks, then `git pull`.
+2. Roadmap: more drawing tools (rays, channels) or alert conditions beyond lines; further markets.
+
+## 2026-12-07 Vertical movement of the price pane (022)
+
+**Done**
+- Since the 021 note: pull request #3 (021) merged into `develop` on GitHub (`c33bdd2`).
+- Feature `022-price-vertical-pan`, the first of four requests given together (moon phase marks, vertical date lines,
+  this one, daily USDT / USDC issuance and redemption; the owner chose to split them and start here). Spec with the
+  owner's two answers (free drag with a threshold; the moved range is not remembered), plan, research D1-D10, contract
+  G/L/R/U/D, 25 tasks, dual design documents; committed as `001128d` before implementation.
+- `lib/widgets/price_pan.dart` (new, pure): `PriceRange`, `movePriceRange()` (height kept; the lowest price within
+  `[min(0, lo), max(lo, 10 × highest high)]`, clamped on the result so the way back has no dead zone), `PricePan`
+  (activates past 10 px from the press, then the range shown at that moment moves by the whole vertical distance).
+- `ChartFrame.priceRange` and `CandleChartPainter.priceRange` (compared in `shouldRepaint`): `lo` / `hi` are the moved
+  range when set, the fitted range is computed only otherwise; painting, hit tests and placing drawings share it.
+- `_CandleChartState`: `_movedRange`, `_pan` (only for one pointer in the price pane rows, price axis included, not on
+  the selected drawing), cleared by `viewResetCount`; the `price-fit` button (bottom right of the price pane, left of the
+  axis, only while moved; tooltip `AppStrings.fitPrices`: `Fit prices to candles`, Traditional Chinese wording awaiting
+  the owner's review).
+- Found by the tests: the scale recognizer restarts `onScaleStart` when a second pointer joins or lifts, and `_down`
+  then holds the second pointer's press, so the chart tracks the pointers down and a gesture that ever had two never
+  moves prices (G6). The timing test found vertical frames about 20 % slower than horizontal ones (rebuild of the fit
+  button and its tooltip on every frame); the button is now one cached instance and vertical frames cost about
+  0.81-0.86 × a horizontal one.
+- Tests: `price_pan_test.dart` (17), `chart_frame_test.dart` (+3), `price_pan_flow_test.dart` (24, US1-US3 and the edge
+  cases), `price_pan_perf_test.dart` (SC-004). Drawings, the crosshair and alerts needed no code change.
+- Documents: `specs/architecture.md` (component diagram, painting, placing and moving a drawing, class diagram,
+  Decision Log), `research.md` D7 note, `format-comparison.md` (scope, measurements, Verdict), `legacy-design.md`
+  Decision Log, `CLAUDE.md` (layout, tests, "Chart coordinates", roadmap), `specs/README.md` (Implemented).
+
+**Status**
+- Branch `022-price-vertical-pan`: all 25 tasks done, not committed yet. `scripts/check.sh` passed every item after each
+  phase (T006, T009, T015, T018, T020, integration tests on the emulator and in headless Chrome included); T025 runs it
+  on the tree with this note. Assertion report: nothing changed, removed or skipped since `develop`; lock file unchanged.
+- No pull request yet.
+
+**Next**
+1. Owner: review the Traditional Chinese tooltip of `price-fit` and try the drag on a device or the web build.
+2. Commit (the pre-commit hook runs the full check), push, open the pull request into `develop`, merge when every
+   required check is green.
+3. The other three requests as their own features: moon phase marks, vertical date lines, daily USDT / USDC issuance
+   and redemption. A vertical zoom of the price scale stays open (spec, SC-001 restated).
+
+## 2026-12-07 Moon phase marks (023)
+
+**Done**
+- Since the 022 note: pull request #4 (022) merged into `develop` on GitHub (`69819b6`).
+- Feature `023-moon-phase-marks`, the second of the four requests of 2026-12-07. Spec with the owner's five answers
+  (new and full moons only; a small symbol at the bottom of the price pane, no line; one app-wide switch; every mark at
+  a fixed size even when they touch; the legend only with the crosshair), plan, research D1-D9, data model, contract
+  C/M/L/S, 35 tasks, dual design documents; `/speckit-analyze` (1 high, 3 medium, 4 low) fixed; committed as
+  `cdc918d` before implementation.
+- Reference table: with the owner's approval, the USNO API was asked once for 2009-2040 (32 requests); the 791 new and
+  full moons are the fixture `test/models/fixtures/moon_phases_2009_2040.json` (raw answers in `.dev/023-usno/`).
+- `lib/models/moon_phase.dart` (new, pure): Meeus chapter 49 (mean phase, periodic terms, A1-A14) minus ΔT
+  (Espenak-Meeus 2005-2050, clamped); against the table the largest difference is 42 s, the mean 16 s (the table is
+  to the minute; 10 minutes allowed).
+- Chart: `CandleChartPainter.moonPhases` / `moonMarks()` (events of the visible span from the first candle, the empty
+  area included, at `xOfTime()`, 8 px above the pane bottom), painted under the candles as a disc (new) or ring (full),
+  radius 5; `CandleChart.moonPhases`; the legend's `moon-legend` line (phase name and UTC moment, `formatUtcMoment()`)
+  only with the crosshair on a candle whose span (`ChartFrame.slotEnd()`) holds a phase.
+- Setting: `AppState.moonPhases` / `setMoonPhases()`, key `moonPhases` outside `IndicatorSetup` (reset and make
+  default leave it); `moon-switch` in the indicator sheet after Bollinger Bands; texts in both languages (Traditional
+  Chinese wording awaiting the owner's review).
+- Tests: `moon_phase_test` (14), `moon_phase_marks_test` (19), `moon_phase_flow_test` (6), `moon_phase_perf_test`
+  (2: 1 000 daily candles +91 µs with 68 marks, 1 000 weekly +376 µs with 477 marks, 1 ms allowed), plus store, state,
+  texts, format and frame tests. Two mistakes in new tests were fixed during implementation (a ΔT expectation for a
+  year outside the clamped range; an ambiguous `BTCUSDT` finder with two markets).
+- Documents: `specs/architecture.md` (components, painting, indicator settings, classes, stored data, Decision Log),
+  `format-comparison.md` (scope and Verdict: the Spec Kit documents predicted every changed file),
+  `legacy-design.md` Decision Log, `CLAUDE.md`, `README.md` feature list, `specs/README.md` (Implemented).
+
+**Status**
+- Branch `023-moon-phase-marks`: all 35 tasks done; the implementation is not committed yet. `scripts/check.sh` passed
+  every item (16, integration tests on the emulator and in headless Chrome included) after each phase (T002, T005,
+  T011, T021, T030); T035 runs it on the tree with this note. Assertion report: nothing changed, removed or skipped
+  since `develop`; lock file unchanged.
+- No pull request yet.
+
+**Next**
+1. Owner: review the Traditional Chinese texts (switch title and hint, phase names) and try the marks on a device or
+   the web build.
+2. Commit (the pre-commit hook runs the full check), push, open the pull request into `develop`, merge when every
+   required check is green.
+3. The other two requests as their own features: vertical date lines, daily USDT / USDC issuance and redemption.
+
+## 2026-12-07 Daily stablecoin issuance and redemption (024, in progress)
+
+**Done**
+- Since the 023 note: pull request #5 (023) merged into `develop` on GitHub (`0335681`); branch
+  `023-moon-phase-marks` deleted locally and on GitHub. The owner had reviewed the 023 Traditional Chinese texts.
+- Feature `024-stablecoin-supply-flows`, the last of the four requests of 2026-12-07 ("the daily USDT and USDC issued
+  and redeemed amounts, sub-pane"). Spec with the owner's answers (issued / redeemed by default with a net change form;
+  USDT and USDC separately in two colours; the MVRV Z legend credits Coin Metrics too, FR-008a), plan, research
+  D1-D11, data model, contract S/F/A/P/L/M, 36 tasks, dual design documents; two `/speckit-analyze` rounds (the second
+  clean); committed as `cd1d8c2` before implementation.
+- Data source probe (owner-approved list, 9 requests; raw answers in `.dev/024-sources/`): Coin Metrics Community
+  `IssTotNtv` (coins created, never negative) and `SplyCur` of the multi-chain assets `usdt` / `usdc`; redeemed =
+  max(0, created - supply change). DefiLlama gives the supply only (fallback).
+- Implemented (uncommitted), tasks T001-T025:
+  - Phase 1-2: fixture `test/data/fixtures/coin_metrics_stablecoins.json` (2026-08-01 to 2026-12-06, both coins);
+    `lib/models/stablecoin.dart` (`Stablecoin`, `StablecoinSupplyRow`, `StablecoinFlow`, `StablecoinSeries`,
+    `stablecoinFlows()`), `lib/models/stablecoin_config.dart` (`StablecoinForm { issuedRedeemed, net }`,
+    `StablecoinConfig`), `IndicatorSetup.stablecoins`, `ChartPane.stablecoins` (appended last),
+    `OnChainRepository.fetchStablecoinDays()` with `parseStablecoinDays()` in `CoinMetricsRepository` (paging shared
+    with MVRV through `_pages()` / `_history()`), `lib/state/stablecoin_feed.dart` (`StablecoinFeed`, hourly reload
+    while a coin lacks yesterday), `FakeOnChainRepository` stablecoin support and `stablecoinSeriesOf()`.
+  - Phase 3 (US1): `lib/indicators/stablecoin_flows.dart` (`stablecoinForCandles()`, `stablecoinLatest()`,
+    `stablecoinBars()`, `stablecoinAxisRange()`); `StablecoinPane` in `candle_chart.dart` (stacked bars, one path per
+    coin, zero line, axis labels, legend with day / amounts / loading / retry / "Coin Metrics", legend taps for the
+    retry, `_SubPaneLegend.crosshair`); `ChartScreen` and `FinChartApp` wiring; ten `AppStrings` members plus the
+    concrete `onChainSource`.
+  - Phase 4 (US2): `AppState.setStablecoins()`; `stablecoin-switch` and the `stablecoin-form` segmented button in the
+    indicator sheet after MVRV Z.
+  - Tests: `stablecoin_test`, `stablecoin_config_test`, `stablecoin_flows_test` (18), `stablecoin_feed_test` (10),
+    `stablecoin_pane_test` (10), `stablecoin_flow_test` (7), Coin Metrics additions (SC-001 over 254 recorded days
+    plus three days by hand), `AppState` additions; existing full pane-order lists extended with `stablecoins`.
+
+**Status**
+- Branch `024-stablecoin-supply-flows`: T001-T025 done, T026-T036 open; implementation not committed.
+- `scripts/check.sh` passed every item after phases 1, 2 and 3 (T002, T012, T021). T026 (after US2): every item passed
+  except `integration-device`, where the real Bybit API answered `retCode 10006` "Too many visits" (rate limit after
+  many check runs that day) in "bybit perpetual candles of BTCUSDT on all five intervals"; unrelated to 024. The rerun
+  was stopped by the owner's request before it finished, so T026 is not done.
+- Assertion report: 3 changed assertions, all following the new last pane (`indicator_setup_test.dart:109`,
+  `pane_order_test.dart:81-82`: MVRV Z second to last, stablecoins last); shown to the owner.
+- Process slips in this session: one temporary Dart probe written with Bash (removed at once), a few edits sent before
+  their import, and a few English messages to the owner.
+
+**Next**
+1. Rerun `scripts/check.sh` for T026 (later, so Bybit's rate limit has reset); mark T026.
+2. Phase 5 (US3): T027 widget tests (loading with the gate, failure and `stablecoin-retry`, one request across
+   charts, newest candles without a flow), T028 `onchain` integration cases (real history plausibility, negative
+   control without `SplyCur`), T029 is implemented already (legend states and taps in T018/T019); T030 check.
+3. Phase 6: T031 MVRV Z `mvrv-legend-source` (test then `_SubPaneLegend`), T032 timing test, T033 documents
+   (`architecture.md`, `CLAUDE.md`, `README.md`, `specs/README.md`), T034 format comparison, T035-T036.
+4. Then commit, push, pull request into `develop`.
+
+## 2026-12-08 Daily stablecoin issuance and redemption (024, complete)
+
+**Done**
+- The whole branch `024-stablecoin-supply-flows`: the documents of the 2026-12-07 note (spec, plan, research D1-D11,
+  contract, 36 tasks, dual design documents; `cd1d8c2`), T001-T025 of that note (models, Coin Metrics request and
+  parser, `StablecoinFeed`, alignment and bars, `StablecoinPane` with its legend, the switch and form in the indicator
+  sheet, `setStablecoins()`), and today T026-T036:
+  - T026: `scripts/check.sh` rerun, every item passed (Bybit's rate limit of the day before had reset).
+  - US3: T027 four widget flows (loading with the candles shown, failure and `stablecoin-retry`, a second chart sharing
+    the running load, newer candles without a bar and the latest common day in the legend); T028 two `onchain`
+    integration cases (the real history: both coins ≥ 2 500 ascending days, a day within the last 3, last 30 days'
+    amounts in [0, 100 B]; negative control: a real answer without `SplyCur` gives no flows); T029 confirmed by them;
+    T030 check passed.
+  - T031: `mvrv-legend-source` ("Coin Metrics") on the MVRV Z legend in all four states, test first.
+  - T032: `test/widget/stablecoin_perf_test.dart` (SC-003 on 1 000 daily and weekly candles). The first runs met the
+    1 ms budget with little margin (about 0.84 ms); a probe found `stablecoinAxisRange()` rebuilding the stacked
+    segments of every visible candle on each of its three calls per paint. It now sums the stacked extremes directly
+    (same results, tests unchanged): about 0.5 ms. Drawing the bars as vertices would save about 0.14 ms more; not
+    done (would need the painting tests rewritten).
+  - T033: `specs/architecture.md` (component diagram, four flows, three class diagrams, stored data, decision log),
+    `CLAUDE.md` (layout, tests, sub-pane convention, market data, roadmap), `README.md`, `specs/README.md`.
+  - T034: format comparison filled (scope, `/speckit-analyze` findings of both rounds, verdict: the Spec Kit documents
+    predicted the scope almost exactly); `spec.md` and `legacy-design.md` Implemented, divergences recorded.
+  - T035: the quickstart's `scripts/test.sh test/widget` runs the timing test beside the others, where it failed
+    (about 1.2-1.36 ms); the budget is decided alone (`--timing-only`, 018), so the quickstart gained that command.
+
+**Status**
+- Every task of 024 done. `scripts/check.sh` (T036, after the optimisation) passed every item, integration tests on the
+  emulator and in headless Chrome included; stablecoin timing alone 0.50 ms (1d) / 0.51 ms (1w) of 1 ms.
+- Assertion report: the same 3 changed assertions as before (the default pane order now ends with stablecoins).
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips today: a few English messages between tool calls (restated in Chinese); an analyzer error left for one
+  edit while a split change was completed by the next; the analyze-finding count first written short (corrected from the
+  previous session's transcript before it was kept); a wrong first attribution of the paint cost (corrected after the
+  probe).
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the sub-pane on the web build or a device and review the Traditional Chinese texts.
+3. The remaining request of 2026-12-07 as its own feature: vertical date lines. The owner started 024 ahead of it, so
+   the 2026-12-07 note calling 024 "the last of the four requests" is wrong: vertical date lines are still open.
+
+## 2026-12-08 Vertical date lines (025)
+
+**Done**
+- The whole branch `025-vertical-date-lines`: the automatic half of the 2026-12-07 request "vertical lines by date";
+  the owner split it into these separators and a later hand-placed vertical line tool, and chose the period by
+  interval and one app-wide switch.
+- Documents: spec, plan, research D1-D8, data model, contract (D1-D5, P1-P6, S1-S6, M1), quickstart, dual design
+  documents (`5cbc17c`). `/speckit-analyze` found six issues, none critical or high (the lines while a new interval
+  loads, FR-004 wording, `dateLineColor` naming, the text tests missing from the plan, a sub-pixel overshoot at the
+  right edge, one oversized test task); all fixed, a second round clean (`2ff9ce2`).
+- Implementation (26 tasks): `lib/models/date_period.dart` (`DatePeriod`, `datePeriodFor()`, `periodStarts()` by
+  calendar arithmetic); `CandleChartPainter.showDateLines` / `dateLines()` / dash, gap, width and colour, painted as one
+  `drawRawPoints()` call after the grid and the pane separators and before the per-pane clips, x clamped to the plot;
+  `CandleChart.showDateLines`; `AppState.dateLines` / `setDateLines()` and the `dateLines` key; the
+  `date-lines-switch` row after the moon phase switch; `dateLinesTitle` / `dateLinesHint` in both languages.
+- Tests: `date_period_test` (22), `date_lines_test` (20, P1-P6), `date_lines_flow_test` (5, incl. the interval switch
+  while loading), `date_lines_perf_test` (5 intervals), new groups in `settings_store_test`, `app_state_test`,
+  `app_strings_test`.
+- Documents updated: `specs/architecture.md` (diagrams, flows, classes, stored data, decision log), `CLAUDE.md`,
+  `README.md`, `specs/README.md`; format comparison filled (verdict: the Spec Kit documents predicted the scope
+  exactly), `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T003, T010, T020), integration tests on the emulator and in
+  headless Chrome included; date line cost 0.02-0.06 ms per paint on 1 000 candles (limit 1 ms). The final run (T026)
+  follows this note; the assertion report lists no changed assertion.
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips: a few English messages between tool calls (restated in Chinese); an `// ignore:` written into a new
+  test and removed in the next edit; two wrong assumptions in new tests (a paint's colour compared as a `Color`; the
+  fake repository's candles taken to follow the interval), fixed by correcting the tests' premises, not by loosening
+  existing checks.
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the lines on the web build or a device and review the Traditional Chinese texts (`dateLinesTitle` and `dateLinesHint` of
+   `AppStringsZhHant`).
+3. The other half of the request as its own feature: a hand-placed vertical line drawing tool.
+
+## 2026-12-08 Vertical line drawing tool (026)
+
+**Done**
+- 025 merged into `develop` through PR #7 (`f824e6d`, required checks green; the informational `ci/test-timing` failed
+  on 017's `watchlist_icons_perf_test`, not 025's); branch `025-vertical-date-lines` deleted locally and on GitHub.
+- The whole branch `026-vertical-line-tool`, the hand-placed half of the 2026-12-07 request "vertical lines by date".
+  Owner's answers: snapped to candle starts; selected and moved in any pane the line crosses; allowed before the first
+  candle. The owner confirmed the design (the label in the time axis labels' format, which is local time; a compact
+  drawing row for 360 px phones) by going on to `/speckit-tasks`.
+- Documents: spec, plan, research D1-D10, data model, contract (V1-V3, G1-G3, P1-P6, F1-F9, M1), quickstart, dual
+  design documents; `/speckit-analyze` found seven issues, none critical or high (lines following the view and
+  SC-002 on every interval untested, among others), all fixed; a second round left one table-order nit, fixed
+  (`726d18c`).
+- Implementation (30 tasks): `VerticalLine` and `DrawingKind.vline` (JSON `vline` with `t`), `ChartFrame.slotStartAt()`
+  / `inPlot()`, `hitDrawing()` testing vertical lines first and in every pane; `DrawingTool.vline`, placing on a tap
+  in the price pane, moving one slot at a time; `verticalLines()` and a paint pass after the sub-panes under one clip
+  of the plot (handle when selected); `verticalLabelRect()` and the time axis label; `tool-vline` (the horizontal
+  line glyph turned upright) and compact drawing row buttons; `toolVerticalLine` in both languages.
+- Tests: new `vertical_line_test` (18), `vertical_line_flow_test` (12), new groups in `drawing_test`, `chart_frame_test`,
+  `settings_store_test`, `app_state_test`, `app_strings_test`, a timing case in `candle_chart_paint_test`. Two existing
+  per-kind fixtures (`drawing_test` "the kind matches the JSON type", `app_state_test` "every kind is remembered")
+  gained a vertical line when `DrawingKind` grew; their assertions are unchanged.
+- Documents updated: `specs/architecture.md` (diagrams, flows, classes, stored data, decision log), `CLAUDE.md` (layout,
+  tests, the across-panes exception in "Drawings and alerts", roadmap), `README.md`, `specs/README.md`; format comparison
+  filled (verdict: the Spec Kit documents predicted the scope exactly), `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T006, T014, T020, T024), integration tests on the emulator and
+  in headless Chrome included; 50 vertical lines with labels add about 0.25 ms per paint (limit 2 ms). The final run
+  (T030) follows this note; the assertion report lists no changed assertion.
+- T006 first failed on the existing per-kind fixture of `app_state_test` (fixed as above). T024 first failed on 011's
+  Fibonacci timing case in `candle_chart_paint_test.dart` by 7 us (2007 / 2000 us) under the load of the full suite
+  (alone about 630 us); a rerun without any change passed (1633 us). That file's timing cases run with the other tests,
+  not alone like `*_perf_test.dart`; moving them is the owner's call (it changes how an existing check runs).
+- Not committed when this note was written; the pull request into `develop` follows the commit.
+- Process slips: a few English messages between tool calls (restated in Chinese); T006 marked done before its check had
+  finished (reverted, then marked after the rerun passed); three new tests with wrong premises (a drag under the gesture
+  slop, slot arithmetic off by one, a rect selector that later also caught the axis label), fixed in the tests.
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green.
+2. Owner: try the tool on the web build or a device (placing, dragging in the volume pane, the label, a 360 px width) and
+   review the Traditional Chinese tool name (`toolVerticalLine` of `AppStringsZhHant`).
+3. Owner decision: run the timing cases of `candle_chart_paint_test.dart` alone (as `*_perf_test.dart`), since 011's
+   Fibonacci case has little margin under load.
+4. `develop` is ahead of `main` by 021-026: a release pull request when the owner wants one.
+
+## 2026-12-08 Timing checks run locally only (027)
+
+**Done**
+- 026 merged into `develop` through PR #8 (`9f821ec`, required checks green, the informational `ci/test-timing` still
+  running); branch `026-vertical-line-tool` deleted locally and on GitHub.
+- The owner asked whether `ci/test-timing` could run locally and only be reported, and chose to also move the paint
+  timing cases (item 3 of the 026 note). The whole branch `027-local-timing-checks`:
+  - Documents: spec, plan, research D1-D6, data model, contract T1-T6, quickstart, short dual design documents;
+    `/speckit-analyze` three rounds (three low issues, then one low issue in a fix, then clean) (`6abdb11`).
+  - `scripts/check_items.sh`: `test-timing` "where" `both` → `local`; `--ci-json`, and with it the GitHub matrix,
+    leaves it out; `--required develop` / `main` unchanged (compared before and after).
+  - `test/consistency/check_items_test.dart`: two added assertions (`test-timing` where `local`; `--ci-json` without
+    it), no other change; `README.md` check table row "Runs on GitHub: no".
+  - `test/widget/candle_chart_paint_test.dart` renamed to `candle_chart_paint_perf_test.dart` (git rename, a doc
+    comment added, tests unchanged): it now runs alone in the timing run. Alone, 011's Fibonacci case adds 642 us of
+    its 2 000 us budget (about 1 600-2 000 us among the other tests before).
+  - `CLAUDE.md` (test layout), `specs/architecture.md` (decision log), `specs/README.md`, format comparison filled,
+    `spec.md` and `legacy-design.md` Implemented.
+
+**Status**
+- `scripts/check.sh` passed every item after each phase (T005, T009), integration tests included; the assertion report
+  lists no changed assertion. The final run (T014) follows this note.
+- Not committed when this note was written; the pull request into `develop` follows the commit. Its checks will show
+  no `ci/test-timing` once GitHub runs the workflow from this branch.
+- Process slip: an English message between tool calls (restated in Chinese).
+
+**Next**
+1. Commit, push, open the pull request into `develop`, merge on GitHub when every required check is green; check that
+   the pull request lists no `ci/test-timing`.
+2. Owner: if the Problems panel still lists `candle_chart_paint_test.dart`, run "Dart: Restart Analysis Server".
+3. Still open from 026: try the vertical line tool, review its Traditional Chinese name; a release pull request
+   (`develop` is ahead of `main` by 021-027).

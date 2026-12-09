@@ -7,11 +7,13 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
 - Watchlist: live prices and the change since 00:00 UTC, manual order or a lasting sort per list, groups as separate
   lists, coin icons (letter badges otherwise) with the source on every entry
 - Candlestick chart: 15m / 1h / 4h / 1d / 1w with a live newest candle, drag to scroll, pinch or mouse wheel to zoom,
-  long press for the crosshair, the view remembered per symbol and interval
+  long press for the crosshair, the view remembered per symbol and interval; optional new and full moon marks and
+  vertical date lines (day, week, month or year starts by interval) on every chart
 - Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
-  MACD, MVRV Z-Score (on-chain data); the pane order can be changed, and one setup can become the default
-- Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements and text notes in a chosen colour and
-  size; price alerts on lines, told in the app and by system notifications, with an alert list
+  MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data); the pane order can be
+  changed, and one setup can become the default
+- Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements, text notes and vertical lines (through
+  every pane, labelled on the time axis) in a chosen colour and size; price alerts on lines, told in the app and by system notifications, with an alert list
 - Languages: Traditional Chinese (default) and English, chosen in the app
 - Everything is saved on the device
 
@@ -56,6 +58,7 @@ In VS Code (the lower left corner shows "WSL: Ubuntu"):
 | --- | --- |
 | Full check (every local item, integration tests included) | `Ctrl+Shift+P` → "Tasks: Run Test Task", or `scripts/check.sh` in a terminal |
 | Tests only | Task "Test: unit and widget tests (log in .dev/logs)", or `scripts/test.sh` |
+| Consistency tests only (documents against code, `test/consistency/`) | `scripts/test.sh --consistency` |
 | Analyzer only | Task "Analyze: analyzer (log in .dev/logs)", or `scripts/analyze.sh` |
 | Auto-fix lints | Task "Analyze: auto-fix, then analyze (dart fix + format)", or `scripts/analyze.sh --fix` |
 | Run on Web | F5 with "fin_chart: Web (no debugging, reload-safe) http://localhost:8080", then open http://localhost:8080 in a Windows browser |
@@ -89,16 +92,28 @@ The rules are in `.specify/memory/constitution.md` and `CLAUDE.md`; the document
 Every check is an item of `scripts/check_items.sh`; the local flow, the GitHub workflow, the reports and the branch
 protection are all derived from that list (feature 020).
 
-- **Every commit** runs `scripts/check.sh` in the pre-commit hook: every local item below, the integration tests on
-  the Android emulator and in headless Chrome included (several minutes; the emulator, Chrome and the real services
-  are needed). A failing item cancels the commit. The results are recorded under the committed tree in
-  `.dev/checks/`.
+- **Every commit** runs `scripts/check.sh` in the pre-commit hook, which hands over the committed tree and its parent
+  tree. The items that run depend on what the commit changes ("Checks changes to" below; documents are `.md` files,
+  code is every other file, feature 021):
+  - **code only**, or **documents and code**: every local item below, the integration tests on the Android emulator
+    and in headless Chrome included (several minutes; the emulator, Chrome and the real services are needed);
+  - **documents only**: only `consistency` and `language` run (seconds);
+  - **nothing** (for example a message-only amend): no item runs.
+
+  An item that does not run carries the parent tree's recorded success, shown as
+  `<item>: skipped (documents only; passed on parent tree <tree>)` and recorded as a success naming the tree where it
+  last ran; an item without a recorded success on the parent tree runs anyway. When the kind cannot be trusted (the
+  first commit, untracked files, a working tree that differs from what is committed) the run prints
+  `change kind: not determined (<reason>)` and every item runs. A failing item cancels the commit. The results are
+  recorded under the committed tree in `.dev/checks/`.
+- **Manual runs** (`scripts/check.sh`, `scripts/check.sh --only <item>`, `scripts/report_checks.sh --run`) hand nothing
+  over and run every selected item; no option or variable skips one.
 - **`git push`** starts `scripts/report_checks.sh` in the background: once GitHub has the commit, every recorded
   result appears on it as a commit status `local/<item>` (`.dev/logs/report-latest.log`). A commit without recorded
   results (a rebase, a commit with other changes left out) gets none; report it with
   `scripts/report_checks.sh --run HEAD` on a clean checkout.
 - **On GitHub**, `.github/workflows/checks.yml` runs every item marked "GitHub" as its own check `ci/<item>`
-  (`scripts/check.sh --only <item>`, logs as artifacts), and `.github/workflows/session-log.yml` checks that a pull
+  (`scripts/check.sh --only <item>`, logs as artifacts) for every pushed commit, whatever it changes, and `.github/workflows/session-log.yml` checks that a pull
   request into `develop` has a handoff note in `docs/SESSION_LOG.md`.
 - **Merging**: `develop` and `main` are protected (`scripts/github_protection.sh`): changes only through pull
   requests, merged on GitHub when every required check below is green; a branch must be up to date with `develop`
@@ -107,24 +122,25 @@ protection are all derived from that list (feature 020).
   the pull request's heads is there, how long GitHub took, and that GitHub blocks the merge exactly when a required
   check is not green (`.dev/logs/verify-latest.log`); the session start shows a failed report or verification.
 
-| Item | Runs locally | Runs on GitHub | Required on GitHub | Log |
-| --- | --- | --- | --- | --- |
-| `analyze` | yes | yes | `local/analyze`, `ci/analyze` | `.dev/logs/analyze-latest.log` |
-| `test` | yes | yes | `local/test`, `ci/test` | `.dev/logs/test-latest.log` |
-| `test-timing` | yes | yes | `local/test-timing` (timing budgets of the owner's machine) | `.dev/logs/test-timing-latest.log` |
-| `language` | yes | yes | `local/language`, `ci/language` | `.dev/logs/language-latest.log` |
-| `language-check-tests` | yes | yes | `local/language-check-tests`, `ci/language-check-tests` | `.dev/logs/language-check-tests-latest.log` |
-| `emulator-script-tests` | yes | yes | `local/emulator-script-tests`, `ci/emulator-script-tests` | `.dev/logs/emulator-tests-latest.log` |
-| `device-script-tests` | yes | yes | `local/device-script-tests`, `ci/device-script-tests` | `.dev/logs/android-device-tests-latest.log` |
-| `integration-script-tests` | yes | yes | `local/integration-script-tests`, `ci/integration-script-tests` | `.dev/logs/integration-script-tests-latest.log` |
-| `git-hook-tests` | yes | yes | `local/git-hook-tests`, `ci/git-hook-tests` | `.dev/logs/git-hooks-tests-latest.log` |
-| `check-report-tests` | yes | yes | `local/check-report-tests`, `ci/check-report-tests` | `.dev/logs/check-report-tests-latest.log` |
-| `added-checks-time` | yes | no | `local/added-checks-time` | `.dev/logs/added-checks-time-latest.log` |
-| `flutter-version` | yes | yes | `local/flutter-version`, `ci/flutter-version` | `.dev/logs/flutter-version-latest.log` |
-| `github-settings` | yes | no | `local/github-settings` | `.dev/logs/github-settings-latest.log` |
-| `integration-device` | yes | no | `local/integration-device` | `.dev/logs/integration-device-latest.log` |
-| `integration-web` | yes | no | `local/integration-web` (a market service refuses GitHub's runners' region) | `.dev/logs/integration-web-latest.log` |
-| `session-log` | no | pull requests into develop | `ci/session-log` (develop only) | `.dev/logs/session-log-latest.log` |
+| Item | Runs locally | Runs on GitHub | Required on GitHub | Checks changes to | Log |
+| --- | --- | --- | --- | --- | --- |
+| `analyze` | yes | yes | `local/analyze`, `ci/analyze` | code | `.dev/logs/analyze-latest.log` |
+| `test` | yes | yes | `local/test`, `ci/test` | code | `.dev/logs/test-latest.log` |
+| `test-timing` | yes | no | `local/test-timing` (timing budgets of the owner's machine) | code | `.dev/logs/test-timing-latest.log` |
+| `consistency` | yes | yes | `local/consistency`, `ci/consistency` | documents and code | `.dev/logs/consistency-latest.log` |
+| `language` | yes | yes | `local/language`, `ci/language` | documents and code | `.dev/logs/language-latest.log` |
+| `language-check-tests` | yes | yes | `local/language-check-tests`, `ci/language-check-tests` | code | `.dev/logs/language-check-tests-latest.log` |
+| `emulator-script-tests` | yes | yes | `local/emulator-script-tests`, `ci/emulator-script-tests` | code | `.dev/logs/emulator-tests-latest.log` |
+| `device-script-tests` | yes | yes | `local/device-script-tests`, `ci/device-script-tests` | code | `.dev/logs/android-device-tests-latest.log` |
+| `integration-script-tests` | yes | yes | `local/integration-script-tests`, `ci/integration-script-tests` | code | `.dev/logs/integration-script-tests-latest.log` |
+| `git-hook-tests` | yes | yes | `local/git-hook-tests`, `ci/git-hook-tests` | code | `.dev/logs/git-hooks-tests-latest.log` |
+| `check-report-tests` | yes | yes | `local/check-report-tests`, `ci/check-report-tests` | code | `.dev/logs/check-report-tests-latest.log` |
+| `added-checks-time` | yes | no | `local/added-checks-time` | code | `.dev/logs/added-checks-time-latest.log` |
+| `flutter-version` | yes | yes | `local/flutter-version`, `ci/flutter-version` | code | `.dev/logs/flutter-version-latest.log` |
+| `github-settings` | yes | no | `local/github-settings` | code | `.dev/logs/github-settings-latest.log` |
+| `integration-device` | yes | no | `local/integration-device` | code | `.dev/logs/integration-device-latest.log` |
+| `integration-web` | yes | no | `local/integration-web` (a market service refuses GitHub's runners' region) | code | `.dev/logs/integration-web-latest.log` |
+| `session-log` | no | pull requests into develop | `ci/session-log` (develop only) | documents | `.dev/logs/session-log-latest.log` |
 
 `scripts/check.sh --list` prints the items, `scripts/check.sh --only <item>` runs one.
 
@@ -196,6 +212,7 @@ dev_config/git/hooks/ git hooks (used in place through core.hooksPath): pre-comm
 dev_config/flutter-version  the Flutter version the local machine and GitHub use
 .github/workflows/    the GitHub checks: checks.yml (ci/<item>), session-log.yml
 lib/  test/           code and tests (architecture in CLAUDE.md and specs/architecture.md)
+test/consistency/     tests that compare documents with code (README, check items, integration manifest)
 integration_test/     integration tests on the Android emulator and in headless Chrome (real services)
 tool/                 development tools: language scan, reply-language and edit-order hooks, reports
 ```
@@ -205,5 +222,7 @@ tool/                 development tools: language scan, reply-language and edit-
 - Market data comes from public APIs without keys (Binance, Bybit, Hyperliquid, Coinbase; on-chain values from Coin
   Metrics); a market that is down shows its own error and retry.
 - Delta / CVD need the taker buy volume, which only Binance provides; other markets show "—".
-- MVRV values are published about a day late, so the newest candles usually have none.
+- MVRV values and stablecoin flows are published about a day late, so the newest candles usually have none.
+- Stablecoin issuance and redemption are coins created and destroyed on the chains Coin Metrics covers; a USDT issuance
+  is the day Tether minted the coins, not necessarily the day the money arrived.
 - For development and learning only; not investment advice.

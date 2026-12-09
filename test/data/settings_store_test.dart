@@ -224,6 +224,7 @@ void main() {
             ChartPane.delta,
             ChartPane.rsi,
             ChartPane.mvrv,
+            ChartPane.stablecoins,
           ],
         ),
       );
@@ -463,6 +464,76 @@ void main() {
       expect(await SettingsStore().loadDrawingStyles(), {
         DrawingKind.trend: const DrawingStyle(color: 0xFFE91E63, size: 2),
       });
+    });
+  });
+
+  group('moon phase marks (023)', () {
+    test('saved and read back under moonPhases', () async {
+      expect(await SettingsStore().loadMoonPhases(), isNull);
+      await SettingsStore().saveMoonPhases(true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('moonPhases'), isTrue);
+      expect(await SettingsStore().loadMoonPhases(), isTrue);
+      await SettingsStore().saveMoonPhases(false);
+      expect(await SettingsStore().loadMoonPhases(), isFalse);
+    });
+
+    test('a value that is not a bool reads as null', () async {
+      for (final Object stored in ['true', 1, 0.5]) {
+        SharedPreferences.setMockInitialValues({'moonPhases': stored});
+        expect(
+          await SettingsStore().loadMoonPhases(),
+          isNull,
+          reason: 'stored $stored',
+        );
+      }
+    });
+  });
+
+  group('vertical lines (026)', () {
+    test('a vline entry round trips with the other drawings', () async {
+      final drawings = <Drawing>[
+        const HorizontalLine(id: 'd1', price: 51000),
+        VerticalLine(id: 'd2', time: DateTime.utc(2024, 11, 5, 13)),
+        VerticalLine(
+          id: 'd3',
+          time: DateTime.utc(2024, 11, 6),
+          style: const DrawingStyle(color: 0xFFE91E63, size: 2),
+        ),
+      ];
+      await SettingsStore().saveDrawings('BTCUSDT', drawings);
+      expect((await SettingsStore().loadDrawings())['BTCUSDT'], drawings);
+    });
+
+    test('drawingStyles keeps a vline style', () async {
+      const style = DrawingStyle(color: 0xFFE91E63, size: 3);
+      await SettingsStore().saveDrawingStyles({DrawingKind.vline: style});
+      expect(await SettingsStore().loadDrawingStyles(), {
+        DrawingKind.vline: style,
+      });
+    });
+  });
+
+  group('date lines (025)', () {
+    test('saved and read back under dateLines', () async {
+      expect(await SettingsStore().loadDateLines(), isNull);
+      await SettingsStore().saveDateLines(true);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('dateLines'), isTrue);
+      expect(await SettingsStore().loadDateLines(), isTrue);
+      await SettingsStore().saveDateLines(false);
+      expect(await SettingsStore().loadDateLines(), isFalse);
+    });
+
+    test('a value that is not a bool reads as null', () async {
+      for (final Object stored in ['true', 1, 0.5]) {
+        SharedPreferences.setMockInitialValues({'dateLines': stored});
+        expect(
+          await SettingsStore().loadDateLines(),
+          isNull,
+          reason: 'stored $stored',
+        );
+      }
     });
   });
 

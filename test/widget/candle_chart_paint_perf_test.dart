@@ -80,6 +80,9 @@ double averageMicros(CandleChartPainter painter, {int runs = 100}) {
   return watch.elapsedMicroseconds / runs;
 }
 
+/// Paint-time budgets of the chart painter (SC-002 of 009 and 011, SC-004 of
+/// 012 and 013, SC-003 of 026). A timing test: `scripts/test.sh
+/// --timing-only` runs it alone, never among the other tests (027).
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -250,6 +253,35 @@ void main() {
       with1 - without,
       lessThanOrEqualTo(2000),
       reason: 'without: ${without.round()} us, with: ${with1.round()} us',
+    );
+  });
+
+  test(
+      'SC-003 (026): 50 vertical lines with their labels add at most 2 ms '
+      'per paint', () {
+    final data = candles();
+    final lines = [
+      for (var k = 0; k < 50; k++)
+        VerticalLine(
+          id: 'd${k + 1}',
+          time: t0.add(Duration(days: 890 + k * 2)),
+          style: DrawingStyle(
+            color: drawingColors[k % drawingColors.length],
+            size: k % lineWidths.length,
+          ),
+        ),
+    ];
+    final withLines = painterWith(data, lines);
+    expect(withLines.verticalLines(const Size(400, 700)), hasLength(50));
+    final without = averageMicros(painterWith(data, const []));
+    final with50 = averageMicros(withLines);
+    // Recorded in format-comparison.md (026).
+    debugPrint('SC-003 (026): without drawings ${without.round()} us, '
+        '50 vertical lines ${with50.round()} us');
+    expect(
+      with50 - without,
+      lessThanOrEqualTo(2000),
+      reason: 'without: ${without.round()} us, with 50: ${with50.round()} us',
     );
   });
 }

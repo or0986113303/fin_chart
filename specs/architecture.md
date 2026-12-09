@@ -10,8 +10,8 @@ A Flutter market chart app (Android, Web) whose interaction model follows the Tr
 app: watchlist → chart → indicators. Market data comes from six markets of four sources, all public and key-free (018):
 Binance spot, Bybit spot and perpetual, Hyperliquid spot and perpetual, and Coinbase spot, each through its REST API
 (loads) and its WebSocket streams (live updates of the newest candle and the prices); every watchlist entry, chart,
-setup, drawing and alert belongs to one listing (market + symbol). Daily on-chain values for the MVRV Z-Score come from
-the key-free Coin Metrics Community API (012).
+setup, drawing and alert belongs to one listing (market + symbol). Daily on-chain values for the MVRV Z-Score (012) and
+the daily USDT / USDC issuance and redemption (024) come from the key-free Coin Metrics Community API.
 This document describes the current overall structure and is the reference for every plan's
 Design Delta. When a feature changes a component, flow or class drawn here, update this document
 on the same branch.
@@ -33,7 +33,10 @@ on the same branch.
 | One market fails alone | `PriceFeed` and `AlertMonitor` keep one fetch, one stream and one day-open loop per market in use, with its own status, error and retries (`statusOf()` / `errorOf()`); a repository of a market not offered is an `UnavailableMarketRepository`, never another market's (018) | A failing or reconnecting source changes only its own rows, search results, charts and alerts |
 | View reset only on loads | `CandleChart` resets zoom, scroll and crosshair only when `viewResetCount` changes, to the remembered view of the chart (`initialView`, applied with the pure `ChartViewport.restore()`) or the default view; other list changes go through the pure `ChartViewport.follow()` | Live updates and catch-ups never move what the user is looking at |
 | Settings per symbol, views per chart | `AppState` holds a default `IndicatorSetup`, one own setup per symbol (copied from the default when the symbol is first opened) and one `RememberedView` per chart (`ChartKey` = symbol + interval); every indicator mutator takes the symbol first. A view is stored by its last candle's start time, not by an index | Each market keeps its own indicators; a chart comes back the way it was left, even after new candles formed; an unreadable key affects only its own symbol or chart |
-| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, 014), run with every other check item by the pre-commit hook for every commit (020); the results are reported to GitHub as `local/<item>`, GitHub runs the items it can as `ci/<item>`, and protected `develop` / `main` accept only pull requests whose required checks are green; the GitHub side is verified by scripts (`github-settings`, `verify_pr_checks.sh`) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded; one item list (`scripts/check_items.sh`) keeps the local run, the workflow, the reports and the protection in step |
+| Automated verification only | Every requirement is verified by a test that runs without a person: unit and widget tests under `flutter test`, and for code `flutter test` cannot reach (the notification plugin, the real services, platform selectors) thin wrappers covered by `integration_test` groups on the Android emulator and in headless Chrome (`scripts/integration_test.sh`, 014), run with every other check item by the pre-commit hook for every commit that changes code (020, 021: a commit
+that changes only `.md` documents runs the items that check documents, `language` and `consistency`, and carries the
+parent tree's recorded successes of the others; when the kind cannot be trusted every item runs, and GitHub always runs
+every item); the results are reported to GitHub as `local/<item>`, GitHub runs the items it can as `ci/<item>`, and protected `develop` / `main` accept only pull requests whose required checks are green; the GitHub side is verified by scripts (`github-settings`, `verify_pr_checks.sh`) | A check that needs a person is skipped sooner or later; negative controls prove each integration test can fail; the owner's app data on the emulator is guarded; one item list (`scripts/check_items.sh`) keeps the local run, the workflow, the reports and the protection in step |
 | Chinese only in the text resource | `scripts/check_language.sh` classifies CJK in Dart files with `tool/language_scan.dart` (comment / text / code); only text (string literal content) in `lib/l10n/app_strings_zh_hant.dart` passes | The repository stays English-only without an allow list; comments and code in the resource are still checked |
 
 ## Component Diagram
@@ -44,7 +47,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
   end
 
   subgraph routingLayer["routing"]
@@ -60,11 +63,12 @@ flowchart TB
 
   subgraph widgetLayer["widgets"]
     cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move,<br/>preview in newDrawingStyle (013)"]
-    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()"]
+    frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()<br/>(vertical lines in every pane, 026), slotStartAt() / inPlot() (026);<br/>fitted or moved price range (priceRange, 022)"]
+    pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
     layout["PaneLayout<br/>pane positions"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
-    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013)"]
-    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default"]
+    painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013);<br/>moon phase marks under the candles, moonMarks() (023);<br/>dashed date lines through every pane, dateLines() (025)"]
+    sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default;<br/>the app-wide moon phase (023) and date line (025) switches"]
     avatar["CoinAvatar (017)<br/>coin icon or letter badge at a fixed size,<br/>source mark at the bottom-right (lists, search);<br/>rebuilds only for its own coin"]
   end
 
@@ -75,11 +79,12 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013)"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023),<br/>date lines on / off, app-wide (025)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
     mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
+    stableFeed["StablecoinFeed (app-wide, 024)<br/>one series of both coins per run, shared loads,<br/>hourly reload while a coin lacks yesterday, retry"]
     iconFeed["CoinIconFeed (app-wide, 017)<br/>store first, else one download per coin, 4 at once,<br/>miss retried after 24 h, renders() check, never awaited"]
   end
 
@@ -98,7 +103,7 @@ flowchart TB
     store["SettingsStore"]
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
     onChainRepo["OnChainRepository<br/>(interface)"]
-    coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>next_page_url on its own service only"]
+    coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>stablecoin creation and supply of usdt / usdc (024),<br/>next_page_url on its own service only"]
     iconRepo["CoinIconRepository (interface) /<br/>JsDelivrCoinIconRepository (017)<br/>pinned web3icons module, svgFromModule(), 404 = none"]
   end
 
@@ -109,12 +114,14 @@ flowchart TB
     macdF["macd"]
     vd["volumeDelta / cumulativeDelta"]
     mvrvF["mvrvZScore / mvrvForCandles /<br/>mvrvAxisRange / mvrvLatest"]
+    stableF["stablecoinForCandles / stablecoinLatest /<br/>stablecoinBars / stablecoinAxisRange (024)"]
   end
 
   subgraph modelLayer["models"]
     candle["Candle"]
-    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig"]
+    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig<br/>StablecoinConfig (form issued / redeemed or net, 024)"]
     mvrvDayM["MvrvDay / baseAssetOf() (pure)<br/>market and realized value of one UTC day"]
+    stableM["Stablecoin / StablecoinSupplyRow / StablecoinFlow,<br/>stablecoinFlows() (pure, 024)<br/>issued = creation, redeemed = max(0, creation − supply change)"]
     order["ChartPane (pane order)"]
     lang["AppLanguage<br/>zh-Hant / en"]
     setupM["IndicatorSetup<br/>all indicator settings of one symbol, versioned JSON"]
@@ -122,16 +129,18 @@ flowchart TB
     dayOpenM["DayOpen / dayChangePercent (pure)<br/>open of the UTC day"]
     sortM["ListSort / sortSymbols (pure)<br/>manual or name / price / change"]
     groupM["ListId / WatchGroup / validateGroupName (pure)<br/>All or one group"]
-    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
+    drawingM["Drawing: LineDrawing (HorizontalLine / TrendLine),<br/>FibRetracement, TextNote, VerticalLine (026), ChartPoint (pure)<br/>moments and prices, nextDrawingId();<br/>DrawingStyle / DrawingKind (colour, size step; 013)"]
     alertM["Alert, alertLevel() / evaluateAlert() (pure)<br/>once / every time, watched side"]
     sourceM["MarketSource (binance, bybit, hyperliquid, coinbase) / MarketKind (pure, 017)<br/>coinOf(), badgeLetters(), badgeColor() (FNV-1a)"]
     listingM["Market / Listing (pure, 018)<br/>listing key, parse(), of(), coin per market, iconCoinOf()"]
+    moonM["MoonPhase / MoonPhaseEvent, moonPhaseEvents() / moonPhaseIn() (pure, 023)<br/>new and full moons in UTC: Meeus ch. 49 minus ΔT, on the device"]
+    periodM["DatePeriod, datePeriodFor() / periodStarts() (pure, 025)<br/>UTC day, Monday week, month, year starts by calendar arithmetic"]
   end
 
   subgraph devChecks["development checks (not part of the app)"]
     scan["tool/language_scan.dart<br/>CJK as comment / text / code"]
     checkLang["scripts/check_language.sh"]
-    check["scripts/check.sh<br/>every local item, integration tests included;<br/>results recorded by tree (020)"]
+    check["scripts/check.sh<br/>every local item, integration tests included;<br/>results recorded by tree (020);<br/>items chosen by the kind of change, carried successes;<br/>consistency item over test/consistency/ (021)"]
     checkItems["scripts/check_items.sh<br/>the item list: where each runs, what GitHub requires (020)"]
     reportSh["scripts/report_checks.sh<br/>local/&lt;item&gt; statuses once GitHub has the commit (020)"]
     verifySh["scripts/verify_pr_checks.sh + tool/verify_checks.dart<br/>contexts, timing, blocked state on GitHub (020)"]
@@ -245,6 +254,11 @@ flowchart TB
   notifier --> plugin[("flutter_local_notifications<br/>Android channel / browser service worker")]
   cc --> frame
   painter --> frame
+  painter -- "marks of the visible span (023)" --> moonM
+  painter -- "period starts of the visible span (025)" --> periodM
+  cc -- "phase of the crosshair candle (legend, 023)" --> moonM
+  cc -- "moved range (view state, never stored)" --> pricePan
+  frame --> pricePan
   frame --> viewport
   frame --> drawingM
   appState --> drawingM
@@ -289,6 +303,14 @@ flowchart TB
   coinMetrics -. implements .-> onChainRepo
   coinMetrics --> coinMetricsApi
   coinMetrics --> mvrvDayM
+  app -.-> stableFeed
+  chart -- "ensure(), state, retry(); never awaited (024)" --> stableFeed
+  stableFeed --> onChainRepo
+  stableFeed --> stableM
+  coinMetrics --> stableM
+  chart --> stableF
+  painter -- "stablecoinBars(), stablecoinAxisRange()" --> stableF
+  stableF --> stableM
   main -.-> iconRepo
   app -.-> iconFeed
   watch --> avatar
@@ -341,7 +363,7 @@ flowchart TB
   itTest --> itSh
   check --> hookTest
   hookTest --> preCommit
-  preCommit -- "every commit and merge: tree handed over, git variables unset" --> check
+  preCommit -- "every commit and merge: committed and parent trees handed over, git variables unset" --> check
   check -- "the local items" --> checkItems
   check -- "integration-device / integration-web items" --> itSh
   check -- "github-settings item" --> protectSh
@@ -559,11 +581,18 @@ flowchart TD
   M3 --> O1
   O1 -- yes --> O2["MvrvFeed.ensureCatalog(), then ensure(mvrvAssetOf(key)) unless unsupported<br/>(the listing's coin, so every market's BTC shares one series; never awaited)"]
   O2 --> O3["MvrvFeed notifies → _buildChart() (listens to the feed too)<br/>MvrvPane: ready (mvrvForCandles), loading, unavailable + retry, unsupported"]
+  B0 --> Q1{"setupFor(symbol).stablecoins on? (024)"}
+  M3 --> Q1
+  Q1 -- yes --> Q2["StablecoinFeed.ensure() (one series for every listing and market; never awaited)"]
+  Q2 --> Q3["StablecoinFeed notifies → _buildChart() (listens to it too)<br/>StablecoinPane: ready (stablecoinForCandles, stablecoinLatest), loading, unavailable + retry"]
 ```
 
 - With MVRV Z on, opening a chart, switching the interval and `onShow` call the app-wide `MvrvFeed` (012); it fetches
   only without a series, after a failure, or hourly while yesterday's (UTC) value is missing. A sub-pane turned on in
   the sheet calls it at once (`ChartScreen._onStateChanged`).
+- The stablecoin sub-pane (024) works the same way through the app-wide `StablecoinFeed` (`ChartScreen._ensureStablecoins()`):
+  one request of both coins per run, loaded again only while a coin lacks yesterday (UTC), at most hourly, or on a
+  retry from the legend; a running load is shared by every chart. The candles never wait for it.
 
 ### Live update
 
@@ -699,6 +728,16 @@ sequenceDiagram
 
 The default setup and the other symbols never change through a mutator. Every interval of a symbol shows the same setup.
 
+The moon phase switch (023) in the same sheet is not part of any setup: `setMoonPhases(on)` changes one app-wide value,
+notifies (every open `ChartScreen` passes it to `CandleChart.moonPhases`) and writes the key `moonPhases`; an unchanged
+value neither notifies nor writes, and "Reset this chart" / "Make default" never touch it. The date line switch
+(`date-lines-switch`, 025) right after it follows the same pattern: `setDateLines(on)`, `CandleChart.showDateLines`,
+the key `dateLines`.
+
+The stablecoin switch (`stablecoin-switch`, after MVRV Z) and its form (`stablecoin-form`: issued / redeemed or net,
+shown only while on) are part of the symbol's setup (024): both call `setStablecoins(symbol, config)`, which follows the
+mutator pattern above, so reset and make default carry them like any other indicator.
+
 ### Resetting a chart and making a setup the default
 
 ```mermaid
@@ -754,16 +793,18 @@ default.
 flowchart TD
   A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset<br/>offset < 0: empty area right of the newest candle, last = newest"]
   B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
-  B2 --> C["ChartFrame (009): price range from candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count); yOf / xOfIndex / xOfTime shared with the gestures"]
+  B2 --> C["ChartFrame (009): price range fitted to candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count), or the moved range when the user dragged the price pane (priceRange, 022);<br/>yOf / xOfIndex / xOfTime shared with the gestures"]
   C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
-  D --> E["Price pane (clipped): band fill → candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
+  D --> D2["Date lines when on (025: dateLines(), period starts of the interval's period (day / Monday week /<br/>month / year, UTC) from the first candle's start to the right plot edge, empty area included, at xOfTime()<br/>clamped to the plot width; dashed 4 / 4, 1 px, text colour at 35 %, from the top of the plot to the bottom of the<br/>last pane, all in one drawRawPoints() call before the pane clips, so behind everything below)"]
+  D2 --> E["Price pane (clipped): band fill → moon phase marks when on (023: moonMarks(), new / full moons of the<br/>visible span from the first candle, empty area included, at xOfTime(), discs / rings 8 px above the pane bottom) →<br/>candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null)"]
+  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null) /<br/>_paintStablecoins (024: zero line, stablecoinBars() stacked per candle, USDT first,<br/>issuance up and redemption down or the signed net, one path per coin in its colour)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
-  F -- no --> K["Last price label, time labels (candles only),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
+  F -- no --> V["Vertical lines (026: verticalLines(), drawings of that kind within the plot ± their stroke, at xOfTime();<br/>one solid line each from the top of the plot to the bottom of the last pane under one clip of the plot,<br/>strokeOf() colour and width, a handle in the price pane when selected; above every pane's contents)"]
+  V --> K["Last price label, time labels (candles only),<br/>vertical line labels (026: verticalLabelRect(), a 16 px box in the line colour with formatTime() of its<br/>moment, centred and kept inside the plot width),<br/>prices of horizontal lines on the axis in the line colour<br/>(text by labelTextOn(), 013) with the alert mark"]
 ```
 
 ### Placing and moving a drawing
@@ -777,7 +818,7 @@ sequenceDiagram
   participant AS as AppState
   participant SS as SettingsStore
 
-  U->>CS: tool-hline / tool-trend / tool-fib / tool-text (toggle)
+  U->>CS: tool-hline / tool-trend / tool-fib / tool-text / tool-vline (toggle; compact row, 026)
   CS->>CC: tool, newDrawingStyle = drawingStyleFor(tool.kind) (013)
   U->>CC: tap in the price pane
   CC->>F: painter.frame(size): priceAt(y), timeAt(x)
@@ -789,6 +830,8 @@ sequenceDiagram
     CC->>CS: onPlace(TrendLine(a, b)) (equal moments refused)
   else Fibonacci, second tap
     CC->>CS: onPlace(FibRetracement(first, second)) in the order set<br/>(at the first point's moment: keeps waiting)
+  else vertical line (026)
+    CC->>CS: onPlace(VerticalLine(slotStartAt(x))): the start of the candle slot under the tap,<br/>extrapolated by the interval left of the first and right of the newest candle
   else text note
     CC->>CS: onPlaceNote(point)
     CS->>U: _NoteDialog (note-field, at most 100 characters, note-save / note-cancel)
@@ -797,10 +840,12 @@ sequenceDiagram
   CS->>AS: addDrawing(symbol, drawing) → d<n> in drawingStyleFor(kind) (013); tool put away
   AS->>SS: saveDrawings(symbol) → drawings.SYMBOL
   U->>CC: tap without a tool
-  CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins)
+  CC->>F: hitDrawing(drawings, p) (12 px, last drawn wins; vertical lines first and in every pane, the<br/>other kinds in the price pane only, 026)
   CC->>CS: onSelect(id or null)
-  U->>CC: drag starting on the selected drawing (decided at pointer down)
-  Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor; any other drag pans as before
+  U->>CC: drag starting on the selected drawing (decided at pointer down; a vertical line in any pane)
+  Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor, a vertical line one slot at a time (slotStartAt(line x + finger dx), 026);<br/>any other drag pans as before
+  U->>CC: any other one-pointer drag starting in the price pane rows (price axis included, 022)
+  Note over CC: PricePan: past 10 px vertically from the press, the range shown then moves by the whole<br/>vertical distance (prices follow the pointer); the horizontal part pans as before; a second pointer<br/>ends it for the gesture; sub-panes and the time axis never move prices.<br/>price-fit (shown while moved) or a load (viewResetCount) fits the range again
   CC->>CS: onMove(drawing) at the end of the drag
   CS->>AS: updateDrawing(symbol, drawing) (the alert watches its side anew)
   U->>CS: drawing-edit (a note is selected)
@@ -939,9 +984,20 @@ classDiagram
     <<abstract>>
     +fetchMvrvAssets() Future
     +fetchMvrvDays(asset) Future
+    +fetchStablecoinDays() Future
   }
   class MvrvState {
     <<sealed>>
+  }
+  class StablecoinState {
+    <<sealed>>
+  }
+  class StablecoinLoading
+  class StablecoinReady {
+    +StablecoinSeries series
+  }
+  class StablecoinFailed {
+    +Object error
   }
   class MvrvLoading
   class MvrvReady {
@@ -1008,6 +1064,10 @@ classDiagram
     +maxLength$ int
     +withText(text) TextNote
   }
+  class VerticalLine {
+    +DateTime time
+    +moveBy(dt, dp) VerticalLine
+  }
   class DrawingStyle {
     +int color
     +int size
@@ -1040,6 +1100,7 @@ classDiagram
     rsi
     macd
     mvrv
+    stablecoins
   }
   class MvrvSupport {
     <<enumeration>>
@@ -1109,6 +1170,7 @@ classDiagram
   LineDrawing <|-- TrendLine
   Drawing <|-- FibRetracement
   Drawing <|-- TextNote
+  Drawing <|-- VerticalLine
   Drawing --> DrawingStyle
   AlertNotifier <|.. PluginAlertNotifier
   AlertNotifier <|.. UnsupportedAlertNotifier
@@ -1130,6 +1192,11 @@ classDiagram
   MvrvState <|-- MvrvLoading
   MvrvState <|-- MvrvReady
   MvrvState <|-- MvrvFailed
+  SubPane <|-- StablecoinPane
+  ChangeNotifier <|-- StablecoinFeed
+  StablecoinState <|-- StablecoinLoading
+  StablecoinState <|-- StablecoinReady
+  StablecoinState <|-- StablecoinFailed
   CoinIconRepository <|.. JsDelivrCoinIconRepository
   ChangeNotifier <|-- CoinIconFeed
   CoinIconState <|-- CoinIconLoading
@@ -1158,6 +1225,10 @@ classDiagram
     +resetSymbol(symbol) Future
     +makeDefault(symbol) Future
     +setLanguage(language) Future~bool~
+    +bool moonPhases
+    +setMoonPhases(on) Future~bool~
+    +bool dateLines
+    +setDateLines(on) Future~bool~
     +List~WatchGroup~ groups
     +ListId shownList
     -Map _sorts
@@ -1182,6 +1253,7 @@ classDiagram
     +setRsi(symbol, config) Future~bool~
     +setMacd(symbol, config) Future~bool~
     +setMvrv(symbol, config) Future~bool~
+    +setStablecoins(symbol, config) Future~bool~
     +movePaneBy(symbol, pane, step) Future~bool~
     +setPaneOrder(symbol, order) Future~bool~
     -Map _drawings
@@ -1221,6 +1293,10 @@ classDiagram
     +saveWatchlist(symbols) Future
     +loadLanguage() Future
     +saveLanguage(language) Future
+    +loadMoonPhases() Future
+    +saveMoonPhases(on) Future
+    +loadDateLines() Future
+    +saveDateLines(on) Future
     +loadDefaultSetup() Future
     +saveDefaultSetup(setup) Future
     +loadLegacySetup() Future~IndicatorSetup~
@@ -1277,6 +1353,7 @@ classDiagram
     +RsiConfig rsi
     +MacdConfig macd
     +MvrvConfig mvrv
+    +StablecoinConfig stablecoins
     +List~ChartPane~ paneOrder
     +defaults$ IndicatorSetup
     +copyWith(...) IndicatorSetup
@@ -1461,6 +1538,42 @@ classDiagram
   class CoinMetricsRepository {
     +fetchMvrvAssets() Future
     +fetchMvrvDays(asset) Future
+    +fetchStablecoinDays() Future
+  }
+  class StablecoinConfig {
+    +bool enabled
+    +StablecoinForm form
+  }
+  class StablecoinForm {
+    <<enumeration>>
+    issuedRedeemed
+    net
+  }
+  class Stablecoin {
+    <<enumeration>>
+    usdt
+    usdc
+    +String asset
+    +String symbol
+    +int color
+  }
+  class StablecoinSupplyRow {
+    +DateTime day
+    +double issued
+    +double supply
+  }
+  class StablecoinFlow {
+    +double issued
+    +double redeemed
+    +double net
+  }
+  class StablecoinFeed {
+    -OnChainRepository _repository
+    -StablecoinSeries _series
+    +retryAfter 1 h
+    +state StablecoinState
+    +ensure() Future
+    +retry() Future
   }
   class CoinIconFeed {
     -CoinIconRepository _repository
@@ -1508,6 +1621,14 @@ classDiagram
   MvrvFeed --> MvrvSupport
   MvrvFeed --> MvrvState : stateOf()
   CoinMetricsRepository ..> MvrvDay : parseMvrvDays()
+  IndicatorSetup *-- StablecoinConfig
+  StablecoinConfig --> StablecoinForm
+  StablecoinFeed --> OnChainRepository : fetchStablecoinDays()
+  StablecoinFeed --> StablecoinState : state
+  StablecoinFeed ..> Stablecoin : yesterday per coin
+  CoinMetricsRepository ..> StablecoinSupplyRow : parseStablecoinDays()
+  CoinMetricsRepository ..> StablecoinFlow : stablecoinFlows()
+  StablecoinFlow ..> Stablecoin : per coin and UTC day
   CoinIconFeed --> CoinIconRepository : fetchIcon(coin)
   CoinIconFeed --> SettingsStore : coinIcon.COIN, coinIconMisses
   CoinIconFeed --> CoinIconState : stateOf()
@@ -1557,9 +1678,11 @@ classDiagram
     +MarketHub hub
     +AlertMonitor monitor
     +MvrvFeed mvrv
+    +StablecoinFeed stablecoins
     +CoinIconFeed icons
     -_title() avatar, symbol, source line
     -_ensureMvrv()
+    -_ensureStablecoins()
     -DrawingTool _tool
     -String _selectedDrawingId
     -_placeNote(point)
@@ -1581,9 +1704,26 @@ classDiagram
     +xOfIndex(i) double
     +xOfTime(t) double
     +timeAt(x) DateTime
+    +slotEnd(i) DateTime
+    +slotStartAt(x) DateTime
     +inPricePane(p) bool
+    +inPlot(p) bool
     +noteSize Function
     +noteRect(note) Rect
+    +PriceRange priceRange
+  }
+  class PriceRange {
+    +double lo
+    +double hi
+    +height double
+  }
+  class PricePan {
+    +Offset down
+    +PriceRange base
+    +bool cancelled
+    +threshold$ double
+    +update(focal, shown, paneHeight, maxHigh) PriceRange
+    +cancel()
   }
   class CandleChart {
     +List~Candle~ candles
@@ -1631,7 +1771,21 @@ classDiagram
     +int pricePaneIndex
     +List~Drawing~ drawings
     +Drawing preview
+    +PriceRange priceRange
+    +bool moonPhases
+    +moonMarkRadius$ double
+    +moonMarkInset$ double
     +frame(size) ChartFrame
+    +moonMarks(size) List
+    +bool showDateLines
+    +dateLineDash$ double
+    +dateLineGap$ double
+    +dateLineWidth$ double
+    +Color dateLineColor
+    +dateLines(size) List
+    +verticalLines(size) List
+    +verticalLabelRect(size, line) Rect
+    +verticalLabelHeight$ double
     +labelLayout(text, color, fontSize, maxWidth)$ TextPainter
     +noteBoxSize(note)$ Size
     +strokeOf(drawing, selected)$ record
@@ -1681,6 +1835,14 @@ classDiagram
     +MvrvLatest latest
     +onRetry()
   }
+  class StablecoinPane {
+    +Map values
+    +StablecoinForm form
+    +StablecoinPaneStatus status
+    +StablecoinLatest latest
+    +StablecoinDayNote dayNote
+    +onRetry()
+  }
   class MacdResult {
     +List~double~ macd
     +List~double~ signal
@@ -1721,6 +1883,10 @@ classDiagram
   ChartScreen ..> _NoteDialog : place / edit a note
   CandleChart ..> ChartFrame : hit tests, placing (painter.frame())
   CandleChartPainter ..> ChartFrame : paint coordinates
+  CandleChart *-- PricePan : vertical part of a drag (022)
+  CandleChart ..> PriceRange : moved range (view state)
+  ChartFrame --> PriceRange : priceRange
+  PricePan ..> PriceRange : movePriceRange()
   ChartScreen ..> ChartRoute : updates URL on interval switch
   ChartScreen --> AppState
   ChartScreen --> MarketHub : repositoryOf(listing.market)
@@ -1745,6 +1911,8 @@ classDiagram
   ChartScreen --> MvrvFeed : ensure(), stateOf(), support()
   IndicatorSheet --> MvrvFeed : ensureCatalog(), support()
   ChartScreen ..> MvrvPane : mvrvForCandles(), mvrvLatest()
+  ChartScreen --> StablecoinFeed : ensure(), state, retry()
+  ChartScreen ..> StablecoinPane : stablecoinForCandles(), stablecoinLatest()
 ```
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
@@ -1757,7 +1925,10 @@ data; `Candle.takerBuyVolume` is `double?`;
 `CandleChart.initialView` and `RememberedView.lastTime` are nullable (`null` = the default view, resp. at the newest candle);
 `CandleChart.onViewChanged` and `IndicatorSheet.onReset` are optional callbacks; `MvrvPane.latest` (a record
 `({DateTime day, double value})?`) and `onRetry`, `ChartScreen.mvrv` / `IndicatorSheet.mvrv` (no on-chain source) are
-nullable;
+nullable; `StablecoinPane.values` is `Map<Stablecoin, List<StablecoinFlow?>>` (one list per coin as long as the
+candles), `StablecoinPane.latest` a record `({DateTime day, Map<Stablecoin, StablecoinFlow> flows})?` (the latest day
+every coin has), `StablecoinPane.onRetry` and `ChartScreen.stablecoins` nullable; `StablecoinSeries` is
+`Map<Stablecoin, Map<DateTime, StablecoinFlow>>`;
 `ListId.groupId` is `String?` (`null` for "All"), `ListSort.key` is `SortKey?` (`null` = manual order),
 `AppState.renameGroup()` returns `GroupNameError?` and `createGroup()` a record `({GroupNameError? error, String? id})`;
 `PriceFeed.now` is the injectable clock (tests); `SettingsStore.loadX()` are the loaders of
@@ -1782,14 +1953,16 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
 | `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
-| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run |
+| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run. Since 024 also `"stablecoins":{"enabled":false,"form":"issuedRedeemed"}` (`form` `issuedRedeemed` or `net`; an unknown form reads as the default) and `"stablecoins"` in `paneOrder` after `"mvrv"` (older setups get it appended); the stablecoin days live only in `StablecoinFeed` for the run |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
-| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert. Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
+| `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert; since 026 also `{"id":"d5","type":"vline","t":<UTC ms>}` (no price, no alert; an unreadable `t` skips the entry; older builds skip the type). Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `drawingStyles` | JSON string (`"v": 1`) | `{"v":1,"trend":{"color":4293467747,"size":2}}`: the style last chosen per drawing kind (`hline`, `trend`, `fib`, `text`), app-wide (013); written by `setDrawingStyle()` when it changes; a kind never restyled is absent and uses its default. Missing, wrong version or unreadable: empty; an unreadable kind is left out |
 | `indicators` | JSON array | Legacy (before 007): moving averages (`IndicatorConfig`); read only while `defaultSetup` is absent, never written or deleted |
 | `bollinger` / `volume` / `delta` / `cvd` / `rsi` / `macd` | JSON object | Legacy (before 007): indicator settings; read the same way; missing, corrupt or invalid values fall back to defaults |
 | `paneOrder` | `List<String>` | Legacy (before 007): vertical pane order (`ChartPane.name`); missing types are appended at the end |
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
+| `moonPhases` | `bool` | Moon phase marks on every chart (023); written by `setMoonPhases()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the phase moments are computed, never stored |
+| `dateLines` | `bool` | Date lines on every chart (025); written by `setDateLines()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the period starts are computed, never stored |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
@@ -1996,3 +2169,77 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   integration run, the merge-time session-log check and `sync_develop.sh` were removed (constitution 2.2.0). The
   repository was published as a new public repository with its history rewritten to the owner's noreply address
   (`docs/history-rewrite.md`). See [020-github-ci-checks](020-github-ci-checks/plan.md).
+- 2026-12-06 (021): commit checks chosen by the kind of change. The pre-commit hook also hands over the parent tree
+  (`FIN_CHART_PARENT_TREE` = `HEAD^{tree}`); `scripts/check.sh` derives the commit's kind from the changed paths
+  (documents = `.md`, code = everything else: documents only, code only, both, none) and runs an item only when the
+  kind includes one of its `changes` (a new field of the item list) or the parent tree has no recorded success for it;
+  every other item is carried as `success` with the summary `skipped: <kind>; passed on parent tree <tree>`, naming the
+  tree where it last ran. No kind, and every item runs, when the committed tree is `none:<reason>`, either tree is
+  missing or not a tree, or the working tree has untracked files or differs from the committed tree; manual runs,
+  `--only`, `scripts/report_checks.sh --run` and GitHub always run every item, and no option or variable chooses a
+  kind. The three consistency tests (`readme_test`, `check_items_test`, `integration_manifest_test`) moved from
+  `test/tool/` to `test/consistency/` and became the `consistency` item (`scripts/test.sh --consistency`, required as
+  `local/consistency` and `ci/consistency` on `develop` and `main`); `language` and `consistency` check both kinds
+  (constitution 2.3.0). See [021-commit-checks-by-change](021-commit-checks-by-change/plan.md).
+- 2026-12-07 (022): vertical movement of the price pane. The price range is *fitted* (as before) or *moved*: a
+  one-pointer drag that starts in the price pane rows (price axis included) and not on the selected drawing moves the
+  range once it is more than 10 px from the press vertically, by the whole vertical distance, so prices follow the
+  pointer; the horizontal part pans as before. The moved range is absolute (`PriceRange`), kept during pans, zooms and
+  live updates, limited to `[min(0, lo), max(lo, 10 × highest high)]` for its lowest price, and passed through
+  `CandleChartPainter.priceRange` into `ChartFrame`, so painting, hit tests and placing drawings keep one geometry. A
+  gesture that ever had two pointers never moves prices. The `price-fit` button (bottom right of the price pane, shown
+  while moved) and every load (`viewResetCount`) fit it again; it is view state of `CandleChart` and never stored.
+  See [022-price-vertical-pan](022-price-vertical-pan/plan.md).
+- 2026-12-07 (023): moon phase marks. New and full moon moments are computed on the device by Meeus, *Astronomical
+  Algorithms*, chapter 49 (mean phase, periodic terms, A1-A14) minus ΔT (Espenak-Meeus polynomial, years clamped to
+  2005-2050), in `lib/models/moon_phase.dart`; against a table recorded once from the U.S. Naval Observatory API
+  (2009-2040, 791 events, a test fixture) the largest difference is 42 s. The painter asks for the events of the visible
+  span on every paint (from the first candle's start, empty area included; `moonMarks()` shared with the tests) and
+  draws a disc (new) or ring (full) of radius 5 under the candles on the bottom edge of the price pane, at `xOfTime()`
+  like drawings; at most 1 ms per frame on 1 000 candles (weekly: about 0.4 ms for 477 marks). The legend names the phase
+  and its UTC moment only with the crosshair on a candle whose span (`ChartFrame.slotEnd()`) holds it. One app-wide
+  switch stored under `moonPhases`, outside `IndicatorSetup`, so "Reset this chart" and "Make default" leave it alone.
+  See [023-moon-phase-marks](023-moon-phase-marks/plan.md).
+- 2026-12-08 (024): daily USDT and USDC issuance and redemption as a sixth sub-pane. One request to the Coin Metrics
+  Community API (the MVRV Z service) for `IssTotNtv` (coins created that UTC day, never negative) and `SplyCur` of the
+  multi-chain assets `usdt` and `usdc`; redeemed = max(0, created − supply change), so the net form (issued − redeemed)
+  agrees with the bars on every day; the first day and a day after a gap have no flow. `OnChainRepository` gains
+  `fetchStablecoinDays()` rather than a second interface; an app-wide `StablecoinFeed` (one series for the whole app,
+  reloaded at most hourly while a coin lacks yesterday, retry from the legend, nothing stored) sits next to `MvrvFeed`.
+  Although the data is the same for every listing, the switch and the form (issued / redeemed or net) stay per symbol in
+  `IndicatorSetup` with `ChartPane.stablecoins` last (owner's answer: the pane takes height, so its place belongs to each
+  chart's pane order; the app-wide pattern of 023 is for overlays without a pane). Bars are stacked per candle (USDT
+  first, issuance up, redemption down; weekly candles sum their published days) in two palette colours, so both coins
+  stay readable at 1 000 candles; about 0.5 ms more per paint on 1 000 candles (limit 1 ms), after the axis range
+  stopped building the stacked segments of every visible candle on each of its three calls per paint. The stablecoin and MVRV Z
+  legends both credit Coin Metrics. See [024-stablecoin-supply-flows](024-stablecoin-supply-flows/plan.md).
+- 2026-12-08 (025): vertical date lines. A faint dashed line at every period start in view, through the price pane
+  and every sub-pane: days on 15m and 1h charts, Monday weeks on 4h, months on 1d, years on 1w, all in UTC. The starts
+  come from `lib/models/date_period.dart` (`periodStarts()`: truncation, then calendar arithmetic, never fixed
+  durations for months and years); the painter asks for the visible span on every paint (`dateLines()`, shared with the
+  tests, from the first candle's start to the right plot edge with both edges included) and places each line at
+  `xOfTime()` like drawings, so a January 1st inside a weekly candle lands inside it and the empty area has its lines.
+  All dashes go into one `drawRawPoints()` call right after the grid and the pane separators and before the per-pane
+  clips, so the lines reach every pane and stay behind everything; about 0.02-0.06 ms per paint on 1 000 candles
+  (limit 1 ms). While a new interval loads over the previous interval's candles the lines already follow the chosen
+  interval, as drawings and moon marks do. One app-wide switch after the moon phase switch, stored under `dateLines`,
+  outside `IndicatorSetup` (owner's answer); no labels. The hand-placed vertical line tool is a later feature. See
+  [025-vertical-date-lines](025-vertical-date-lines/plan.md).
+- 2026-12-08 (026): the vertical line drawing tool. `VerticalLine` is a fifth drawing kind (`vline`: a UTC moment and a
+  style, no price) that extends `Drawing` directly, so the alert code excludes it by type. One tap of `tool-vline` on the
+  price pane places it at the start of the candle slot under the tap (`ChartFrame.slotStartAt()`, extrapolated by the
+  interval left of the first and right of the newest candle; owner's answers: snapped, allowed before the first candle);
+  a drag moves it one slot at a time. It is the one kind drawn and hit across every pane (owner's answer: selected in
+  any pane it crosses): painted in a pass of its own after the sub-panes under one clip of the plot, above every pane's
+  contents and above the 025 date lines, and tested first by `hitDrawing()`, which still limits the other kinds to the
+  price pane. Its moment is labelled on the time axis in its colour with `formatTime()`, the axis labels' own format,
+  which shows local time, so the label matches the axis under it while the stored moment stays UTC. The drawing row's
+  buttons became compact so five tools and three actions fit a 360 px phone. 50 lines with labels add about 0.25 ms per
+  paint on 1 000 candles (limit 2 ms). See [026-vertical-line-tool](026-vertical-line-tool/plan.md).
+- 2026-12-08 (027): the timing tests (`test-timing`) run on the owner's machine only. Their budgets belong to that
+  machine, and on GitHub's shared runners `ci/test-timing` (never required) failed or lagged on most recent pull
+  requests without new information, leaving them "unstable". The item's "where" field is `local`, so `--ci-json` and
+  with it the workflow matrix leave it out; `local/test-timing` stays required on `develop` and `main` and is reported
+  on push as before. The paint-time cases of the chart painter moved to `test/widget/candle_chart_paint_perf_test.dart`,
+  so they run alone in the timing run instead of among the other tests (011's Fibonacci case had failed once by 7 us
+  under that load; alone it uses about a third of its budget). See [027-local-timing-checks](027-local-timing-checks/plan.md).

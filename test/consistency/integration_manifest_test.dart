@@ -1,6 +1,7 @@
 // The integration test manifest against its rules and against the wrapper
 // table of the design (014 data-model.md "IntegrationGroup", "Wrapper";
-// SC-002).
+// SC-002). Part of the consistency item (021): it compares documents with
+// code, so it runs for every kind of commit (scripts/test.sh --consistency).
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';

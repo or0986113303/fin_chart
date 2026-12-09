@@ -1,20 +1,28 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' show PointMode;
 
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../indicators/macd.dart';
 import '../indicators/mvrv.dart';
+import '../indicators/stablecoin_flows.dart';
+import '../models/stablecoin.dart';
+import '../models/stablecoin_config.dart';
 import '../l10n/app_strings.dart';
 import '../models/alert.dart';
 import '../models/candle.dart';
+import '../models/date_period.dart';
 import '../models/drawing.dart';
+import '../models/moon_phase.dart';
 import '../models/mvrv_config.dart';
 import '../models/remembered_view.dart';
 import '../util/contrast.dart';
 import '../util/format.dart';
 import 'chart_frame.dart';
 import 'chart_viewport.dart';
+import 'price_pan.dart';
 
 /// Called with the view after the user moved or zoomed the chart.
 typedef ChartViewChanged = ValueChanged<RememberedView>;
@@ -27,7 +35,8 @@ enum DrawingTool {
   hline(DrawingKind.hline),
   trend(DrawingKind.trend),
   fib(DrawingKind.fib),
-  text(DrawingKind.text);
+  text(DrawingKind.text),
+  vline(DrawingKind.vline);
 
   const DrawingTool(this.kind);
 
@@ -202,6 +211,58 @@ final class MvrvPane extends SubPane {
       status == MvrvPaneStatus.unavailable && onRetry != null;
 }
 
+/// What the stablecoin sub-pane can show (024 data-model.md
+/// "StablecoinPane").
+enum StablecoinPaneStatus {
+  /// Values loaded (possibly an older series while a reload runs or failed).
+  ready,
+
+  /// No series yet; a load runs.
+  loading,
+
+  /// The load failed and there is no series; the legend offers a retry.
+  unavailable,
+}
+
+/// How the legend names the day of a candle: its own day, the whole day of
+/// an intraday candle, or the week of a weekly candle.
+enum StablecoinDayNote { daily, intraday, weekly }
+
+/// Daily USDT and USDC issuance and redemption as stacked bars around a zero
+/// line (024 research D7, D8).
+final class StablecoinPane extends SubPane {
+  const StablecoinPane({
+    required this.label,
+    this.values = const {},
+    this.form = StablecoinForm.issuedRedeemed,
+    this.status = StablecoinPaneStatus.ready,
+    this.latest,
+    this.dayNote = StablecoinDayNote.daily,
+    this.onRetry,
+  });
+
+  /// The translated title.
+  final String label;
+
+  /// Per coin, as long as the candles when [status] is ready; may be empty
+  /// otherwise.
+  final Map<Stablecoin, List<StablecoinFlow?>> values;
+  final StablecoinForm form;
+  final StablecoinPaneStatus status;
+
+  /// The latest day published for every coin, shown without the crosshair
+  /// or on a candle without a flow; null when not ready or none.
+  final StablecoinLatest? latest;
+  final StablecoinDayNote dayNote;
+
+  /// Called from the legend when [status] is unavailable.
+  final VoidCallback? onRetry;
+
+  /// Whether the legend takes taps (the retry).
+  bool get legendTakesTaps =>
+      status == StablecoinPaneStatus.unavailable && onRetry != null;
+}
+
 /// Candlestick chart that can be dragged and zoomed.
 ///
 /// - One-finger drag: scroll left and right
@@ -232,7 +293,17 @@ class CandleChart extends StatefulWidget {
     this.onPlaceNote,
     this.onSelect,
     this.onMove,
+    this.moonPhases = false,
+    this.showDateLines = false,
   });
+
+  /// Whether new and full moons are marked on the price pane (023); one
+  /// app-wide setting, passed in by the chart page.
+  final bool moonPhases;
+
+  /// Whether dashed vertical lines mark every period start through every pane
+  /// (025); one app-wide setting, passed in by the chart page.
+  final bool showDateLines;
 
   /// Called with the tapped moment and price when the text tool is chosen;
   /// the page asks for the text (011 research D6).
@@ -325,6 +396,46 @@ class _CandleChartState extends State<CandleChart> {
   /// position over the chart.
   Offset? _pointer;
 
+  /// The price range the user moved the price pane to (022); null fits it
+  /// to the candles in view. View state only: reset by a load, never stored.
+  PriceRange? _movedRange;
+
+  /// The vertical part of the current drag, when it started in the price
+  /// pane rows and not on the selected drawing (022 research D3).
+  PricePan? _pan;
+
+  /// The highest high of the candles when [_pan] started (limit L3).
+  double _panMaxHigh = 0;
+
+  /// The pointers down on the chart now.
+  final Set<int> _pointersDown = {};
+
+  /// Whether a second pointer joined since the first went down: no vertical
+  /// move for the rest of that gesture (contract G6).
+  bool _multiPointer = false;
+
+  /// The "fit prices" button and its tooltip. Kept as one instance so the
+  /// rebuild of every drag frame skips its subtree (SC-004).
+  Widget? _fitButton;
+  String? _fitTooltip;
+
+  /// The `price-fit` button with [tooltip] (022 research D6).
+  Widget _fitButtonWith(String tooltip) {
+    if (_fitButton == null || _fitTooltip != tooltip) {
+      _fitTooltip = tooltip;
+      _fitButton = IconButton.filledTonal(
+        key: const Key('price-fit'),
+        icon: const Icon(Icons.vertical_align_center),
+        tooltip: tooltip,
+        onPressed: _fitPrices,
+      );
+    }
+    return _fitButton!;
+  }
+
+  /// Fits the price range to the candles in view again (contract R4).
+  void _fitPrices() => setState(() => _movedRange = null);
+
   @override
   void initState() {
     super.initState();
@@ -343,6 +454,9 @@ class _CandleChartState extends State<CandleChart> {
     if (oldWidget.viewResetCount != widget.viewResetCount) {
       _view = ChartViewport.restore(widget.initialView, widget.candles);
       _selected = null;
+      // A load starts fitted (contract R2).
+      _movedRange = null;
+      _pan = null;
     } else if (!identical(oldWidget.candles, widget.candles)) {
       final followed =
           _view.follow(oldWidget.candles, widget.candles, _selected);
@@ -406,6 +520,9 @@ class _CandleChartState extends State<CandleChart> {
       selectedDrawingId: widget.selectedDrawingId,
       preview: preview ? _preview() : null,
       interval: widget.interval,
+      priceRange: _movedRange,
+      moonPhases: widget.moonPhases,
+      showDateLines: widget.showDateLines,
     );
   }
 
@@ -449,6 +566,11 @@ class _CandleChartState extends State<CandleChart> {
         });
         if (drawing.isValid) {
           widget.onPlace?.call(drawing);
+        }
+      case DrawingTool.vline:
+        // At the start of the candle slot under the tap (026 research D2).
+        if (f.inPricePane(p)) {
+          widget.onPlace?.call(VerticalLine(time: f.slotStartAt(p.dx)));
         }
       case DrawingTool.text:
         // The page asks for the text (011 research D6).
@@ -505,6 +627,10 @@ class _CandleChartState extends State<CandleChart> {
               end, (end == 0 ? fib.first : fib.second).moveBy(dt, dp)),
         },
       final TextNote note => note.moveBy(dt, dp),
+      // One candle slot at a time (026 research D2).
+      final VerticalLine line => line.copyWith(
+          time: f.slotStartAt(f.xOfTime(line.time) + to.dx - move.from.dx),
+        ),
     };
   }
 
@@ -519,9 +645,49 @@ class _CandleChartState extends State<CandleChart> {
     _startVisible = _view.visible;
     _move = _dragOnSelected(details);
     _moved = null;
+    _pan = _priceDrag(details);
+  }
+
+  /// The vertical part of a drag that starts at [_down]: only for one
+  /// pointer in the price pane rows (its price axis included), never for a
+  /// drawing move (contract G4, G5, G6).
+  PricePan? _priceDrag(ScaleStartDetails details) {
+    final down = _down;
+    if (down == null ||
+        _move != null ||
+        _multiPointer ||
+        details.pointerCount != 1 ||
+        _count == 0) {
+      return null;
+    }
+    final layout = _frame().layout;
+    if (down.dy < layout.priceTop ||
+        down.dy > layout.priceBottom ||
+        down.dx < 0 ||
+        down.dx > _size.width) {
+      return null;
+    }
+    _panMaxHigh = widget.candles.map((c) => c.high).reduce(math.max);
+    return PricePan(down);
+  }
+
+  /// Moves the price range with [_pan] for the pointer at [focal].
+  void _movePrices(Offset focal) {
+    final pan = _pan;
+    if (pan == null || pan.cancelled) {
+      return;
+    }
+    final f = _frame();
+    // The shown range is needed only once, when the drag activates.
+    final shown = pan.base ?? PriceRange(f.lo, f.hi);
+    final moved = pan.update(focal, shown, f.layout.priceHeight, _panMaxHigh);
+    if (moved != null) {
+      _movedRange = moved;
+    }
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
+    _pan = null;
     final move = _move;
     if (move == null) {
       _reportView();
@@ -546,7 +712,10 @@ class _CandleChartState extends State<CandleChart> {
     }
     setState(() {
       if (details.pointerCount > 1) {
+        _pan?.cancel();
         _view = _view.zoom(_startVisible / details.scale, _count);
+      } else {
+        _movePrices(details.localFocalPoint);
       }
       final candleWidth = _chartWidth / _view.visible;
       _view = _view.pan(details.focalPointDelta.dx / candleWidth, _count);
@@ -556,6 +725,23 @@ class _CandleChartState extends State<CandleChart> {
   /// Reports the current view to [CandleChart.onViewChanged].
   void _reportView() =>
       widget.onViewChanged?.call(_view.remember(widget.candles));
+
+  void _onPointerDown(PointerDownEvent event) {
+    _down = event.localPosition;
+    if (_pointersDown.isNotEmpty) {
+      // A second pointer: the vertical part of this gesture ends (G6).
+      _multiPointer = true;
+      _pan?.cancel();
+    }
+    _pointersDown.add(event.pointer);
+  }
+
+  void _onPointerGone(PointerEvent event) {
+    _pointersDown.remove(event.pointer);
+    if (_pointersDown.isEmpty) {
+      _multiPointer = false;
+    }
+  }
 
   void _onPointerSignal(PointerSignalEvent event) {
     if (event is PointerScrollEvent) {
@@ -592,7 +778,9 @@ class _CandleChartState extends State<CandleChart> {
         );
         return Listener(
           onPointerSignal: _onPointerSignal,
-          onPointerDown: (e) => _down = e.localPosition,
+          onPointerDown: _onPointerDown,
+          onPointerUp: _onPointerGone,
+          onPointerCancel: _onPointerGone,
           onPointerHover: (e) => _followPointer(e.localPosition),
           onPointerMove: (e) => _followPointer(e.localPosition),
           child: GestureDetector(
@@ -622,6 +810,14 @@ class _CandleChartState extends State<CandleChart> {
                       overlays: widget.overlays,
                       bands: widget.bands,
                       showTime: widget.showTime,
+                      // Only with the crosshair (023 FR-008): the phase in
+                      // the span of the candle under it.
+                      moonPhase: widget.moonPhases && _selected != null
+                          ? moonPhaseIn(
+                              widget.candles[legendIndex].time,
+                              _frame().slotEnd(legendIndex),
+                            )
+                          : null,
                     ),
                   ),
                 ),
@@ -630,19 +826,30 @@ class _CandleChartState extends State<CandleChart> {
                     left: 8,
                     top: layout.subPaneTop(k) + 2,
                     right: CandleChartPainter.priceAxisWidth + 8,
-                    // Only the MVRV retry takes taps; every other legend
-                    // lets gestures through to the chart.
+                    // Only the MVRV and stablecoin retries take taps; every
+                    // other legend lets gestures through to the chart.
                     child: IgnorePointer(
                       ignoring: switch (panes[k]) {
                         MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
+                        StablecoinPane(:final legendTakesTaps) =>
+                          !legendTakesTaps,
                         _ => true,
                       },
                       child: _SubPaneLegend(
                         pane: panes[k],
                         index: legendIndex,
                         candle: widget.candles[legendIndex],
+                        crosshair: _selected != null,
                       ),
                     ),
+                  ),
+                if (_movedRange != null)
+                  // Fits the moved range again (022 research D6): bottom
+                  // right of the price pane, left of the price axis.
+                  Positioned(
+                    right: CandleChartPainter.priceAxisWidth + 4,
+                    bottom: constraints.maxHeight - layout.priceBottom + 4,
+                    child: _fitButtonWith(AppStrings.of(context).fitPrices),
                   ),
               ],
             ),
@@ -660,6 +867,7 @@ class _Legend extends StatelessWidget {
     required this.overlays,
     required this.bands,
     required this.showTime,
+    this.moonPhase,
   });
 
   final Candle candle;
@@ -667,6 +875,10 @@ class _Legend extends StatelessWidget {
   final List<ChartOverlay> overlays;
   final List<ChartBand> bands;
   final bool showTime;
+
+  /// The moon phase in the span of the candle at the crosshair (023), or
+  /// null for no moon phase text.
+  final MoonPhaseEvent? moonPhase;
 
   @override
   Widget build(BuildContext context) {
@@ -705,6 +917,15 @@ class _Legend extends StatelessWidget {
             key: ValueKey('band-legend-${band.label}'),
             style: base?.copyWith(color: band.color),
           ),
+        if (moonPhase case final phase?)
+          Text(
+            strings.moonPhaseLegend(
+              strings.moonPhaseName(phase.phase),
+              formatUtcMoment(phase.time),
+            ),
+            key: const Key('moon-legend'),
+            style: base,
+          ),
       ],
     );
   }
@@ -724,11 +945,17 @@ class _SubPaneLegend extends StatelessWidget {
     required this.pane,
     required this.index,
     required this.candle,
+    this.crosshair = false,
   });
 
   final SubPane pane;
   final int index;
   final Candle candle;
+
+  /// Whether [index] is the candle under the crosshair (otherwise the
+  /// newest); the stablecoin legend then names the latest published day
+  /// (024 contract L2).
+  final bool crosshair;
 
   @override
   Widget build(BuildContext context) {
@@ -815,64 +1042,166 @@ class _SubPaneLegend extends StatelessWidget {
         :final onRetry,
         :final latest
       ) =>
-        switch (status) {
-          MvrvPaneStatus.ready => [
-              Text(label, style: base),
-              Text(
-                _text(_at(values), (v) => v.toStringAsFixed(2)),
-                key: const Key('mvrv-legend-value'),
-                style: base?.copyWith(color: const Color(MvrvConfig.color)),
-              ),
-              if (_at(values) == null &&
-                  latest != null &&
-                  _afterDay(candle.time, latest.day))
+        [
+          ...switch (status) {
+            MvrvPaneStatus.ready => [
+                Text(label, style: base),
                 Text(
-                  AppStrings.of(context).mvrvLatest(
-                    latest.value.toStringAsFixed(2),
-                    formatUtcDate(latest.day),
+                  _text(_at(values), (v) => v.toStringAsFixed(2)),
+                  key: const Key('mvrv-legend-value'),
+                  style: base?.copyWith(color: const Color(MvrvConfig.color)),
+                ),
+                if (_at(values) == null &&
+                    latest != null &&
+                    _afterDay(candle.time, latest.day))
+                  Text(
+                    AppStrings.of(context).mvrvLatest(
+                      latest.value.toStringAsFixed(2),
+                      formatUtcDate(latest.day),
+                    ),
+                    key: const Key('mvrv-legend-latest'),
+                    style: base,
                   ),
-                  key: const Key('mvrv-legend-latest'),
+              ],
+            MvrvPaneStatus.loading => [
+                Text(label, style: base),
+                Text(
+                  AppStrings.of(context).mvrvLoading,
+                  key: const Key('mvrv-legend-status'),
                   style: base,
                 ),
-            ],
-          MvrvPaneStatus.loading => [
-              Text(label, style: base),
-              Text(
-                AppStrings.of(context).mvrvLoading,
-                key: const Key('mvrv-legend-status'),
-                style: base,
-              ),
-            ],
-          MvrvPaneStatus.unavailable => [
-              Text(label, style: base),
-              GestureDetector(
-                key: const Key('mvrv-retry'),
-                behavior: HitTestBehavior.opaque,
-                onTap: onRetry,
-                child: Text(
-                  AppStrings.of(context).mvrvUnavailable,
-                  style: base?.copyWith(
-                    color: Theme.of(context).colorScheme.primary,
-                    decoration: TextDecoration.underline,
+              ],
+            MvrvPaneStatus.unavailable => [
+                Text(label, style: base),
+                GestureDetector(
+                  key: const Key('mvrv-retry'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRetry,
+                  child: Text(
+                    AppStrings.of(context).mvrvUnavailable,
+                    style: base?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    ),
                   ),
                 ),
-              ),
-            ],
-          MvrvPaneStatus.unsupported => [
-              Text(label, style: base),
-              Text(
-                AppStrings.of(context).mvrvUnsupported,
-                key: const Key('mvrv-legend-status'),
-                style: base,
-              ),
-            ],
-        },
+              ],
+            MvrvPaneStatus.unsupported => [
+                Text(label, style: base),
+                Text(
+                  AppStrings.of(context).mvrvUnsupported,
+                  key: const Key('mvrv-legend-status'),
+                  style: base,
+                ),
+              ],
+          },
+          Text(
+            AppStrings.of(context).onChainSource,
+            key: const Key('mvrv-legend-source'),
+            style: base,
+          ),
+        ],
+      StablecoinPane(:final label, :final status, :final onRetry) => [
+          Text(label, style: base),
+          ...switch (status) {
+            StablecoinPaneStatus.ready =>
+              _stablecoinParts(context, base, pane as StablecoinPane),
+            StablecoinPaneStatus.loading => [
+                Text(
+                  AppStrings.of(context).stablecoinLoading,
+                  key: const Key('stablecoin-legend-status'),
+                  style: base,
+                ),
+              ],
+            StablecoinPaneStatus.unavailable => [
+                GestureDetector(
+                  key: const Key('stablecoin-retry'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRetry,
+                  child: Text(
+                    AppStrings.of(context).stablecoinUnavailable,
+                    style: base?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
+          },
+          Text(
+            AppStrings.of(context).onChainSource,
+            key: const Key('stablecoin-legend-source'),
+            style: base,
+          ),
+        ],
     };
     return Wrap(spacing: 10, runSpacing: 2, children: children);
   }
 
   double? _at(List<double?> values) =>
       index < values.length ? values[index] : null;
+
+  /// The day and the amounts of both coins (024 contract L1, L2): the
+  /// candle's own day under the crosshair when it has a flow, otherwise the
+  /// latest day published for every coin; nothing without either.
+  List<Widget> _stablecoinParts(
+    BuildContext context,
+    TextStyle? base,
+    StablecoinPane pane,
+  ) {
+    final strings = AppStrings.of(context);
+    final own = {
+      for (final coin in Stablecoin.values)
+        coin: switch (pane.values[coin]) {
+          final list? when index < list.length => list[index],
+          _ => null,
+        },
+    };
+    final String dayText;
+    final Map<Stablecoin, StablecoinFlow?> flows;
+    final latest = pane.latest;
+    if (crosshair && own.values.any((f) => f != null)) {
+      final t = candle.time.toUtc();
+      final date = formatUtcDate(DateTime.utc(t.year, t.month, t.day));
+      dayText = switch (pane.dayNote) {
+        StablecoinDayNote.daily => strings.stablecoinDay(date),
+        StablecoinDayNote.intraday => strings.stablecoinDaily(date),
+        StablecoinDayNote.weekly => strings.stablecoinWeek(date),
+      };
+      flows = own;
+    } else if (latest != null) {
+      dayText = strings.stablecoinLatest(formatUtcDate(latest.day));
+      flows = latest.flows;
+    } else {
+      return const [];
+    }
+    return [
+      Text(dayText, key: const Key('stablecoin-legend-day'), style: base),
+      for (final coin in Stablecoin.values)
+        Text(
+          _stablecoinAmount(coin, flows[coin], pane.form),
+          key: Key('stablecoin-legend-${coin.asset}'),
+          style: base?.copyWith(color: Color(coin.color)),
+        ),
+    ];
+  }
+
+  /// `USDT +1.20B / -350.00M`, or the signed net in the net form; a dash
+  /// without a flow. Symbols and amounts are not translated.
+  static String _stablecoinAmount(
+    Stablecoin coin,
+    StablecoinFlow? flow,
+    StablecoinForm form,
+  ) {
+    if (flow == null) {
+      return '${coin.symbol} —';
+    }
+    return switch (form) {
+      StablecoinForm.issuedRedeemed => '${coin.symbol} '
+          '+${formatVolume(flow.issued)} / -${formatVolume(flow.redeemed)}',
+      StablecoinForm.net => '${coin.symbol} ${formatSignedVolume(flow.net)}',
+    };
+  }
 
   /// Whether [time] falls on a UTC day after the UTC midnight [day].
   static bool _afterDay(DateTime time, DateTime day) {
@@ -908,7 +1237,135 @@ class CandleChartPainter extends CustomPainter {
     this.selectedDrawingId,
     this.preview,
     this.interval = const Duration(days: 1),
+    this.priceRange,
+    this.moonPhases = false,
+    this.showDateLines = false,
   });
+
+  /// Whether a dashed vertical line marks every period start in view, through
+  /// every pane (025).
+  final bool showDateLines;
+
+  /// The dash and gap lengths and the stroke width of a date line (025
+  /// research D3).
+  static const double dateLineDash = 4;
+  static const double dateLineGap = 4;
+  static const double dateLineWidth = 1;
+
+  /// The colour of the date lines: the text colour at 35 % opacity, faint but
+  /// readable on the dark background (025 research D3).
+  Color get dateLineColor => textColor.withValues(alpha: textColor.a * 0.35);
+
+  /// The date lines for [size], used by [paint] and the tests: every start of
+  /// the chart interval's period from the first candle's start to the right
+  /// edge of the plot (both edges included), at its moment's x (025 research
+  /// D2). Empty when [showDateLines] is off or there are no candles.
+  List<({DateTime time, double x})> dateLines(Size size) {
+    if (!showDateLines || candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final first = candles.first.time;
+    final left = f.timeAt(0);
+    final starts = periodStarts(
+      left.isBefore(first) ? first : left,
+      f.timeAt(f.chartWidth).add(const Duration(milliseconds: 1)),
+      datePeriodFor(interval),
+    );
+    return [for (final t in starts) (time: t, x: f.xOfTime(t))];
+  }
+
+  /// The vertical lines (026) for [size], used by [paint] and the tests: each
+  /// one whose x lies within the plot or within its stroke width of it, at
+  /// its moment's x, in drawing order (026 research D3).
+  List<({VerticalLine line, double x})> verticalLines(Size size) {
+    if (candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final lines = <({VerticalLine line, double x})>[];
+    for (final drawing in drawings) {
+      if (drawing is! VerticalLine) {
+        continue;
+      }
+      final x = f.xOfTime(drawing.time);
+      final width = strokeOf(drawing, drawing.id == selectedDrawingId).width;
+      if (x >= -width && x <= f.chartWidth + width) {
+        lines.add((line: drawing, x: x));
+      }
+    }
+    return lines;
+  }
+
+  /// The height of a vertical line's label on the time axis (026).
+  static const double verticalLabelHeight = 16;
+
+  /// The space between a vertical line's label text and its box.
+  static const double verticalLabelPadding = 4;
+
+  /// The text of [line]'s label: the time axis labels' own format, so it
+  /// reads as the label of the candle it stands on (026 research D4).
+  String _verticalLabelText(VerticalLine line) =>
+      formatTime(line.time, withTime: showTime);
+
+  /// The box of [line]'s label on the time axis for [size]: centred at the
+  /// line, shifted to stay within the plot width (026 research D4).
+  Rect verticalLabelRect(Size size, VerticalLine line) {
+    final f = frame(size);
+    final label = labelLayout(
+      _verticalLabelText(line),
+      labelTextOn(Color(line.style.color)),
+    );
+    final width = label.width + 2 * verticalLabelPadding;
+    _releaseLabel(label);
+    final left = (f.xOfTime(line.time) - width / 2)
+        .clamp(0.0, math.max(0.0, f.chartWidth - width))
+        .toDouble();
+    return Rect.fromLTWH(
+      left,
+      f.layout.plotHeight + 3,
+      width,
+      verticalLabelHeight,
+    );
+  }
+
+  /// The moved price range (022), passed to [frame]; null fits the range to
+  /// the candles in view.
+  final PriceRange? priceRange;
+
+  /// Whether new and full moons are marked along the bottom of the price pane
+  /// (023).
+  final bool moonPhases;
+
+  /// The radius of a moon phase mark, the same at every zoom (023 research
+  /// D5).
+  static const double moonMarkRadius = 5;
+
+  /// The gap between a moon phase mark and the bottom of the price pane.
+  static const double moonMarkInset = 3;
+
+  /// The moon phase marks for [size], used by [paint] and the tests: every new
+  /// and full moon from the first candle's start whose moment lies within
+  /// [moonMarkRadius] of the plot area (023 research D4), at its moment's x on
+  /// the bottom edge of the price pane. Empty when [moonPhases] is off or
+  /// there are no candles.
+  List<({MoonPhaseEvent event, Offset center})> moonMarks(Size size) {
+    if (!moonPhases || candles.isEmpty) {
+      return const [];
+    }
+    final f = frame(size);
+    final first = candles.first.time;
+    final from = f.timeAt(-moonMarkRadius);
+    final events = moonPhaseEvents(
+      from.isBefore(first) ? first : from,
+      f.timeAt(f.chartWidth + moonMarkRadius),
+    );
+    final y = f.layout.priceBottom - moonMarkInset - moonMarkRadius;
+    return [
+      for (final event in events)
+        (event: event, center: Offset(f.xOfTime(event.time), y)),
+    ];
+  }
 
   /// Drawings on the price pane; they never change its price range.
   final List<Drawing> drawings;
@@ -978,6 +1435,7 @@ class CandleChartPainter extends CustomPainter {
         ),
         interval: interval,
         noteSize: noteBoxSize,
+        priceRange: priceRange,
       );
 
   @override
@@ -1029,6 +1487,32 @@ class CandleChartPainter extends CustomPainter {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
     }
 
+    // Date lines (025) behind everything else, through every pane: all dashes
+    // of all lines in one call, before the per-pane clips.
+    final dates = dateLines(size);
+    if (dates.isNotEmpty) {
+      const step = dateLineDash + dateLineGap;
+      final perLine = (plotH / step).ceil();
+      final points = Float32List(dates.length * perLine * 4);
+      var n = 0;
+      for (final line in dates) {
+        final x = line.x.clamp(0.0, chartW);
+        for (var y = 0.0; y < plotH; y += step) {
+          points[n++] = x;
+          points[n++] = y;
+          points[n++] = x;
+          points[n++] = math.min(y + dateLineDash, plotH);
+        }
+      }
+      canvas.drawRawPoints(
+        PointMode.lines,
+        n == points.length ? points : Float32List.sublistView(points, 0, n),
+        Paint()
+          ..color = dateLineColor
+          ..strokeWidth = dateLineWidth,
+      );
+    }
+
     canvas.save();
     canvas.clipRect(Rect.fromLTWH(0, mainTop, chartW, chartH));
 
@@ -1037,6 +1521,24 @@ class CandleChartPainter extends CustomPainter {
     final bandTo = math.min(count - 1, last + 1);
     for (final band in bands) {
       _paintBand(canvas, band, bandFrom, bandTo, xOf, yOf);
+    }
+
+    // Moon phase marks (023) under the candles: a disc for a new moon, a ring
+    // for a full moon.
+    final marks = moonMarks(size);
+    if (marks.isNotEmpty) {
+      final newMoonPaint = Paint()..color = textColor;
+      final fullMoonPaint = Paint()
+        ..color = textColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5;
+      for (final mark in marks) {
+        canvas.drawCircle(
+          mark.center,
+          moonMarkRadius,
+          mark.event.phase == MoonPhase.newMoon ? newMoonPaint : fullMoonPaint,
+        );
+      }
     }
 
     // Candles.
@@ -1142,6 +1644,8 @@ class CandleChartPainter extends CustomPainter {
           _paintMacd(canvas, frame, pane);
         case MvrvPane():
           _paintMvrv(canvas, frame, pane);
+        case StablecoinPane():
+          _paintStablecoins(canvas, frame, pane);
       }
       // Continue the crosshair's vertical line through the sub-pane.
       final sel = selected;
@@ -1154,6 +1658,29 @@ class CandleChartPainter extends CustomPainter {
             ..color = textColor
             ..strokeWidth = 0.5,
         );
+      }
+      canvas.restore();
+    }
+
+    // Vertical lines (026) through every pane, above the panes' contents:
+    // one pass under a clip of the whole plot (026 research D3).
+    final verticals = verticalLines(size);
+    if (verticals.isNotEmpty) {
+      canvas.save();
+      canvas.clipRect(Rect.fromLTWH(0, 0, chartW, plotH));
+      for (final (:line, :x) in verticals) {
+        final selected = line.id == selectedDrawingId;
+        final (:color, :width, dashed: _) = strokeOf(line, selected);
+        canvas.drawLine(
+          Offset(x, 0),
+          Offset(x, plotH),
+          Paint()
+            ..color = color
+            ..strokeWidth = width,
+        );
+        if (selected) {
+          _paintHandle(canvas, Offset(x, (mainTop + mainBottom) / 2), color);
+        }
       }
       canvas.restore();
     }
@@ -1192,6 +1719,26 @@ class CandleChartPainter extends CustomPainter {
         textColor,
         center: true,
       );
+    }
+
+    // Moments of vertical lines on the time axis, over its labels, in each
+    // line's colour (026 research D4).
+    for (final (:line, :x) in verticals) {
+      if (x < 0 || x > chartW) {
+        continue;
+      }
+      final fill = Color(line.style.color);
+      final rect = verticalLabelRect(size, line);
+      canvas.drawRect(rect, Paint()..color = fill);
+      final label = labelLayout(_verticalLabelText(line), labelTextOn(fill));
+      label.paint(
+        canvas,
+        Offset(
+          rect.left + verticalLabelPadding,
+          rect.top + (rect.height - label.height) / 2,
+        ),
+      );
+      _releaseLabel(label);
     }
 
     // Prices of horizontal lines on the axis, over the grid labels.
@@ -1310,6 +1857,9 @@ class CandleChartPainter extends CustomPainter {
         );
       case TextNote():
         _paintNote(canvas, f, drawing, color, selected);
+      case VerticalLine():
+        // Painted in a pass of its own across every pane (026 research D3).
+        break;
     }
   }
 
@@ -1615,6 +2165,8 @@ class CandleChartPainter extends CustomPainter {
           for (var i = f.first; i <= f.last && i < values.length; i++)
             values[i],
         ]);
+      case StablecoinPane(:final values, :final form):
+        return stablecoinAxisRange(values, form, f.first, f.last);
     }
   }
 
@@ -1715,6 +2267,16 @@ class CandleChartPainter extends CustomPainter {
             _unpadded(lo, hi).$1,
           })
             if (v == 0 || v.abs() >= 0.005) (v, v.toStringAsFixed(2)),
+        ],
+      // The stacked extremes and zero, in the short volume form; an
+      // extreme at zero is labelled once.
+      StablecoinPane() => [
+          for (final v in {
+            _unpadded(lo, hi).$2,
+            0.0,
+            _unpadded(lo, hi).$1,
+          })
+            if (v == 0 || v.abs() >= 1) (v, formatSignedVolume(v)),
         ],
     };
     final color = switch (pane) {
@@ -1877,6 +2439,31 @@ class CandleChartPainter extends CustomPainter {
     );
   }
 
+  /// The zero line, then the stacked bars of every visible candle, one path
+  /// per coin so a frame stays cheap with 1 000 candles (024 research D7,
+  /// SC-003).
+  void _paintStablecoins(Canvas canvas, _PaneFrame f, StablecoinPane pane) {
+    final yOf = _yMapper(f, pane);
+    _drawZeroLine(canvas, f, yOf(0));
+    final paths = {for (final coin in Stablecoin.values) coin: Path()};
+    for (var i = f.first; i <= f.last; i++) {
+      final x = f.xOf(i);
+      for (final bar in stablecoinBars(pane.values, pane.form, i)) {
+        final a = yOf(bar.from);
+        final b = yOf(bar.to);
+        paths[bar.coin]!.addRect(Rect.fromLTRB(
+          x - f.barW / 2,
+          math.min(a, b),
+          x + f.barW / 2,
+          math.max(math.max(a, b), math.min(a, b) + 0.5),
+        ));
+      }
+    }
+    for (final MapEntry(key: coin, value: path) in paths.entries) {
+      canvas.drawPath(path, Paint()..color = Color(coin.color));
+    }
+  }
+
   /// Draws [values] as a polyline, breaking the line at null gaps.
   void _strokeSeries(
     Canvas canvas,
@@ -1945,7 +2532,10 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.drawings != drawings ||
         oldDelegate.selectedDrawingId != selectedDrawingId ||
         oldDelegate.preview != preview ||
-        oldDelegate.interval != interval;
+        oldDelegate.interval != interval ||
+        oldDelegate.priceRange != priceRange ||
+        oldDelegate.moonPhases != moonPhases ||
+        oldDelegate.showDateLines != showDateLines;
   }
 }
 

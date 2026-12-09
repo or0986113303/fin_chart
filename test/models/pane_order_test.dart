@@ -11,6 +11,7 @@ void main() {
         ChartPane.volume,
         ChartPane.delta,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ];
       expect(parsePaneOrder([for (final p in order) p.name]), order);
     });
@@ -23,6 +24,7 @@ void main() {
         ChartPane.delta,
         ChartPane.rsi,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ]);
     });
 
@@ -42,6 +44,7 @@ void main() {
         ChartPane.delta,
         ChartPane.macd,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ]);
       expect(movePane(order, ChartPane.price, 1), [
         ChartPane.volume,
@@ -50,6 +53,7 @@ void main() {
         ChartPane.rsi,
         ChartPane.macd,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ]);
       // The input is not modified.
       expect(order, ChartPane.defaultOrder);
@@ -78,8 +82,10 @@ void main() {
     );
   });
 
-  test('the MVRV Z-Score pane comes last by default', () {
-    expect(ChartPane.defaultOrder.last, ChartPane.mvrv);
+  test('MVRV Z, then the stablecoin pane (024) come last by default', () {
+    final order = ChartPane.defaultOrder;
+    expect(order[order.length - 2], ChartPane.mvrv);
+    expect(order.last, ChartPane.stablecoins);
     expect(ChartPane.defaultOrder, hasLength(ChartPane.values.length));
   });
 }

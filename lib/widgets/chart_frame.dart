@@ -5,6 +5,7 @@ import '../models/candle.dart';
 import '../models/drawing.dart';
 import 'candle_chart.dart';
 import 'chart_viewport.dart';
+import 'price_pan.dart';
 
 /// The geometry of the price pane for one layout (research.md D3): price ↔ y
 /// and moment ↔ x, shared by painting and gestures so a drawing is hit
@@ -22,7 +23,12 @@ class ChartFrame {
     required this.layout,
     this.interval = const Duration(days: 1),
     this.noteSize,
+    this.priceRange,
   });
+
+  /// The moved price range (022): when set, [lo] and [hi] are its prices
+  /// whatever the candles in view; null fits the range to them.
+  final PriceRange? priceRange;
 
   /// The size of a note's box as the painter lays it out (011 research D4);
   /// null: notes have no box and are hit at their anchor only.
@@ -70,10 +76,15 @@ class ChartFrame {
   int get first => math.max(0, (_end - viewport.visible).floor());
   int get last => math.min(candles.length - 1, _end.ceil() - 1);
 
-  late final (double, double) _range = _priceRange();
+  /// Computed only when needed: never while [priceRange] is set.
+  late final (double, double) _range = switch (priceRange) {
+    final moved? => (moved.lo, moved.hi),
+    null => _priceRange(),
+  };
 
-  /// The price range of the price pane: visible candles, overlay lines and
-  /// band edges with 6 % padding. Drawings never change it.
+  /// The price range of the price pane: [priceRange] when the user moved it
+  /// (022), else fitted to the visible candles, overlay lines and band edges
+  /// with 6 % padding. Drawings never change it.
   double get lo => _range.$1;
   double get hi => _range.$2;
 
@@ -126,6 +137,12 @@ class ChartFrame {
   /// extrapolated by [interval].
   double xOfTime(DateTime time) => _xOfSlot(_slotOfTime(time));
 
+  /// The end of candle [index]'s span on the time axis: the next candle's
+  /// start, or the newest candle's start plus [interval] (023 research D6).
+  DateTime slotEnd(int index) => index + 1 < candles.length
+      ? candles[index + 1].time
+      : candles[index].time.add(interval);
+
   /// The moment at [x], the inverse of [xOfTime], to the millisecond.
   DateTime timeAt(double x) => _timeOfSlot(_slotAt(x));
 
@@ -135,6 +152,29 @@ class ChartFrame {
       p.dx <= chartWidth &&
       p.dy >= layout.priceTop &&
       p.dy <= layout.priceBottom;
+
+  /// Whether [p] lies in the plot area: every pane, left of the price axis
+  /// and above the time axis (026).
+  bool inPlot(Offset p) =>
+      p.dx >= 0 && p.dx <= chartWidth && p.dy >= 0 && p.dy <= layout.plotHeight;
+
+  /// The start of the candle slot under [x] (026 research D2): a candle's
+  /// start, or left of the first and right of the newest candle the slot
+  /// start extrapolated by [interval]. UTC.
+  DateTime slotStartAt(double x) {
+    final count = candles.length;
+    if (count == 0) {
+      return timeAt(x);
+    }
+    final i = _slotAt(x).floor();
+    if (i < 0) {
+      return candles.first.time.toUtc().add(interval * i);
+    }
+    if (i >= count) {
+      return candles.last.time.toUtc().add(interval * (i - (count - 1)));
+    }
+    return candles[i].time.toUtc();
+  }
 
   static int _us(DateTime t) => t.microsecondsSinceEpoch;
 
@@ -193,19 +233,35 @@ class ChartFrame {
 /// The drawing under [p], the one drawn last first: within [tolerance] of a
 /// horizontal line, of a trend line's or Fibonacci retracement's point (`end`
 /// 0 or 1) or of its body (`end` null), or on a note's box or anchor (`end`
-/// null). Null when none is, or [p] is outside the price pane.
+/// null). A vertical line (026) is hit within [tolerance] of its x anywhere
+/// in the plot and before every other kind, as it is painted above them
+/// (026 research D5); the other kinds only in the price pane. Null when none
+/// is, or [p] is outside the plot.
 ({String id, int? end})? hitDrawing(
   List<Drawing> drawings,
   Offset p,
   ChartFrame f, {
   double tolerance = 12,
 }) {
+  if (!f.inPlot(p)) {
+    return null;
+  }
+  for (var k = drawings.length - 1; k >= 0; k--) {
+    final drawing = drawings[k];
+    if (drawing is VerticalLine &&
+        (p.dx - f.xOfTime(drawing.time)).abs() <= tolerance) {
+      return (id: drawing.id, end: null);
+    }
+  }
   if (!f.inPricePane(p)) {
     return null;
   }
   for (var k = drawings.length - 1; k >= 0; k--) {
     final drawing = drawings[k];
     switch (drawing) {
+      case VerticalLine():
+        // Tested above, in every pane.
+        break;
       case HorizontalLine(:final price):
         if ((p.dy - f.yOf(price)).abs() <= tolerance) {
           return (id: drawing.id, end: null);

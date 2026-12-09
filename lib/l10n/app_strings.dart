@@ -6,6 +6,7 @@ import '../indicators/volume_delta.dart';
 import '../models/app_language.dart';
 import '../models/listing.dart';
 import '../models/market_source.dart';
+import '../models/moon_phase.dart';
 import '../models/pane_order.dart';
 import 'app_strings_en.dart';
 import 'app_strings_zh_hant.dart';
@@ -79,8 +80,19 @@ abstract class AppStrings {
 
   String get indicators;
   String get noData;
+
+  /// Tooltip of the button that fits a moved price range to the candles
+  /// again (022).
+  String get fitPrices;
   String ohlcLegend(String open, String high, String low, String close);
   String bandLegend(String label, String upper, String middle, String lower);
+
+  /// The name of a moon phase (023).
+  String moonPhaseName(MoonPhase phase);
+
+  /// The legend line of a moon phase at the crosshair: [name] from
+  /// [moonPhaseName] and [moment] from `formatUtcMoment()`, in UTC.
+  String moonPhaseLegend(String name, String moment);
 
   // Market data errors.
 
@@ -96,9 +108,54 @@ abstract class AppStrings {
   String get paneMacd;
   String get paneMvrv;
 
+  /// The stablecoin sub-pane (024): the indicator sheet switch and the pane
+  /// order name.
+  String get stablecoinTitle;
+
+  /// The explanation under the stablecoin switch.
+  String get stablecoinHint;
+
+  /// The two forms of the stablecoin sub-pane.
+  String get stablecoinFormIssuedRedeemed;
+  String get stablecoinFormNet;
+
+  /// The stablecoin legend while the values load, and after a failure
+  /// (tap to retry).
+  String get stablecoinLoading;
+  String get stablecoinUnavailable;
+
+  /// The day of a daily candle in the stablecoin legend; [date] formatted.
+  String stablecoinDay(String date);
+
+  /// The day of an intraday candle: the values are of the whole day.
+  String stablecoinDaily(String date);
+
+  /// The week of a weekly candle, from its first day [date].
+  String stablecoinWeek(String date);
+
+  /// The latest day published for every coin.
+  String stablecoinLatest(String date);
+
+  /// The on-chain data source, credited in the MVRV Z and stablecoin
+  /// legends (024 FR-008, FR-008a); a name, not translated.
+  String get onChainSource => 'Coin Metrics';
+
   /// Why MVRV Z is off for a symbol whose base asset has no on-chain values
   /// (the settings switch and the sub-pane).
   String get mvrvUnsupported;
+
+  /// The title of the moon phase marks switch in the indicator sheet (023).
+  String get moonPhasesTitle;
+
+  /// The hint under the moon phase switch: the setting is app-wide.
+  String get moonPhasesHint;
+
+  /// The title of the date lines switch in the indicator sheet (025).
+  String get dateLinesTitle;
+
+  /// The hint under the date lines switch: the period follows the interval
+  /// and the setting is app-wide.
+  String get dateLinesHint;
 
   /// The MVRV Z-Score sub-pane while its values load.
   String get mvrvLoading;
@@ -247,6 +304,9 @@ abstract class AppStrings {
   String get toolTrendLine;
   String get toolFibonacci;
   String get toolText;
+
+  /// The vertical line drawing tool (026).
+  String get toolVerticalLine;
   String get deleteDrawing;
 
   /// Title of the note dialog when placing a note.
@@ -321,6 +381,7 @@ abstract class AppStrings {
         ChartPane.rsi => paneRsi,
         ChartPane.macd => paneMacd,
         ChartPane.mvrv => paneMvrv,
+        ChartPane.stablecoins => stablecoinTitle,
       };
 
   String cvdLabel(CvdReset reset) => switch (reset) {

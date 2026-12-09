@@ -54,7 +54,7 @@ final class ChartPoint {
 
 /// The kinds of drawings; [name] is the JSON type (013 data-model.md
 /// "DrawingKind").
-enum DrawingKind { hline, trend, fib, text }
+enum DrawingKind { hline, trend, fib, text, vline }
 
 /// The colour every drawing had before 013; the first offered colour.
 const int defaultDrawingColor = 0xFF42A5F5;
@@ -237,6 +237,15 @@ sealed class Drawing {
               at: at,
               text: text,
               style: style(DrawingKind.text),
+            ),
+          _ => null,
+        },
+      // No alert: an alert member is ignored (026 research D1).
+      'vline' => switch (json['t']) {
+          final int t => VerticalLine(
+              id: id,
+              time: DateTime.fromMillisecondsSinceEpoch(t, isUtc: true),
+              style: style(DrawingKind.vline),
             ),
           _ => null,
         },
@@ -624,6 +633,68 @@ final class TextNote extends Drawing {
 
   @override
   String toString() => 'TextNote($id, $at, $text, $style)';
+}
+
+/// A vertical line at one moment, drawn through every pane (026): no price,
+/// never an alert (026 research D1).
+final class VerticalLine extends Drawing {
+  VerticalLine({
+    super.id = '',
+    required DateTime time,
+    this.style = DrawingStyle.lineDefault,
+  }) : time = time.toUtc();
+
+  /// The marked moment, UTC.
+  final DateTime time;
+
+  @override
+  final DrawingStyle style;
+
+  @override
+  DrawingKind get kind => DrawingKind.vline;
+
+  @override
+  Alert? get alert => null;
+
+  /// Every moment is a valid place for a line.
+  @override
+  bool get isValid => true;
+
+  VerticalLine copyWith({String? id, DateTime? time, DrawingStyle? style}) =>
+      VerticalLine(
+        id: id ?? this.id,
+        time: time ?? this.time,
+        style: style ?? this.style,
+      );
+
+  @override
+  VerticalLine withId(String id) => copyWith(id: id);
+
+  @override
+  VerticalLine withStyle(DrawingStyle style) => copyWith(style: style);
+
+  /// Moved by [dt] in time; a line has no price, so [dp] is ignored.
+  @override
+  VerticalLine moveBy(Duration dt, double dp) => copyWith(time: time.add(dt));
+
+  @override
+  Map<String, Object?> toJson() => {
+        ..._baseJson(),
+        't': time.millisecondsSinceEpoch,
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is VerticalLine &&
+      other.id == id &&
+      other.time == time &&
+      other.style == style;
+
+  @override
+  int get hashCode => Object.hash(id, time, style);
+
+  @override
+  String toString() => 'VerticalLine($id, ${time.toIso8601String()}, $style)';
 }
 
 final RegExp _drawingId = RegExp(r'^d[1-9][0-9]*$');

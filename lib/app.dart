@@ -20,6 +20,7 @@ import 'state/alert_monitor.dart';
 import 'state/app_state.dart';
 import 'state/coin_icon_feed.dart';
 import 'state/mvrv_feed.dart';
+import 'state/stablecoin_feed.dart';
 import 'util/format.dart';
 
 /// The asset holding the web3icons MIT licence notice (017 research D1).
@@ -95,6 +96,11 @@ class _FinChartAppState extends State<FinChartApp> {
   /// MVRV Z-Scores per asset, shared by every chart page of this run.
   late final MvrvFeed _mvrv = MvrvFeed(repository: widget.onChain);
 
+  /// Stablecoin issuance and redemption, shared by every chart page of this
+  /// run (024 research D4).
+  late final StablecoinFeed _stablecoins =
+      StablecoinFeed(repository: widget.onChain);
+
   /// Coin icons, shared by every page of this run (017 research D4).
   late final CoinIconFeed _icons = CoinIconFeed(repository: widget.coinIcons);
 
@@ -126,6 +132,7 @@ class _FinChartAppState extends State<FinChartApp> {
     _firings?.cancel().ignore();
     _monitor.dispose();
     _mvrv.dispose();
+    _stablecoins.dispose();
     _icons.dispose();
     super.dispose();
   }
@@ -171,6 +178,7 @@ class _FinChartAppState extends State<FinChartApp> {
             hub: _hub,
             monitor: _monitor,
             mvrv: _mvrv,
+            stablecoins: _stablecoins,
             icons: _icons,
           ),
         AlertsRoute() => AlertsScreen(state: _state, monitor: _monitor),

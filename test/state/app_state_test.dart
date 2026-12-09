@@ -15,6 +15,7 @@ import 'package:fin_chart/models/mvrv_config.dart';
 import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/remembered_view.dart';
 import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/stablecoin_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/models/watch_group.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -1018,6 +1019,62 @@ void main() {
     });
   });
 
+  group('stablecoin settings (024)', () {
+    const on = StablecoinConfig(enabled: true);
+    const net = StablecoinConfig(enabled: true, form: StablecoinForm.net);
+
+    test('is hidden by default', () async {
+      final state = await loadState();
+      expect(state.setupFor('BTCUSDT').stablecoins, StablecoinConfig.defaults);
+      expect(state.defaultSetup.stablecoins, StablecoinConfig.defaults);
+    });
+
+    test('changing it writes only the own setup of that symbol', () async {
+      final state = await loadState();
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(await state.setStablecoins('BTCUSDT', net), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNotNull);
+      expect(prefs.getString('setup.ETHUSDT'), isNull);
+      expect(prefs.getString('defaultSetup'), isNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').stablecoins, net);
+        expect(s.setupFor('ETHUSDT').stablecoins, StablecoinConfig.defaults);
+      }
+    });
+
+    test('an unchanged value neither notifies nor writes', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setStablecoins('BTCUSDT', StablecoinConfig.defaults),
+          isTrue);
+      expect(notified, 0);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.BTCUSDT'), isNull);
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(await state.setStablecoins('BTCUSDT', on), isTrue);
+      expect(notified, 1);
+    });
+
+    test('reset turns it back to the default; make default carries it (P7)',
+        () async {
+      final state = await loadState();
+      await state.setStablecoins('BTCUSDT', net);
+      await state.makeDefault('BTCUSDT');
+      await state.openSymbol('SOLUSDT');
+      expect(state.setupFor('SOLUSDT').stablecoins, net);
+
+      await state.setStablecoins('ETHUSDT', on);
+      await state.resetSymbol('ETHUSDT');
+      for (final s in [state, await loadState()]) {
+        expect(s.defaultSetup.stablecoins, net);
+        expect(s.setupFor('ETHUSDT').stablecoins, net,
+            reason: 'reset takes the default setup');
+      }
+    });
+  });
+
   group('MVRV Z-Score settings', () {
     const mvrvOn = MvrvConfig(enabled: true);
 
@@ -1104,6 +1161,7 @@ void main() {
         ChartPane.delta,
         ChartPane.rsi,
         ChartPane.mvrv,
+        ChartPane.stablecoins,
       ];
       expect(state.setupFor('BTCUSDT').paneOrder, expected);
       expect((await loadState()).setupFor('BTCUSDT').paneOrder, expected);
@@ -1185,6 +1243,166 @@ void main() {
           reason: 'stored $stored',
         );
       }
+    });
+  });
+
+  group('moon phase marks (023)', () {
+    test('off by default', () async {
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('a change notifies once, is stored and kept by a restart', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setMoonPhases(true), isTrue);
+      expect(state.moonPhases, isTrue);
+      expect(notified, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('moonPhases'), isTrue);
+      expect((await loadState()).moonPhases, isTrue);
+
+      expect(await state.setMoonPhases(false), isTrue);
+      expect(notified, 2);
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('the same value neither notifies nor writes', () async {
+      final state = await loadState();
+      await state.setMoonPhases(true);
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setMoonPhases writes again.
+      await prefs.setString('moonPhases', 'marker');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setMoonPhases(true), isTrue);
+      expect(notified, 0);
+      expect(prefs.getString('moonPhases'), 'marker');
+    });
+
+    test('a stored value that is not a bool reads as off', () async {
+      SharedPreferences.setMockInitialValues({'moonPhases': 'yes'});
+      expect((await loadState()).moonPhases, isFalse);
+    });
+
+    test('reset this chart and make default leave it alone', () async {
+      final state = await loadState();
+      state.openSymbol('BTCUSDT');
+      await state.setMoonPhases(true);
+      await state.resetSymbol('BTCUSDT');
+      expect(state.moonPhases, isTrue);
+      await state.makeDefault('BTCUSDT');
+      expect(state.moonPhases, isTrue);
+      expect((await loadState()).moonPhases, isTrue);
+    });
+  });
+
+  group('vertical lines (026)', () {
+    test('addDrawing applies the remembered vline style', () async {
+      final state = await loadState();
+      const red = DrawingStyle(color: 0xFFE91E63, size: 2);
+      final first = await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 5)),
+      );
+      expect(first!.style, DrawingStyle.lineDefault);
+      await state.setDrawingStyle('BTCUSDT', first.id, red);
+      expect(state.drawingStyleFor(DrawingKind.vline), red);
+      final second = await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 6)),
+      );
+      expect(second!.style, red);
+      // The other kinds keep their own remembered style.
+      expect(
+        state.drawingStyleFor(DrawingKind.hline),
+        DrawingStyle.lineDefault,
+      );
+    });
+
+    test('alertDrawings never lists a vertical line', () async {
+      final state = await loadState();
+      final line = await state.addDrawing(
+        'BTCUSDT',
+        const HorizontalLine(price: 51000),
+      );
+      await state.addDrawing(
+        'BTCUSDT',
+        VerticalLine(time: DateTime.utc(2024, 11, 5)),
+      );
+      await state.setAlert('BTCUSDT', line!.id, AlertRepeat.once);
+      expect(
+        [for (final a in state.alertDrawings) a.drawing.id],
+        [line.id],
+      );
+    });
+  });
+
+  group('date lines (025)', () {
+    test('off by default', () async {
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('a change notifies once, is stored and kept by a restart', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setDateLines(true), isTrue);
+      expect(state.dateLines, isTrue);
+      expect(notified, 1);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool('dateLines'), isTrue);
+      expect((await loadState()).dateLines, isTrue);
+
+      expect(await state.setDateLines(false), isTrue);
+      expect(notified, 2);
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('the same value neither notifies nor writes', () async {
+      final state = await loadState();
+      await state.setDateLines(true);
+      final prefs = await SharedPreferences.getInstance();
+      // A marker shows whether setDateLines writes again.
+      await prefs.setString('dateLines', 'marker');
+      var notified = 0;
+      state.addListener(() => notified++);
+
+      expect(await state.setDateLines(true), isTrue);
+      expect(notified, 0);
+      expect(prefs.getString('dateLines'), 'marker');
+    });
+
+    test('a stored value that is not a bool reads as off', () async {
+      SharedPreferences.setMockInitialValues({'dateLines': 'yes'});
+      expect((await loadState()).dateLines, isFalse);
+    });
+
+    test('reset, make default and the moon phase switch leave it alone',
+        () async {
+      final state = await loadState();
+      state.openSymbol('BTCUSDT');
+      await state.setDateLines(true);
+      await state.resetSymbol('BTCUSDT');
+      expect(state.dateLines, isTrue);
+      await state.makeDefault('BTCUSDT');
+      expect(state.dateLines, isTrue);
+      await state.setMoonPhases(true);
+      await state.setMoonPhases(false);
+      expect(state.dateLines, isTrue);
+      expect((await loadState()).dateLines, isTrue);
+    });
+
+    test('the moon phase switch is independent of it', () async {
+      final state = await loadState();
+      await state.setDateLines(true);
+      expect(state.moonPhases, isFalse);
+      await state.setDateLines(false);
+      await state.setMoonPhases(true);
+      expect(state.dateLines, isFalse);
     });
   });
 
@@ -1743,8 +1961,10 @@ void main() {
         DrawingKind.trend: green,
         DrawingKind.fib: const DrawingStyle(color: 0xFFE91E63, size: 1),
         DrawingKind.text: const DrawingStyle(color: 0xFF4CAF50, size: 3),
+        DrawingKind.vline: const DrawingStyle(color: 0xFFE91E63, size: 2),
       };
       final drawings = <DrawingKind, Drawing>{
+        DrawingKind.vline: VerticalLine(time: DateTime.utc(2024, 11, 3)),
         DrawingKind.hline: const HorizontalLine(price: 51000),
         DrawingKind.trend: trend,
         DrawingKind.fib: FibRetracement(

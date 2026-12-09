@@ -1,3 +1,4 @@
+import '../models/moon_phase.dart';
 import 'app_strings.dart';
 
 /// Traditional Chinese texts, the default language.
@@ -44,11 +45,20 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get noData => '沒有資料';
   @override
+  String get fitPrices => '價格範圍貼合 K 線';
+  @override
   String ohlcLegend(String open, String high, String low, String close) =>
       '開 $open  高 $high  低 $low  收 $close';
   @override
   String bandLegend(String label, String upper, String middle, String lower) =>
       '$label 上 $upper  中 $middle  下 $lower';
+  @override
+  String moonPhaseName(MoonPhase phase) => switch (phase) {
+        MoonPhase.newMoon => '新月',
+        MoonPhase.fullMoon => '滿月',
+      };
+  @override
+  String moonPhaseLegend(String name, String moment) => '$name $moment UTC';
 
   @override
   String networkError(String detail) => '無法連線到行情伺服器：$detail';
@@ -68,11 +78,43 @@ final class AppStringsZhHant extends AppStrings {
   @override
   String get paneMvrv => 'MVRV Z';
   @override
+  String get stablecoinTitle => '穩定幣增發／贖回';
+  @override
+  String get stablecoinHint => '每日 USDT 與 USDC 的增發與贖回量';
+  @override
+  String get stablecoinFormIssuedRedeemed => '增發／贖回';
+  @override
+  String get stablecoinFormNet => '淨變化';
+  @override
+  String get stablecoinLoading => '載入中…';
+  @override
+  String get stablecoinUnavailable => '無法取得數值，點此重試';
+  @override
+  String stablecoinDay(String date) => date;
+  @override
+  String stablecoinDaily(String date) => '$date（全日）';
+  @override
+  String stablecoinWeek(String date) => '$date 當週';
+  @override
+  String stablecoinLatest(String date) => '最新 $date';
+  @override
   String get mvrvLoading => '載入中…';
   @override
   String get mvrvUnavailable => '無法取得數值，點此重試';
   @override
   String get mvrvUnsupported => '此資產沒有鏈上數據';
+
+  @override
+  String get moonPhasesTitle => '月相';
+
+  @override
+  String get moonPhasesHint => '在所有圖表標出新月與滿月';
+
+  @override
+  String get dateLinesTitle => '日期分隔線';
+
+  @override
+  String get dateLinesHint => '依時間週期標出日、週、月或年的起點，套用於所有圖表';
   @override
   String mvrvLatest(String value, String date) => '最新 $value（$date）';
   @override
@@ -260,6 +302,9 @@ final class AppStringsZhHant extends AppStrings {
   String get toolFibonacci => '斐波那契回撤';
   @override
   String get toolText => '文字';
+
+  @override
+  String get toolVerticalLine => '垂直線';
   @override
   String get deleteDrawing => '刪除繪圖';
   @override

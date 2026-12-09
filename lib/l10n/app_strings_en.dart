@@ -1,3 +1,4 @@
+import '../models/moon_phase.dart';
 import 'app_strings.dart';
 
 /// English texts.
@@ -43,11 +44,20 @@ final class AppStringsEn extends AppStrings {
   @override
   String get noData => 'No data';
   @override
+  String get fitPrices => 'Fit prices to candles';
+  @override
   String ohlcLegend(String open, String high, String low, String close) =>
       'O $open  H $high  L $low  C $close';
   @override
   String bandLegend(String label, String upper, String middle, String lower) =>
       '$label U $upper  M $middle  L $lower';
+  @override
+  String moonPhaseName(MoonPhase phase) => switch (phase) {
+        MoonPhase.newMoon => 'New moon',
+        MoonPhase.fullMoon => 'Full moon',
+      };
+  @override
+  String moonPhaseLegend(String name, String moment) => '$name $moment UTC';
 
   @override
   String networkError(String detail) =>
@@ -69,11 +79,44 @@ final class AppStringsEn extends AppStrings {
   @override
   String get paneMvrv => 'MVRV Z';
   @override
+  String get stablecoinTitle => 'Stablecoin issuance / redemption';
+  @override
+  String get stablecoinHint => 'USDT and USDC created and redeemed per day';
+  @override
+  String get stablecoinFormIssuedRedeemed => 'Issued / redeemed';
+  @override
+  String get stablecoinFormNet => 'Net change';
+  @override
+  String get stablecoinLoading => 'Loading…';
+  @override
+  String get stablecoinUnavailable => 'Values unavailable – tap to retry';
+  @override
+  String stablecoinDay(String date) => date;
+  @override
+  String stablecoinDaily(String date) => '$date (daily)';
+  @override
+  String stablecoinWeek(String date) => 'Week of $date';
+  @override
+  String stablecoinLatest(String date) => 'Latest $date';
+  @override
   String get mvrvLoading => 'Loading…';
   @override
   String get mvrvUnavailable => 'Values unavailable – tap to retry';
   @override
   String get mvrvUnsupported => 'Not available for this asset';
+
+  @override
+  String get moonPhasesTitle => 'Moon phases';
+
+  @override
+  String get moonPhasesHint => 'New and full moons, on every chart';
+
+  @override
+  String get dateLinesTitle => 'Date lines';
+
+  @override
+  String get dateLinesHint =>
+      'Day, week, month or year starts by interval, on every chart';
   @override
   String mvrvLatest(String value, String date) => 'Latest $value ($date)';
   @override
@@ -271,6 +314,9 @@ final class AppStringsEn extends AppStrings {
   String get toolFibonacci => 'Fibonacci retracement';
   @override
   String get toolText => 'Text';
+
+  @override
+  String get toolVerticalLine => 'Vertical line';
   @override
   String get deleteDrawing => 'Delete drawing';
   @override

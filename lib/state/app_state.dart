@@ -17,6 +17,7 @@ import '../models/mvrv_config.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
+import '../models/stablecoin_config.dart';
 import '../models/volume_config.dart';
 import '../models/watch_group.dart';
 
@@ -547,6 +548,41 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  bool _moonPhases = false;
+
+  /// Whether moon phase marks are on, on every chart (023); off by default.
+  /// Not part of any symbol's setup, so resets and defaults leave it alone.
+  bool get moonPhases => _moonPhases;
+
+  /// Always returns true. An unchanged value neither notifies nor writes.
+  Future<bool> setMoonPhases(bool on) async {
+    if (on == _moonPhases) {
+      return true;
+    }
+    _moonPhases = on;
+    notifyListeners();
+    await _store.saveMoonPhases(_moonPhases);
+    return true;
+  }
+
+  bool _dateLines = false;
+
+  /// Whether date lines mark every period start, on every chart (025); off by
+  /// default. Not part of any symbol's setup, so resets and defaults leave it
+  /// alone.
+  bool get dateLines => _dateLines;
+
+  /// Always returns true. An unchanged value neither notifies nor writes.
+  Future<bool> setDateLines(bool on) async {
+    if (on == _dateLines) {
+      return true;
+    }
+    _dateLines = on;
+    notifyListeners();
+    await _store.saveDateLines(_dateLines);
+    return true;
+  }
+
   /// Moves [pane] of [symbol] up (negative [step]) or down. Returns false
   /// when it is already at that end.
   Future<bool> movePaneBy(String symbol, ChartPane pane, int step) async {
@@ -578,6 +614,8 @@ class AppState extends ChangeNotifier {
         : await _store.loadLegacySetup();
     _setups = await _store.loadSetups();
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
+    _moonPhases = await _store.loadMoonPhases() ?? false;
+    _dateLines = await _store.loadDateLines() ?? false;
     _views = await _store.loadViews();
     _drawings = {
       for (final MapEntry(:key, :value)
@@ -624,6 +662,16 @@ class AppState extends ChangeNotifier {
       return false;
     }
     final next = setupFor(symbol).copyWith(mvrv: config);
+    await _update(symbol, next);
+    return true;
+  }
+
+  /// Replaces the stablecoin sub-pane settings of [symbol] (024).
+  Future<bool> setStablecoins(String symbol, StablecoinConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    final next = setupFor(symbol).copyWith(stablecoins: config);
     await _update(symbol, next);
     return true;
   }

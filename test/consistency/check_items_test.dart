@@ -2,6 +2,8 @@
 // names every check, where it runs and what GitHub requires; the workflow, the
 // protection and README are derived from it. Paths are relative to the
 // repository root, where scripts/test.sh runs.
+// Part of the consistency item (021): it compares documents with code, so it
+// runs for every kind of commit (scripts/test.sh --consistency).
 import 'dart:convert';
 import 'dart:io';
 
@@ -9,20 +11,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 /// One line of `scripts/check_items.sh --list` (data-model.md "Check item").
 class CheckItem {
-  CheckItem(this.name, this.where, this.required, this.log, this.output,
-      this.command);
+  CheckItem(this.name, this.where, this.required, this.changes, this.log,
+      this.output, this.command);
 
   /// Parses a tab-separated `--list` line.
   factory CheckItem.parse(String line) {
     final fields = line.split('\t');
-    expect(fields, hasLength(6), reason: 'six fields in "$line"');
-    return CheckItem(
-        fields[0], fields[1], fields[2], fields[3], fields[4], fields[5]);
+    expect(fields, hasLength(7), reason: 'seven fields in "$line"');
+    return CheckItem(fields[0], fields[1], fields[2], fields[3], fields[4],
+        fields[5], fields[6]);
   }
 
   final String name;
   final String where;
   final String required;
+
+  /// The kinds of change the item checks: documents, code or both (021).
+  final String changes;
   final String log;
   final String output;
   final String command;
@@ -48,6 +53,7 @@ void main() {
         'analyze',
         'test',
         'test-timing',
+        'consistency',
         'language',
         'language-check-tests',
         'emulator-script-tests',
@@ -76,15 +82,34 @@ void main() {
       expect(names, isNot(contains('integration-device')));
       // Owner decision 2026-12-01 (020 T056): the web integration tests run locally only.
       expect(names, isNot(contains('integration-web')));
+      // Owner decision 2026-12-08 (027): the timing tests run locally only;
+      // their budgets belong to the owner's machine.
+      expect(names, isNot(contains('test-timing')));
     });
 
     test('the timing tests and web integration are not required on GitHub', () {
       final byName = {for (final item in listItems()) item.name: item};
       expect(byName['test-timing']!.required, 'local');
+      expect(byName['test-timing']!.where, 'local');
       expect(byName['integration-web']!.where, 'local');
       expect(byName['integration-web']!.required, 'local');
       expect(byName['session-log']!.where, 'ci-pr-develop');
       expect(byName['session-log']!.required, 'ci');
+    });
+
+    test('consistency runs test/consistency/ everywhere, required (021)', () {
+      final byName = {for (final item in listItems()) item.name: item};
+      final item = byName['consistency']!;
+      expect(item.where, 'both');
+      expect(item.required, 'both');
+      expect(item.changes, 'both');
+      expect(item.command, 'bash scripts/test.sh --consistency');
+      expect(item.log, 'consistency-latest.log');
+      for (final branch in ['develop', 'main']) {
+        expect(runItems(['--required', branch]),
+            allOf(contains('local/consistency'), contains('ci/consistency')),
+            reason: branch);
+      }
     });
   });
 
@@ -102,9 +127,25 @@ void main() {
             reason: item.name);
         expect(['stream', 'tee', 'capture'], contains(item.output),
             reason: item.name);
+        expect(['documents', 'code', 'both'], contains(item.changes),
+            reason: item.name);
         expect(item.log, matches(RegExp(r'^[a-z0-9-]+-latest\.log$')),
             reason: item.name);
       }
+    });
+
+    test('only language and consistency check documents locally (021)', () {
+      // A documents-only commit runs exactly these items and carries the rest
+      // (021 data-model.md "Check item", SC-001).
+      expect([
+        for (final item in listItems())
+          if ((item.where == 'local' || item.where == 'both') &&
+              item.changes != 'code')
+            '${item.name}:${item.changes}',
+      ], [
+        'consistency:both',
+        'language:both',
+      ]);
     });
 
     test('required never names a side the item does not run on', () {
@@ -282,7 +323,8 @@ void main() {
 
   group('README check table (D1)', () {
     /// The rows of the table in README's "Checks: local and on GitHub" section:
-    /// item, runs locally, runs on GitHub, required on GitHub, log.
+    /// item, runs locally, runs on GitHub, required on GitHub, checks changes
+    /// to (021), log.
     List<List<String>> tableRows() {
       final text = File('README.md').readAsStringSync();
       final start = text.indexOf('### Checks: local and on GitHub');
@@ -314,7 +356,7 @@ void main() {
       final items = {for (final item in listItems()) item.name: item};
       for (final row in tableRows()) {
         final item = items[row[0].replaceAll('`', '')]!;
-        expect(row, hasLength(5), reason: item.name);
+        expect(row, hasLength(6), reason: item.name);
         expect(row[1],
             item.where == 'local' || item.where == 'both' ? 'yes' : 'no',
             reason: '${item.name}: runs locally');
@@ -337,7 +379,15 @@ void main() {
                 if (c.endsWith('/${item.name}')) c,
             },
             reason: '${item.name}: required on GitHub');
-        expect(row[4], contains('.dev/logs/${item.log}'),
+        expect(
+            row[4],
+            switch (item.changes) {
+              'documents' => 'documents',
+              'code' => 'code',
+              _ => 'documents and code',
+            },
+            reason: '${item.name}: checks changes to (021)');
+        expect(row[5], contains('.dev/logs/${item.log}'),
             reason: '${item.name}: log');
       }
     });

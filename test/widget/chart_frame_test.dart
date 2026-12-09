@@ -5,6 +5,7 @@ import 'package:fin_chart/models/drawing.dart';
 import 'package:fin_chart/widgets/candle_chart.dart';
 import 'package:fin_chart/widgets/chart_frame.dart';
 import 'package:fin_chart/widgets/chart_viewport.dart';
+import 'package:fin_chart/widgets/price_pan.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 final DateTime t0 = DateTime.utc(2024, 11, 24);
@@ -424,6 +425,219 @@ void main() {
         expect(hitDrawing([large], inLargeOnly, measured)?.id, 'd8');
         expect(hitDrawing([small], inLargeOnly, measured), isNull);
       });
+    });
+  });
+
+  group('slotEnd (023)', () {
+    test('the next candle start, and the newest start plus the interval', () {
+      final f = frameOf(hourly(20));
+      expect(f.slotEnd(0), t0.add(hour));
+      expect(f.slotEnd(18), t0.add(hour * 19));
+      expect(f.slotEnd(19), t0.add(hour * 20));
+    });
+
+    test('across a gap, up to the next candle start', () {
+      final candles = [
+        ...hourly(3),
+        Candle(
+          time: t0.add(hour * 10),
+          open: 105,
+          high: 110,
+          low: 100,
+          close: 106,
+          volume: 1,
+        ),
+      ];
+      expect(frameOf(candles).slotEnd(2), t0.add(hour * 10));
+    });
+  });
+
+  group('moved price range (022)', () {
+    ChartFrame moved(List<Candle> candles, PriceRange? range,
+            {double offset = 0}) =>
+        ChartFrame(
+          candles: candles,
+          viewport: ChartViewport(visible: 10, offset: offset),
+          size: const Size(664, 422),
+          layout:
+              PaneLayout(plotHeight: 400, subPaneCount: 0, pricePaneIndex: 0),
+          interval: hour,
+          priceRange: range,
+        );
+
+    test('lo and hi are the given range whatever the candles in view', () {
+      const range = PriceRange(500, 900);
+      final f = moved(hourly(20), range);
+      expect(f.lo, 500);
+      expect(f.hi, 900);
+      final scrolled = moved(hourly(20), range, offset: 8);
+      expect(scrolled.lo, 500);
+      expect(scrolled.hi, 900);
+    });
+
+    test('yOf and priceAt round trip, also where no candle reaches', () {
+      final f = moved(hourly(20), const PriceRange(500, 900));
+      expect(f.yOf(900), closeTo(0, 1e-9));
+      expect(f.yOf(500), closeTo(400, 1e-9));
+      for (final price in [520.0, 700.0, 899.5, 128.0]) {
+        expect(f.priceAt(f.yOf(price)), closeTo(price, 1e-9));
+      }
+      expect(f.priceAt(100), closeTo(800, 1e-9));
+    });
+
+    test('without it the range is fitted as before', () {
+      final f = moved(hourly(20), null);
+      expect(f.lo, closeTo(108.86, 1e-9));
+      expect(f.hi, closeTo(130.14, 1e-9));
+    });
+  });
+
+  group('vertical lines (026, G1-G3)', () {
+    // 20 hourly candles, 10 in view: slots of 60 px, candle 10 at x 0..60,
+    // the newest (19) at x 540..600.
+    test('slotStartAt: the start of the candle under x (G1)', () {
+      final f = frameOf(hourly(20));
+      expect(f.slotStartAt(0), t0.add(hour * 10));
+      expect(f.slotStartAt(30), t0.add(hour * 10));
+      expect(f.slotStartAt(59), t0.add(hour * 10));
+      expect(f.slotStartAt(60), t0.add(hour * 11));
+      expect(f.slotStartAt(599), t0.add(hour * 19));
+      expect(f.slotStartAt(330).isUtc, isTrue);
+    });
+
+    test('slotStartAt: slots extrapolated past both ends (G1)', () {
+      // The view moved 3 slots right of the newest and, on 5 candles,
+      // 5 slots left of the first.
+      final right = frameOf(hourly(20), offset: -3);
+      expect(right.slotStartAt(599), t0.add(hour * 22));
+      expect(right.slotStartAt(420), t0.add(hour * 20));
+      final left = frameOf(hourly(5));
+      expect(left.slotStartAt(0), t0.subtract(hour * 5));
+      expect(left.slotStartAt(250), t0.subtract(hour * 1));
+      expect(left.slotStartAt(300), t0);
+    });
+
+    test('slotStartAt on daily candles', () {
+      const day = Duration(days: 1);
+      final candles = [
+        for (var i = 0; i < 20; i++)
+          Candle(
+            time: t0.add(day * i),
+            open: 1,
+            high: 2,
+            low: 0.5,
+            close: 1.5,
+            volume: 1,
+          ),
+      ];
+      final f = ChartFrame(
+        candles: candles,
+        overlays: const [],
+        bands: const [],
+        viewport: const ChartViewport(visible: 10, offset: 0),
+        size: const Size(664, 422),
+        layout: PaneLayout(plotHeight: 400, subPaneCount: 0, pricePaneIndex: 0),
+        interval: day,
+      );
+      expect(f.slotStartAt(130), t0.add(day * 12));
+    });
+
+    test('inPlot: the corners in, just outside out', () {
+      final f = frameOf(hourly(20));
+      for (final p in const [
+        Offset(0, 0),
+        Offset(600, 0),
+        Offset(0, 400),
+        Offset(600, 400),
+      ]) {
+        expect(f.inPlot(p), isTrue, reason: '$p');
+      }
+      for (final p in const [
+        Offset(-0.5, 10),
+        Offset(600.5, 10),
+        Offset(10, -0.5),
+        Offset(10, 400.5),
+      ]) {
+        expect(f.inPlot(p), isFalse, reason: '$p');
+      }
+    });
+
+    /// 20 hourly candles with one sub-pane below the price pane.
+    ChartFrame withSubPane() => ChartFrame(
+          candles: hourly(20),
+          overlays: const [],
+          bands: const [],
+          viewport: const ChartViewport(visible: 10, offset: 0),
+          size: const Size(664, 422),
+          layout:
+              PaneLayout(plotHeight: 400, subPaneCount: 1, pricePaneIndex: 0),
+          interval: hour,
+        );
+
+    test('a vertical line is hit within 12 px in every pane (G2)', () {
+      final f = withSubPane();
+      final line = VerticalLine(id: 'd1', time: t0.add(hour * 15));
+      final x = f.xOfTime(line.time);
+      final priceY = f.layout.priceTop + 20;
+      final subY = f.layout.subPaneTop(0) + 20;
+      expect(f.inPricePane(Offset(x, subY)), isFalse);
+      for (final y in [priceY, subY]) {
+        expect(hitDrawing([line], Offset(x + 12, y), f), (id: 'd1', end: null));
+        expect(hitDrawing([line], Offset(x - 12, y), f), (id: 'd1', end: null));
+        expect(hitDrawing([line], Offset(x + 13, y), f), isNull);
+      }
+      expect(hitDrawing([line], Offset(x, 401), f), isNull);
+      expect(hitDrawing([line], Offset(x, -1), f), isNull);
+    });
+
+    test('other kinds are still hit in the price pane only (G2)', () {
+      final f = withSubPane();
+      final subY = f.layout.subPaneTop(0) + 20;
+      final price = f.priceAt(f.layout.priceTop + 50);
+      final drawings = <Drawing>[
+        HorizontalLine(id: 'd1', price: price),
+        TrendLine(
+          id: 'd2',
+          a: ChartPoint(t0.add(hour * 11), price),
+          b: ChartPoint(t0.add(hour * 18), price),
+        ),
+        FibRetracement(
+          id: 'd3',
+          first: ChartPoint(t0.add(hour * 11), price),
+          second: ChartPoint(t0.add(hour * 18), price + 5),
+        ),
+        TextNote(id: 'd4', at: ChartPoint(t0.add(hour * 14), price), text: 'x'),
+      ];
+      for (final x in [100.0, 250.0, 400.0]) {
+        expect(hitDrawing(drawings, Offset(x, subY), f), isNull);
+      }
+      expect(
+        hitDrawing(
+                drawings, Offset(f.xOfTime(t0.add(hour * 11)), f.yOf(price)), f)
+            ?.id,
+        isNotNull,
+      );
+    });
+
+    test('vertical lines are tested first, the later one first (G3)', () {
+      final f = frameOf(hourly(20));
+      final at = t0.add(hour * 15);
+      final x = f.xOfTime(at);
+      final y = f.layout.priceTop + 200;
+      final price = f.priceAt(y);
+      final trend = TrendLine(
+        id: 'd2',
+        a: ChartPoint(t0.add(hour * 11), price),
+        b: ChartPoint(t0.add(hour * 18), price),
+      );
+      final first = VerticalLine(id: 'd1', time: at);
+      final second = VerticalLine(id: 'd3', time: at);
+      // The trend line is drawn after the vertical line, yet the vertical
+      // line, painted above every other drawing, is the one hit.
+      expect(hitDrawing([first, trend], Offset(x, y), f)?.id, 'd1');
+      expect(hitDrawing([first, trend, second], Offset(x, y), f)?.id, 'd3');
+      // Away from the vertical lines the trend line is hit as before.
+      expect(hitDrawing([first, trend], Offset(x + 60, y), f)?.id, 'd2');
     });
   });
 }
