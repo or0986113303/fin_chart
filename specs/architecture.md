@@ -26,7 +26,7 @@ on the same branch.
 | No state management package | `AppState` (`ChangeNotifier`) is passed down through constructors; screens listen with `ListenableBuilder` | Few dependencies, obvious data flow |
 | Settings saved on change | `AppState` validates → updates → `notifyListeners()` → `SettingsStore` | Restored when the app reopens; corrupt data falls back to defaults |
 | Closed set of sub-pane types | `SubPane` is a sealed class; orderable panes are listed in the `ChartPane` enum | When a sub-pane is added, the analyzer points out every `switch` that misses it |
-| Layout separate from painting | `PaneLayout` only computes pane positions and is shared by `CandleChart` (legends) and `CandleChartPainter` | Legends and panes cannot drift apart; testable on its own |
+| Layout separate from painting | `PaneLayout` only computes pane positions (from each sub-pane's share of the plot height, 028) and is shared by `CandleChart` (legends, border hits) and `CandleChartPainter` | Legends and panes cannot drift apart; testable on its own |
 | UI text from a strings layer | Every user-visible text is a member of the abstract `AppStrings` (`lib/l10n/`), implemented by `AppStringsZhHant` (default) and `AppStringsEn`; widgets read `AppStrings.of(context)`; models and data carry no display text (`AppStrings.paneName()`, `cvdLabel()`, `errorText()`) | A text missing in one language is an analyzer error; the language follows only `AppState.language`, never the device; no generated code or new packages |
 | Live data through the repository | `MarketRepository.watchCandles()` / `watchPrices()` return `Stream<LiveEvent<T>>` (sealed: `LiveUpdate`, `LiveStatusChanged`, `LiveResumed`); `LiveConnection` turns a connect function into a reconnecting stream; a source without live data returns `Stream.empty()` | Pages do not know WebSockets; tests drive live data, loss and recovery with `StreamController`s in `FakeRepository` |
 | Page data in feeds | `CandleFeed` / `PriceFeed` (`ChangeNotifier`, one per page, `lib/state/`) open the live stream before every fetch, buffer updates during the fetch and merge them by start time (`mergeCandle()`), catch up on `LiveResumed`, pause while the page is not visible | No gaps between a fetch and the stream; the rules are unit-tested without widgets; screens only listen and forward user and lifecycle events |
@@ -65,7 +65,8 @@ flowchart TB
     cc["CandleChart<br/>gestures, legends; drawing tool, place / select / move,<br/>preview in newDrawingStyle (013)"]
     frame["ChartFrame (pure)<br/>price ↔ y, moment ↔ x, noteRect(), hitDrawing()<br/>(vertical lines in every pane, 026), slotStartAt() / inPlot() (026);<br/>fitted or moved price range (priceRange, 022)"]
     pricePan["PriceRange / movePriceRange() / PricePan (pure, 022)<br/>vertical drag past 10 px, limits at 0 and 10 × the highest high"]
-    layout["PaneLayout<br/>pane positions"]
+    layout["PaneLayout<br/>pane positions from sub-pane shares (028), borderAt()"]
+    paneHeights["PaneHeights / resolveSubShares() / resizeBorder() (pure, 028)<br/>app-wide share per sub-pane kind, limits 30-90 % / 8-50 %"]
     viewport["ChartViewport (pure)<br/>zoom, scroll, empty area, follow"]
     painter["CandleChartPainter<br/>price pane + bands + sub-panes + drawings,<br/>label layout cache, note box sizes,<br/>strokeOf(): colour, width, dash per drawing (013);<br/>moon phase marks under the candles, moonMarks() (023);<br/>dashed date lines through every pane, dateLines() (025)"]
     sheet["IndicatorSheet<br/>settings of one symbol, pane order, reset, make default;<br/>the app-wide moon phase (023) and date line (025) switches"]
@@ -79,7 +80,7 @@ flowchart TB
   end
 
   subgraph stateLayer["state"]
-    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023),<br/>date lines on / off, app-wide (025)"]
+    appState["AppState<br/>watchlist, groups, sort per list, shown list,<br/>default setup, setup per symbol, view per chart,<br/>drawings, remembered style per drawing kind (013),<br/>moon phase marks on / off, app-wide (023),<br/>date lines on / off, app-wide (025),<br/>pane heights per sub-pane kind, app-wide (028)"]
     candleFeed["CandleFeed<br/>chart: load, live, catch up, pause"]
     priceFeed["PriceFeed<br/>watchlist prices per market (018): fetch, live, pause;<br/>day opens of rows without one (retry 2/4/8 s, midnight timer), changes;<br/>statusOf() / errorOf() per market"]
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
@@ -259,6 +260,8 @@ flowchart TB
   cc -- "phase of the crosshair candle (legend, 023)" --> moonM
   cc -- "moved range (view state, never stored)" --> pricePan
   frame --> pricePan
+  cc -- "border drag: resolveSubShares(), resizeBorder() (028)" --> paneHeights
+  appState -- "paneHeights, app-wide (028)" --> paneHeights
   frame --> viewport
   frame --> drawingM
   appState --> drawingM
@@ -792,9 +795,9 @@ default.
 ```mermaid
 flowchart TD
   A["CandleChartPainter.paint()"] --> B["Visible range first..last from visible and offset<br/>offset < 0: empty area right of the newest candle, last = newest"]
-  B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops, separators"]
+  B --> B2["PaneLayout: price pane priceTop..priceBottom, sub-pane tops and heights from subShares<br/>(resolveSubShares() of the app-wide PaneHeights, or the shares of a running border drag, 028), separators"]
   B2 --> C["ChartFrame (009): price range fitted to candle highs/lows + moving averages + band edges, plus 6% margin<br/>(drawings never count), or the moved range when the user dragged the price pane (priceRange, 022);<br/>yOf / xOfIndex / xOfTime shared with the gestures"]
-  C --> D["Grid, price labels, pane separators (full chart width, also across the empty area)"]
+  C --> D["Grid, price labels, pane separators (full chart width, also across the empty area;<br/>the dragged one in accentColor, 2 px, 028)"]
   D --> D2["Date lines when on (025: dateLines(), period starts of the interval's period (day / Monday week /<br/>month / year, UTC) from the first candle's start to the right plot edge, empty area included, at xOfTime()<br/>clamped to the plot width; dashed 4 / 4, 1 px, text colour at 35 %, from the top of the plot to the bottom of the<br/>last pane, all in one drawRawPoints() call before the pane clips, so behind everything below)"]
   D2 --> E["Price pane (clipped): band fill → moon phase marks when on (023: moonMarks(), new / full moons of the<br/>visible span from the first candle, empty area included, at xOfTime(), discs / rings 8 px above the pane bottom) →<br/>candles → moving averages →<br/>drawings and preview (strokeOf() (013): own colour and width, dashed with a waiting alert,<br/>handles when selected;<br/>Fibonacci levels with ratio (price) labels, note boxes at ChartFrame.noteRect();<br/>labels laid out through the bounded label cache, 011) → crosshair"]
   E --> F{"More sub-panes?"}
@@ -845,6 +848,7 @@ sequenceDiagram
   U->>CC: drag starting on the selected drawing (decided at pointer down; a vertical line in any pane)
   Note over CC: follows the finger: a line by price, a trend line or Fibonacci point or body by time and price,<br/>a note's anchor, a vertical line one slot at a time (slotStartAt(line x + finger dx), 026);<br/>any other drag pans as before
   U->>CC: any other one-pointer drag starting in the price pane rows (price axis included, 022)
+  Note over CC: decided first at pointer down (028): a first pointer within 12 px of a pane separator (only the 12 px<br/>above when the pane below shows a legend that takes taps) resizes panes and nothing else (no tap, pan,<br/>zoom, price move, drawing move or crosshair); see "Resizing panes (028)"
   Note over CC: PricePan: past 10 px vertically from the press, the range shown then moves by the whole<br/>vertical distance (prices follow the pointer); the horizontal part pans as before; a second pointer<br/>ends it for the gesture; sub-panes and the time axis never move prices.<br/>price-fit (shown while moved) or a load (viewResetCount) fits the range again
   CC->>CS: onMove(drawing) at the end of the drag
   CS->>AS: updateDrawing(symbol, drawing) (the alert watches its side anew)
@@ -886,6 +890,40 @@ An interval switch, another tool or leaving the page drops the tool, an unfinish
 and the selection; choosing a tool also clears the selection (013). The selected drawing's buttons depend on its kind
 (011): `drawing-alert` for a line only, `drawing-edit` for a note only, `drawing-style` (013) and `drawing-delete` for
 every kind.
+
+### Resizing panes (028)
+
+```mermaid
+sequenceDiagram
+  actor U as User
+  participant CC as CandleChart
+  participant L as PaneLayout
+  participant PH as pane_heights.dart
+  participant CS as ChartScreen
+  participant AS as AppState
+  participant SS as SettingsStore
+
+  Note over CC: every build: subShares = resolveSubShares(kinds of the sub-panes, paneHeights)<br/>(stored share or the default equal share; the part above 8 % scaled when the sum passes 70 %;<br/>one sub-pane raised to 10 %); PaneLayout(subShares) for painting, legends and hits
+  U->>CC: first pointer down
+  CC->>L: borderAt(y, upperOnly: separators above a legend that takes taps)
+  alt on a border zone (12 px above and below)
+    Note over CC: _resize: pointer, border, shares of every pane at the press; _onBorder: the tap, scale<br/>and long-press handlers ignore the gesture; the separator painted in accentColor, 2 px
+    U->>CC: move of that pointer (other pointers ignored)
+    CC->>PH: past the touch slop: resizeBorder(shares at the press, border, whole distance / plot height)<br/>(only the two neighbours, clamped to price 30-90 % and sub-pane 8-50 %)
+    U->>CC: up
+    alt moved past the touch slop and the shares changed
+      CC->>CS: onPaneHeightsChanged(paneHeights.withShown(kinds, shown shares))
+      CS->>AS: setPaneHeights(heights) (valid → notify)
+      AS->>SS: savePaneHeights() → paneHeights
+    else a border tap
+      Note over CC: the second within 300 ms and 100 px of the first (pointer time stamps, no timer)
+      CC->>CS: onPaneHeightsChanged(PaneHeights.empty): every chart back to the default layout
+    end
+  else elsewhere
+    Note over CC: every gesture as before
+  end
+  Note over CC: a mouse hovering a border zone shows SystemMouseCursors.resizeRow
+```
 
 ### Showing a coin icon (017)
 
@@ -1029,6 +1067,7 @@ classDiagram
   }
   class SubPane {
     <<sealed>>
+    +ChartPane pane
   }
   class AppRoute {
     <<sealed>>
@@ -1229,6 +1268,8 @@ classDiagram
     +setMoonPhases(on) Future~bool~
     +bool dateLines
     +setDateLines(on) Future~bool~
+    +PaneHeights paneHeights
+    +setPaneHeights(heights) Future~bool~
     +List~WatchGroup~ groups
     +ListId shownList
     -Map _sorts
@@ -1297,6 +1338,8 @@ classDiagram
     +saveMoonPhases(on) Future
     +loadDateLines() Future
     +saveDateLines(on) Future
+    +loadPaneHeights() Future
+    +savePaneHeights(heights) Future
     +loadDefaultSetup() Future
     +saveDefaultSetup(setup) Future
     +loadLegacySetup() Future~IndicatorSetup~
@@ -1744,6 +1787,8 @@ classDiagram
     +onPlaceNote(point)
     +onSelect(id)
     +onMove(drawing)
+    +PaneHeights paneHeights
+    +onPaneHeightsChanged(heights)
   }
   class ChartViewport {
     +double visible
@@ -1790,16 +1835,37 @@ classDiagram
     +noteBoxSize(note)$ Size
     +strokeOf(drawing, selected)$ record
     +labelTextOn(fill)$ Color
+    +List~double~ subShares
+    +int activeBorder
+    +Color accentColor
+    +activeBorderWidth$ double
     -_range(frame, pane)
     -_drawAxisLabels(canvas, frame, pane)
     -_paintBand(...)
     -_paintDelta(...)
   }
   class PaneLayout {
+    +List~double~ subShares
+    +borderZone$ double
     +priceTop double
     +priceBottom double
+    +priceHeight double
     +subPaneTop(k) double
+    +subPaneHeight(k) double
     +separators List~double~
+    +borderAt(y, upperOnly) int
+  }
+  class PaneHeights {
+    +Map~ChartPane,double~ shares
+    +empty$ PaneHeights
+    +priceMin$ double
+    +priceMax$ double
+    +subMin$ double
+    +subMax$ double
+    +isValid bool
+    +withShown(kinds, shares) PaneHeights
+    +toJson() Map
+    +fromJson(json)$ PaneHeights
   }
   class DeltaPane {
     +List~double~ deltas
@@ -1905,8 +1971,9 @@ classDiagram
   CandleChart *-- SubPane
   CandleChart ..> CandleChartPainter : creates
   CandleChart *-- ChartViewport : view state
-  CandleChart ..> PaneLayout : legend positions
+  CandleChart ..> PaneLayout : legend positions, borderAt()
   CandleChartPainter ..> PaneLayout : paint positions
+  CandleChart ..> PaneHeights : resolveSubShares(), resizeBorder() (028)
   MacdPane --> MacdResult
   ChartScreen --> MvrvFeed : ensure(), stateOf(), support()
   IndicatorSheet --> MvrvFeed : ensureCatalog(), support()
@@ -1963,6 +2030,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `language` | `String` | Interface language tag (`AppLanguage.tag`: `zh-Hant`, `en`); missing, unknown or non-string values fall back to `zh-Hant` |
 | `moonPhases` | `bool` | Moon phase marks on every chart (023); written by `setMoonPhases()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the phase moments are computed, never stored |
 | `dateLines` | `bool` | Date lines on every chart (025); written by `setDateLines()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the period starts are computed, never stored |
+| `paneHeights` | JSON string (`"v": 1`) | `{"v":1,"shares":{"rsi":0.22,"volume":0.12}}`: the share of the plot height per sub-pane kind the user resized by dragging a pane border, app-wide (028); written by `setPaneHeights()` when a drag ends with changed heights (every shown kind's displayed share) and on a double tap of a border (`{"v":1,"shares":{}}`). The price pane is never stored (it takes the rest). Missing, another version or unreadable: the default layout; an entry with an unknown kind, `price`, a non-number or a share outside 8–50 % is left out. Not part of `IndicatorSetup`, so reset and make default leave it alone |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
@@ -2243,3 +2311,19 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   on push as before. The paint-time cases of the chart painter moved to `test/widget/candle_chart_paint_perf_test.dart`,
   so they run alone in the timing run instead of among the other tests (011's Fibonacci case had failed once by 7 us
   under that load; alone it uses about a third of its budget). See [027-local-timing-checks](027-local-timing-checks/plan.md).
+- 2026-12-09 (028): adjustable pane heights. A drag on the border between two neighbouring panes (12 px above and below
+  each separator, decided at pointer down before every other gesture) moves only those two panes, within the owner's
+  limits: price pane 30-90 %, each sub-pane 8-50 % of the plot height. The heights are one app-wide value (owner's
+  answer), `PaneHeights`: a share per sub-pane kind the user resized, so a kind keeps its share on every symbol, market,
+  interval and pane order, and the price pane always takes the rest; outside `IndicatorSetup`, so reset and make default
+  leave it, stored under `paneHeights`. A kind never resized takes the equal share of the rule before 028, so nothing
+  stored means the earlier layout exactly. When the shown kinds' shares leave the price pane under 30 %, the part of
+  each above 8 % is scaled by one factor for that chart only (`resolveSubShares()`); the first design scaled whole
+  shares, which could take a share below 8 %, and was corrected before any code. A drag follows the pointer once past
+  the touch slop, by the whole distance from the press (`resizeBorder()` always starts from the press, so the sum stays
+  one); a press that lifts within the slop is a border tap, and two within 300 ms and 100 px (pointer time stamps, no
+  timer, so single taps elsewhere are never delayed) reset every kind. When the drag ends, every shown kind's displayed
+  share is stored, so a scaled chart does not jump. The border is painted in the theme's primary colour, 2 px, while
+  dragged, and a mouse over a zone shows the row-resize cursor. Under a sub-pane legend that takes taps (MVRV and
+  stablecoin retry) only the 12 px above the border resize. A border-drag frame costs about 0.85 of a pan frame
+  (limit 1.1). See [028-pane-height-resize](028-pane-height-resize/plan.md).

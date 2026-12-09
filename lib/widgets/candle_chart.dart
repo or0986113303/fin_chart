@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' show PointMode;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -17,6 +18,8 @@ import '../models/date_period.dart';
 import '../models/drawing.dart';
 import '../models/moon_phase.dart';
 import '../models/mvrv_config.dart';
+import '../models/pane_heights.dart';
+import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../util/contrast.dart';
 import '../util/format.dart';
@@ -83,6 +86,16 @@ class ChartBand {
 /// price chart's horizontal scroll, zoom and crosshair.
 sealed class SubPane {
   const SubPane();
+
+  /// The pane kind, whose share of the height the user may set (028).
+  ChartPane get pane => switch (this) {
+        VolumePane() => ChartPane.volume,
+        DeltaPane() => ChartPane.delta,
+        RsiPane() => ChartPane.rsi,
+        MacdPane() => ChartPane.macd,
+        MvrvPane() => ChartPane.mvrv,
+        StablecoinPane() => ChartPane.stablecoins,
+      };
 }
 
 /// Volume bars coloured by candle direction, plus a moving average line.
@@ -295,7 +308,17 @@ class CandleChart extends StatefulWidget {
     this.onMove,
     this.moonPhases = false,
     this.showDateLines = false,
+    this.paneHeights,
+    this.onPaneHeightsChanged,
   });
+
+  /// The pane heights the user chose (028); one app-wide setting, passed in
+  /// by the chart page. Null gives `PaneHeights.empty` (the default layout).
+  final PaneHeights? paneHeights;
+
+  /// Called once when a border drag ends with changed heights, and with
+  /// `PaneHeights.empty` on a double tap of a border (028).
+  final ValueChanged<PaneHeights>? onPaneHeightsChanged;
 
   /// Whether new and full moons are marked on the price pane (023); one
   /// app-wide setting, passed in by the chart page.
@@ -436,6 +459,174 @@ class _CandleChartState extends State<CandleChart> {
   /// Fits the price range to the candles in view again (contract R4).
   void _fitPrices() => setState(() => _movedRange = null);
 
+  /// The border drag running now (028 research D6): its pointer, the index
+  /// into `PaneLayout.separators`, where it was pressed, and every shown
+  /// pane's share at the press, in display order.
+  ({
+    int pointer,
+    int border,
+    double fromY,
+    List<double> shares,
+    List<bool> isPrice,
+  })? _resize;
+
+  /// The sub-pane shares while [_resize] runs; null otherwise.
+  List<double>? _resizeShares;
+
+  /// Whether the gesture of the pointers down now began on a border zone:
+  /// the tap, scale and long-press handlers ignore it (contract B5).
+  bool _onBorder = false;
+
+  /// Whether a mouse hovers a border zone (contract B10).
+  bool _hoverBorder = false;
+
+  /// Where [_resize] was pressed (chart coordinates).
+  Offset _resizeFrom = Offset.zero;
+
+  /// Whether [_resize]'s pointer has left the touch slop: only then does the
+  /// border follow it, so a tap changes no height (research D7).
+  bool _resizeFollowing = false;
+
+  /// When and where the last border tap lifted, for the double tap that
+  /// resets the heights (contract B9); null when the next tap is a first one.
+  ({Duration time, Offset at})? _lastBorderTap;
+
+  /// The kinds of the sub-panes, in list order.
+  List<ChartPane> get _kinds => [for (final p in widget.subPanes) p.pane];
+
+  /// The sub-pane shares to paint with: the drag's, else the app-wide
+  /// heights resolved for the shown kinds (research D3).
+  List<double> _subShares() =>
+      _resizeShares ??
+      resolveSubShares(_kinds, widget.paneHeights ?? PaneHeights.empty);
+
+  /// The separators whose lower half belongs to a legend that takes taps
+  /// (research D12): the pane below them is such a sub-pane.
+  Set<int> _legendBorders() {
+    final panes = widget.subPanes;
+    final priceAt = widget.pricePaneIndex.clamp(0, panes.length).toInt();
+    final out = <int>{};
+    // Separator i lies above display pane i + 1; sub-pane k is display pane
+    // k (above the price pane) or k + 1 (below it).
+    for (var k = 0; k < panes.length; k++) {
+      final display = k < priceAt ? k : k + 1;
+      final takesTaps = switch (panes[k]) {
+        MvrvPane(:final legendTakesTaps) => legendTakesTaps,
+        StablecoinPane(:final legendTakesTaps) => legendTakesTaps,
+        _ => false,
+      };
+      if (display > 0 && takesTaps) {
+        out.add(display - 1);
+      }
+    }
+    return out;
+  }
+
+  /// The border under [p] (chart coordinates), or null.
+  int? _borderAt(Offset p) {
+    if (widget.subPanes.isEmpty || p.dx < 0 || p.dx > _size.width) {
+      return null;
+    }
+    return _frame().layout.borderAt(p.dy, upperOnly: _legendBorders());
+  }
+
+  /// Starts a border drag for a first pointer going down on a border zone;
+  /// returns whether it did.
+  bool _startResize(PointerDownEvent event) {
+    final border = _borderAt(event.localPosition);
+    if (border == null) {
+      return false;
+    }
+    final subs = _subShares();
+    final priceAt = widget.pricePaneIndex.clamp(0, subs.length).toInt();
+    final price = 1.0 - subs.fold(0.0, (a, b) => a + b);
+    setState(() {
+      _resize = (
+        pointer: event.pointer,
+        border: border,
+        fromY: event.localPosition.dy,
+        shares: [...subs.sublist(0, priceAt), price, ...subs.sublist(priceAt)],
+        isPrice: [
+          for (var i = 0; i <= subs.length; i++) i == priceAt,
+        ],
+      );
+      _resizeShares = subs;
+      _resizeFrom = event.localPosition;
+      _resizeFollowing = false;
+    });
+    return true;
+  }
+
+  /// Follows the pointer of [_resize] once it has left the touch slop, by
+  /// the whole distance from the press (contract B1, B2, B4; research D7).
+  void _moveResize(PointerMoveEvent event) {
+    final resize = _resize;
+    if (resize == null || event.pointer != resize.pointer) {
+      return;
+    }
+    if (!_resizeFollowing &&
+        (event.localPosition - _resizeFrom).distance <= kTouchSlop) {
+      return;
+    }
+    _resizeFollowing = true;
+    final plotH = _frame().layout.plotHeight;
+    final moved = resizeBorder(
+      resize.shares,
+      resize.isPrice,
+      resize.border,
+      (event.localPosition.dy - resize.fromY) / plotH,
+    );
+    setState(() => _resizeShares = [
+          for (var i = 0; i < moved.length; i++)
+            if (!resize.isPrice[i]) moved[i],
+        ]);
+  }
+
+  /// Ends [_resize] when its pointer lifts or is cancelled, reporting the
+  /// shares once when they changed (contract B3, research D5).
+  void _endResize(PointerEvent event) {
+    final resize = _resize;
+    if (resize == null || event.pointer != resize.pointer) {
+      return;
+    }
+    final shares = _resizeShares;
+    final before = [
+      for (var i = 0; i < resize.shares.length; i++)
+        if (!resize.isPrice[i]) resize.shares[i],
+    ];
+    setState(() {
+      _resize = null;
+      _resizeShares = null;
+    });
+    if (!_resizeFollowing && event is PointerUpEvent) {
+      // A border tap; the second of two close ones resets (contract B9).
+      final last = _lastBorderTap;
+      if (last != null &&
+          event.timeStamp - last.time <= kDoubleTapTimeout &&
+          (event.localPosition - last.at).distance <= kDoubleTapSlop) {
+        _lastBorderTap = null;
+        widget.onPaneHeightsChanged?.call(PaneHeights.empty);
+      } else {
+        _lastBorderTap = (time: event.timeStamp, at: event.localPosition);
+      }
+      return;
+    }
+    _lastBorderTap = null;
+    if (shares != null && !listEquals(shares, before)) {
+      widget.onPaneHeightsChanged?.call(
+        (widget.paneHeights ?? PaneHeights.empty).withShown(_kinds, shares),
+      );
+    }
+  }
+
+  /// Shows the resize cursor while a mouse hovers a border zone (B10).
+  void _hover(Offset p) {
+    final over = _borderAt(p) != null;
+    if (over != _hoverBorder) {
+      setState(() => _hoverBorder = over);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -523,6 +714,9 @@ class _CandleChartState extends State<CandleChart> {
       priceRange: _movedRange,
       moonPhases: widget.moonPhases,
       showDateLines: widget.showDateLines,
+      subShares: _subShares(),
+      activeBorder: _resize?.border,
+      accentColor: scheme?.primary ?? const Color(0xFF2962FF),
     );
   }
 
@@ -642,6 +836,10 @@ class _CandleChartState extends State<CandleChart> {
   }
 
   void _onScaleStart(ScaleStartDetails details) {
+    if (_onBorder) {
+      // The gesture resizes panes (028 contract B5).
+      return;
+    }
     _startVisible = _view.visible;
     _move = _dragOnSelected(details);
     _moved = null;
@@ -687,6 +885,9 @@ class _CandleChartState extends State<CandleChart> {
   }
 
   void _onScaleEnd(ScaleEndDetails details) {
+    if (_onBorder) {
+      return;
+    }
     _pan = null;
     final move = _move;
     if (move == null) {
@@ -704,6 +905,9 @@ class _CandleChartState extends State<CandleChart> {
   }
 
   void _onScaleUpdate(ScaleUpdateDetails details) {
+    if (_onBorder) {
+      return;
+    }
     final move = _move;
     if (move != null) {
       setState(
@@ -728,7 +932,11 @@ class _CandleChartState extends State<CandleChart> {
 
   void _onPointerDown(PointerDownEvent event) {
     _down = event.localPosition;
-    if (_pointersDown.isNotEmpty) {
+    if (_pointersDown.isEmpty) {
+      // A first pointer on a border zone resizes; the whole gesture is then
+      // the resize's (028 contract B4, B5).
+      _onBorder = _startResize(event);
+    } else {
       // A second pointer: the vertical part of this gesture ends (G6).
       _multiPointer = true;
       _pan?.cancel();
@@ -737,6 +945,7 @@ class _CandleChartState extends State<CandleChart> {
   }
 
   void _onPointerGone(PointerEvent event) {
+    _endResize(event);
     _pointersDown.remove(event.pointer);
     if (_pointersDown.isEmpty) {
       _multiPointer = false;
@@ -775,83 +984,105 @@ class _CandleChartState extends State<CandleChart> {
           plotHeight: plotH,
           subPaneCount: panes.length,
           pricePaneIndex: widget.pricePaneIndex,
+          subShares: _subShares(),
         );
         return Listener(
           onPointerSignal: _onPointerSignal,
           onPointerDown: _onPointerDown,
           onPointerUp: _onPointerGone,
           onPointerCancel: _onPointerGone,
-          onPointerHover: (e) => _followPointer(e.localPosition),
-          onPointerMove: (e) => _followPointer(e.localPosition),
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapUp: (d) => _onTap(d.localPosition),
-            onScaleStart: _onScaleStart,
-            onScaleUpdate: _onScaleUpdate,
-            onScaleEnd: _onScaleEnd,
-            onLongPressStart: (d) =>
-                setState(() => _selected = _indexAt(d.localPosition.dx)),
-            onLongPressMoveUpdate: (d) =>
-                setState(() => _selected = _indexAt(d.localPosition.dx)),
-            onLongPressEnd: (_) => setState(() => _selected = null),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  child: CustomPaint(painter: _painter(scheme)),
-                ),
-                Positioned(
-                  left: 8,
-                  top: layout.priceTop + 4,
-                  right: CandleChartPainter.priceAxisWidth + 8,
-                  child: IgnorePointer(
-                    child: _Legend(
-                      candle: widget.candles[legendIndex],
-                      index: legendIndex,
-                      overlays: widget.overlays,
-                      bands: widget.bands,
-                      showTime: widget.showTime,
-                      // Only with the crosshair (023 FR-008): the phase in
-                      // the span of the candle under it.
-                      moonPhase: widget.moonPhases && _selected != null
-                          ? moonPhaseIn(
-                              widget.candles[legendIndex].time,
-                              _frame().slotEnd(legendIndex),
-                            )
-                          : null,
-                    ),
+          onPointerHover: (e) {
+            _followPointer(e.localPosition);
+            _hover(e.localPosition);
+          },
+          onPointerMove: (e) {
+            _followPointer(e.localPosition);
+            _moveResize(e);
+          },
+          child: MouseRegion(
+            cursor: _hoverBorder || _resize != null
+                ? SystemMouseCursors.resizeRow
+                : MouseCursor.defer,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (d) {
+                if (!_onBorder) {
+                  _onTap(d.localPosition);
+                }
+              },
+              onScaleStart: _onScaleStart,
+              onScaleUpdate: _onScaleUpdate,
+              onScaleEnd: _onScaleEnd,
+              onLongPressStart: (d) {
+                if (!_onBorder) {
+                  setState(() => _selected = _indexAt(d.localPosition.dx));
+                }
+              },
+              onLongPressMoveUpdate: (d) {
+                if (!_onBorder) {
+                  setState(() => _selected = _indexAt(d.localPosition.dx));
+                }
+              },
+              onLongPressEnd: (_) => setState(() => _selected = null),
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: CustomPaint(painter: _painter(scheme)),
                   ),
-                ),
-                for (var k = 0; k < panes.length; k++)
                   Positioned(
                     left: 8,
-                    top: layout.subPaneTop(k) + 2,
+                    top: layout.priceTop + 4,
                     right: CandleChartPainter.priceAxisWidth + 8,
-                    // Only the MVRV and stablecoin retries take taps; every
-                    // other legend lets gestures through to the chart.
                     child: IgnorePointer(
-                      ignoring: switch (panes[k]) {
-                        MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
-                        StablecoinPane(:final legendTakesTaps) =>
-                          !legendTakesTaps,
-                        _ => true,
-                      },
-                      child: _SubPaneLegend(
-                        pane: panes[k],
-                        index: legendIndex,
+                      child: _Legend(
                         candle: widget.candles[legendIndex],
-                        crosshair: _selected != null,
+                        index: legendIndex,
+                        overlays: widget.overlays,
+                        bands: widget.bands,
+                        showTime: widget.showTime,
+                        // Only with the crosshair (023 FR-008): the phase in
+                        // the span of the candle under it.
+                        moonPhase: widget.moonPhases && _selected != null
+                            ? moonPhaseIn(
+                                widget.candles[legendIndex].time,
+                                _frame().slotEnd(legendIndex),
+                              )
+                            : null,
                       ),
                     ),
                   ),
-                if (_movedRange != null)
-                  // Fits the moved range again (022 research D6): bottom
-                  // right of the price pane, left of the price axis.
-                  Positioned(
-                    right: CandleChartPainter.priceAxisWidth + 4,
-                    bottom: constraints.maxHeight - layout.priceBottom + 4,
-                    child: _fitButtonWith(AppStrings.of(context).fitPrices),
-                  ),
-              ],
+                  for (var k = 0; k < panes.length; k++)
+                    Positioned(
+                      left: 8,
+                      top: layout.subPaneTop(k) + 2,
+                      right: CandleChartPainter.priceAxisWidth + 8,
+                      // Only the MVRV and stablecoin retries take taps; every
+                      // other legend lets gestures through to the chart.
+                      child: IgnorePointer(
+                        ignoring: switch (panes[k]) {
+                          MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
+                          StablecoinPane(:final legendTakesTaps) =>
+                            !legendTakesTaps,
+                          _ => true,
+                        },
+                        child: _SubPaneLegend(
+                          pane: panes[k],
+                          index: legendIndex,
+                          candle: widget.candles[legendIndex],
+                          crosshair: _selected != null,
+                        ),
+                      ),
+                    ),
+                  if (_movedRange != null)
+                    // Fits the moved range again (022 research D6): bottom
+                    // right of the price pane, left of the price axis.
+                    Positioned(
+                      right: CandleChartPainter.priceAxisWidth + 4,
+                      bottom: constraints.maxHeight - layout.priceBottom + 4,
+                      child: _fitButtonWith(AppStrings.of(context).fitPrices),
+                    ),
+                ],
+              ),
             ),
           ),
         );
@@ -1240,7 +1471,24 @@ class CandleChartPainter extends CustomPainter {
     this.priceRange,
     this.moonPhases = false,
     this.showDateLines = false,
+    this.subShares,
+    this.activeBorder,
+    this.accentColor = const Color(0xFF2962FF),
   });
+
+  /// Each sub-pane's share of the plot height (028), in [subPanes] order;
+  /// null gives the default layout (`PaneLayout`).
+  final List<double>? subShares;
+
+  /// The index into `PaneLayout.separators` of the border being dragged,
+  /// painted in [accentColor] and [activeBorderWidth] wide (028 research D8).
+  final int? activeBorder;
+
+  /// The colour of [activeBorder]: the theme's primary colour.
+  final Color accentColor;
+
+  /// The stroke width of the border being dragged.
+  static const double activeBorderWidth = 2;
 
   /// Whether a dashed vertical line marks every period start in view, through
   /// every pane (025).
@@ -1387,21 +1635,6 @@ class CandleChartPainter extends CustomPainter {
   /// Space reserved for the legend at the top of each sub-pane.
   static const double subPaneLegendSpace = 16;
 
-  /// Share of the plot height given to all sub-panes together: 30% for one,
-  /// growing by 20% per extra pane, capped at 50% so prices stay readable.
-  static double subPaneShare(int subPaneCount) =>
-      subPaneCount <= 0 ? 0 : math.min(0.5, 0.1 + 0.2 * subPaneCount);
-
-  /// Height of the price pane, given the plot height (excluding time axis).
-  static double mainPaneHeight(double plotHeight, int subPaneCount) =>
-      plotHeight * (1 - subPaneShare(subPaneCount));
-
-  /// Height of each sub-pane; all sub-panes share the same height.
-  static double subPaneHeight(double plotHeight, int subPaneCount) =>
-      subPaneCount <= 0
-          ? 0
-          : plotHeight * subPaneShare(subPaneCount) / subPaneCount;
-
   final List<Candle> candles;
   final List<ChartOverlay> overlays;
   final List<ChartBand> bands;
@@ -1432,6 +1665,7 @@ class CandleChartPainter extends CustomPainter {
           plotHeight: math.max(1.0, size.height - timeAxisHeight),
           subPaneCount: subPanes.length,
           pricePaneIndex: pricePaneIndex,
+          subShares: subShares,
         ),
         interval: interval,
         noteSize: noteBoxSize,
@@ -1483,9 +1717,20 @@ class CandleChartPainter extends CustomPainter {
       );
     }
     canvas.drawLine(Offset(chartW, 0), Offset(chartW, plotH), gridPaint);
-    for (final y in [...layout.separators, plotH]) {
-      canvas.drawLine(Offset(0, y), Offset(size.width, y), gridPaint);
+    final borders = layout.separators;
+    for (var i = 0; i < borders.length; i++) {
+      final y = borders[i];
+      canvas.drawLine(
+        Offset(0, y),
+        Offset(size.width, y),
+        i == activeBorder
+            ? (Paint()
+              ..color = accentColor
+              ..strokeWidth = activeBorderWidth)
+            : gridPaint,
+      );
     }
+    canvas.drawLine(Offset(0, plotH), Offset(size.width, plotH), gridPaint);
 
     // Date lines (025) behind everything else, through every pane: all dashes
     // of all lines in one call, before the per-pane clips.
@@ -1616,9 +1861,9 @@ class CandleChartPainter extends CustomPainter {
     }
     canvas.restore();
 
-    final subH = layout.subHeight;
     for (var k = 0; k < subPanes.length; k++) {
       final top = layout.subPaneTop(k);
+      final subH = layout.subPaneHeight(k);
       final frame = _PaneFrame(
         top: top,
         innerTop: math.min(top + subH - 1, top + subPaneLegendSpace),
@@ -2535,7 +2780,10 @@ class CandleChartPainter extends CustomPainter {
         oldDelegate.interval != interval ||
         oldDelegate.priceRange != priceRange ||
         oldDelegate.moonPhases != moonPhases ||
-        oldDelegate.showDateLines != showDateLines;
+        oldDelegate.showDateLines != showDateLines ||
+        !listEquals(oldDelegate.subShares, subShares) ||
+        oldDelegate.activeBorder != activeBorder ||
+        oldDelegate.accentColor != accentColor;
   }
 }
 
@@ -2543,30 +2791,78 @@ class CandleChartPainter extends CustomPainter {
 /// (everything above the time axis). Sub-panes keep their list order; the
 /// price pane is inserted after the first [pricePaneIndex] of them.
 class PaneLayout {
+  /// [subShares] gives each sub-pane's share of [plotHeight] (028); null, or
+  /// a list of another length, gives every sub-pane [defaultSubShare], the
+  /// layout from before 028. The price pane takes the rest.
   PaneLayout({
     required this.plotHeight,
     required this.subPaneCount,
     required int pricePaneIndex,
-  }) : pricePaneIndex = pricePaneIndex.clamp(0, subPaneCount).toInt();
+    List<double>? subShares,
+  })  : pricePaneIndex = pricePaneIndex.clamp(0, subPaneCount).toInt(),
+        subShares = subShares != null && subShares.length == subPaneCount
+            ? List.unmodifiable(subShares)
+            : List.filled(subPaneCount, defaultSubShare(subPaneCount));
+
+  /// Half the height of the area around a separator where a press resizes
+  /// the panes next to it (028 research D6).
+  static const double borderZone = 12;
 
   final double plotHeight;
   final int subPaneCount;
   final int pricePaneIndex;
 
-  double get priceHeight =>
-      CandleChartPainter.mainPaneHeight(plotHeight, subPaneCount);
+  /// The share of [plotHeight] of each sub-pane, in list order.
+  final List<double> subShares;
 
-  double get subHeight =>
-      CandleChartPainter.subPaneHeight(plotHeight, subPaneCount);
+  late final double priceHeight =
+      plotHeight * (1 - subShares.fold(0.0, (a, b) => a + b));
 
-  double get priceTop => pricePaneIndex * subHeight;
+  /// Height of sub-pane [k] (index into the sub-pane list).
+  double subPaneHeight(int k) => plotHeight * subShares[k];
+
+  /// Tops of the sub-panes in list order.
+  late final List<double> _subTops = () {
+    final tops = <double>[];
+    var y = 0.0;
+    for (var k = 0; k < subPaneCount; k++) {
+      if (k == pricePaneIndex) {
+        y += priceHeight;
+      }
+      tops.add(y);
+      y += subPaneHeight(k);
+    }
+    return tops;
+  }();
+
+  late final double priceTop = () {
+    var y = 0.0;
+    for (var k = 0; k < pricePaneIndex; k++) {
+      y += subPaneHeight(k);
+    }
+    return y;
+  }();
 
   double get priceBottom => priceTop + priceHeight;
 
   /// Top edge of sub-pane [k] (index into the sub-pane list).
-  double subPaneTop(int k) => k < pricePaneIndex
-      ? k * subHeight
-      : priceBottom + (k - pricePaneIndex) * subHeight;
+  double subPaneTop(int k) => _subTops[k];
+
+  /// The index into [separators] of the separator whose zone ([borderZone]
+  /// above and below it) holds [y], or null. For an index in [upperOnly],
+  /// only the zone above counts (research D12: the pane below shows a legend
+  /// that takes taps).
+  int? borderAt(double y, {Set<int> upperOnly = const {}}) {
+    final borders = separators;
+    for (var i = 0; i < borders.length; i++) {
+      final b = borders[i];
+      final below = upperOnly.contains(i) ? 0.0 : borderZone;
+      if (y >= b - borderZone && y <= b + below) {
+        return i;
+      }
+    }
+    return null;
+  }
 
   /// Boundaries between neighbouring panes: the top of every pane except
   /// the topmost one, in ascending order.

@@ -232,8 +232,8 @@ void main() {
       final f = frame(tester);
       final subMiddle = onScreen(
         tester,
-        Offset(
-            f.chartWidth / 2, f.layout.subPaneTop(0) + f.layout.subHeight / 2),
+        Offset(f.chartWidth / 2,
+            f.layout.subPaneTop(0) + f.layout.subPaneHeight(0) / 2),
       );
       await dragBy(tester, subMiddle, const Offset(0, -150));
       expect(painter(tester).priceRange, isNull, reason: 'sub-pane');
@@ -339,8 +339,8 @@ void main() {
       final f = frame(tester);
       final sub = onScreen(
         tester,
-        Offset(
-            f.chartWidth / 2, f.layout.subPaneTop(0) + f.layout.subHeight / 2),
+        Offset(f.chartWidth / 2,
+            f.layout.subPaneTop(0) + f.layout.subPaneHeight(0) / 2),
       );
       await dragBy(tester, sub, const Offset(0, -120));
       expect(painter(tester).priceRange, isNull);

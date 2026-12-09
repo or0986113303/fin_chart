@@ -307,6 +307,11 @@ lib/
   models/date_period.dart        DatePeriod (day / week / month / year), datePeriodFor(interval) (up to 1 h → day, below 1 d → week, below 1 w →
                                  month, else year), periodStarts(from, to, period) (UTC starts with from ≤ t < to, weeks from Monday, months and
                                  years by calendar arithmetic), pure (025)
+  models/pane_heights.dart       PaneHeights (028: app-wide share of the plot height per sub-pane kind the user resized, never price; limits
+                                 priceMin 30 % / priceMax 90 % / subMin 8 % / subMax 50 %, isValid, withShown(), versioned JSON, bad entries
+                                 dropped), subPaneShare() / defaultSubShare() (the rule before 028: 30 % for one sub-pane, 50 % for two or more,
+                                 equal), resolveSubShares(kinds, heights) (stored or default, clamped; above 70 % the part over 8 % scaled; one
+                                 sub-pane raised to 10 %), resizeBorder(shares, isPrice, border, delta) (two neighbours, within limits), pure
   models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv / stablecoins) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
                                  MVRV Z, stablecoins (024), pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
@@ -404,14 +409,15 @@ lib/
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
-                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); dateLines (bool, 025); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
+                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); dateLines (bool, 025); paneHeights (versioned JSON, 028); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
                                  return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
   state/app_state.dart           ChangeNotifier; every `symbol` parameter and stored symbol is a listing key (018): watchlist (= manual order of "All"),
                                  groups, one ListSort per list, shownList (symbolsOf(), sortOf(), moveSymbol(), setSort(), group mutators,
                                  addSymbol(key, {groupId}): Listing.parse(), stores listing.key), language, moonPhases / setMoonPhases()
-                                 (app-wide, outside every setup, 023), dateLines / setDateLines() (the same, 025), defaultSetup, one IndicatorSetup
+                                 (app-wide, outside every setup, 023), dateLines / setDateLines() (the same, 025), paneHeights / setPaneHeights()
+                                 (the same, 028; invalid → false), defaultSetup, one IndicatorSetup
                                  per symbol (setupFor(), openSymbol() copies the default on first open), one RememberedView per chart (viewFor() /
                                  saveView(), never notifies), resetSymbol(), makeDefault(); drawings per symbol (drawingsFor(), add / update /
                                  removeDrawing()) and their alerts (alertDrawings, setAlert(), deleteAlert(), updateAlert(): notifies only on a state
@@ -474,7 +480,10 @@ lib/
                                  line (chart-source-icon, sourceAndKind(source as is, translated market kind))
   screens/alerts_screen.dart     `/alerts`: every alert of every listing, titled titleOf(key) (type, level now, once / every time, state), switch and
                                  menu per row (alert-row-<KEY>-<id>), notifications-off banner
-  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; drawings, DrawingTool hline / trend / fib / text /
+  widgets/candle_chart.dart      CandleChart (gesture state, viewResetCount, initialView, onViewChanged; paneHeights / onPaneHeightsChanged and
+                                 the border drag (028: _resize from _onPointerDown, past the touch slop, double tap by time stamps, resizeRow
+                                 cursor); SubPane.pane; PaneLayout(subShares) with subPaneHeight(k) / borderAt(); painter subShares /
+                                 activeBorder / accentColor; drawings, DrawingTool hline / trend / fib / text /
                                  vline (each with its DrawingKind; vline places VerticalLine(slotStartAt(x)) and a move snaps per slot, 026),
                                  newDrawingStyle (preview style, 013),
                                  _pendingStart for two-point tools with a preview, selection, onPlace / onPlaceNote / onSelect / onMove;
@@ -527,7 +536,10 @@ test/
                                  fixtures/ (largest difference 42 s), alternation and spacing, span bounds, ΔT; date_period_test (025):
                                  datePeriodFor() bands, periodStarts() over 2009-2040 (midnights, Mondays, the 1st, January 1st, leap years),
                                  bounds, local-time arguments; stablecoin_test /
-                                 stablecoin_config_test (024): coins, flows from rows (first day, gaps, clamp), config JSON and defaults
+                                 stablecoin_config_test (024): coins, flows from rows (first day, gaps, clamp), config JSON and defaults;
+                                 pane_heights_test (028): limits, validity, JSON and bad entries, the default rule for 0-6 sub-panes,
+                                 resolveSubShares() (mixed, order, clamping, scaling never under 8 %, raised to 10 %), resizeBorder() (every limit,
+                                 sum one)
   data/                          Binance response parsing (with http MockClient), stream parsers, candle merge, LiveConnection (testWidgets clock);
                                  settings_store_test: setup / view keys, legacy keys, groups / listSorts / shownList, unreadable values, 200 entries,
                                  drawing styles and drawingStyles (013);
@@ -579,6 +591,14 @@ test/
   widget/vertical_line_flow_test.dart  026 F1-F8: two taps place a line on a slot start (also both empty areas), every interval / restart / no
                                  other listing, following pans / zooms / live candles, select and drag (one slot at a time) in the price pane and a
                                  sub-pane, sub-pane gestures away from lines, style and remembered style, delete, both languages, the row at 360 px
+  widget/pane_layout_test.dart   PaneLayout: price pane on top / middle / bottom, with subShares (028: unequal heights, filling the plot, wrong
+                                 length ignored), borderAt() (± 12 px, upperOnly)
+  widget/pane_resize_flow_test.dart  028 B1-B12, S, P: border drags on a 360 px phone (only the neighbours, limits, filling the plot, stored
+                                 shares), the zone (11 / 13 px, no tap / pan / price move / crosshair / drawing, with a tool or a selected vertical
+                                 line, a second finger), the highlighted border, the mouse cursor, a retry legend below a border; other gestures
+                                 and drawings leave the heights; other symbols and markets, reorder, switches, scaling, screen height, reset /
+                                 make default, restart; double tap (300 ms / 100 px, time stamps), a jittering tap
+  widget/pane_resize_perf_test.dart  SC-003 (028): a border-drag frame at most 1.1 × a pan frame (1 000 candles, indicators, 50 drawings)
   widget/price_pan_test.dart     PriceRange, movePriceRange() (direction, scale, limits L1–L4, tiny prices), PricePan (threshold, activation,
                                  cancel) (022)
   widget/price_pan_flow_test.dart  022 flows: vertical drags, sideways wobble, pans / wheel / pinch / live updates keep a moved range, two
@@ -706,8 +726,13 @@ Principles (architecture conventions; the general principles are in the constitu
   `ChartViewport.restore(initialView, candles)`: the chart's remembered view (`AppState.viewFor(symbol, interval)`) or the default view;
   other candle list changes keep it with `ChartViewport.follow()`. The view is reported with `onViewChanged(viewport.remember(candles))`
   when a drag or pinch ends and after each wheel zoom step (never per frame, live update or crosshair), and `ChartScreen._saveView()`
-  ignores it while the feed is loading (the previous interval's candles are still shown). The sub-panes take 30% of the height for one and 50% for two or more (`subPaneShare()`),
-  each with the same height; the price axis on the right is 64 wide and the time axis at the bottom 22 high.
+  ignores it while the feed is loading (the previous interval's candles are still shown). Pane heights (028) come from the app-wide
+  `AppState.paneHeights` (`PaneHeights`, a share of the plot height per sub-pane kind) through `resolveSubShares()` into
+  `PaneLayout(subShares)`; a kind never resized takes the rule from before (`subPaneShare()`: 30% for one sub-pane, 50% for
+  two or more, equal heights), so nothing stored means that layout; the price pane takes the rest. A first pointer within
+  `PaneLayout.borderZone` (12 px) of a separator is decided in `_CandleChartState._onPointerDown` (`_startResize()`) before
+  every other gesture; the tap, scale and long-press handlers return while `_onBorder`; the drag ends with one
+  `onPaneHeightsChanged`. The price axis on the right is 64 wide and the time axis at the bottom 22 high.
   Drag, zoom and long-press crosshair state lives in `_CandleChartState` (a `ChartViewport` plus the selected index), shared by the price
   pane and the sub-panes.
   The price range (022) is fitted to the candles in view or *moved*: `_CandleChartState._movedRange` (`PriceRange`, absolute prices),
@@ -884,6 +909,9 @@ behind everything, the empty area included; one app-wide switch).
 
 Done: `026-vertical-line-tool` (a hand-placed vertical line per symbol at a candle start, through every pane, selected and moved one
 candle at a time in any pane, styled, labelled on the time axis; the drawing row made compact for narrow phones).
+
+Done: `028-pane-height-resize` (drag the border between two panes to resize them within limits, price pane 30-90 % and
+sub-panes 8-50 %; one app-wide share per sub-pane kind, kept across restarts; a double tap on a border restores the default).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z and stablecoin flows are done).
 2. More drawing tools (rays, channels; Fibonacci, text, vertical lines and styles are done) and alert conditions beyond lines.

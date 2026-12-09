@@ -14,6 +14,7 @@ import '../models/list_sort.dart';
 import '../models/listing.dart';
 import '../models/macd_config.dart';
 import '../models/mvrv_config.dart';
+import '../models/pane_heights.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
@@ -583,6 +584,28 @@ class AppState extends ChangeNotifier {
     return true;
   }
 
+  PaneHeights _paneHeights = PaneHeights.empty;
+
+  /// The pane heights chosen by dragging pane borders (028): one share per
+  /// sub-pane kind, on every chart. Not part of any symbol's setup, so resets
+  /// and defaults leave it alone.
+  PaneHeights get paneHeights => _paneHeights;
+
+  /// Returns false without a change when [heights] is not valid; an
+  /// unchanged value neither notifies nor writes.
+  Future<bool> setPaneHeights(PaneHeights heights) async {
+    if (!heights.isValid) {
+      return false;
+    }
+    if (heights == _paneHeights) {
+      return true;
+    }
+    _paneHeights = heights;
+    notifyListeners();
+    await _store.savePaneHeights(_paneHeights);
+    return true;
+  }
+
   /// Moves [pane] of [symbol] up (negative [step]) or down. Returns false
   /// when it is already at that end.
   Future<bool> movePaneBy(String symbol, ChartPane pane, int step) async {
@@ -616,6 +639,7 @@ class AppState extends ChangeNotifier {
     _language = await _store.loadLanguage() ?? AppLanguage.defaultLanguage;
     _moonPhases = await _store.loadMoonPhases() ?? false;
     _dateLines = await _store.loadDateLines() ?? false;
+    _paneHeights = await _store.loadPaneHeights() ?? PaneHeights.empty;
     _views = await _store.loadViews();
     _drawings = {
       for (final MapEntry(:key, :value)

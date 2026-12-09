@@ -11,6 +11,7 @@ import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
 import '../models/macd_config.dart';
+import '../models/pane_heights.dart';
 import '../models/pane_order.dart';
 import '../models/remembered_view.dart';
 import '../models/rsi_config.dart';
@@ -447,6 +448,22 @@ class SettingsStore {
   Future<void> saveDateLines(bool on) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_dateLinesKey, on);
+  }
+
+  static const String _paneHeightsKey = 'paneHeights';
+
+  /// The app-wide pane heights (028); null when nothing is saved or the saved
+  /// value is unreadable. Unreadable entries are dropped by
+  /// [PaneHeights.fromJson].
+  Future<PaneHeights?> loadPaneHeights() async {
+    final prefs = await SharedPreferences.getInstance();
+    return PaneHeights.fromJson(_decode(prefs.get(_paneHeightsKey)));
+  }
+
+  /// Stores the app-wide pane heights.
+  Future<void> savePaneHeights(PaneHeights heights) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_paneHeightsKey, jsonEncode(heights.toJson()));
   }
 
   /// Returns null when nothing is saved, or the saved value is not a known
