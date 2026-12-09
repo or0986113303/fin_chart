@@ -1315,3 +1315,33 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    double tap).
 3. The second part of the request: a wallet count sub-pane (BTC, ETH; by holding time and by holding amount) as feature
    029; it starts with research into a free data source (see the notes of the abandoned 021 LTH / STH research).
+
+## 2026-12-09 Holder supply sub-pane, design and Phase 2 (029, in progress)
+
+**Done**
+- 028 merged (PR #11, `b927b11`); its branch deleted. The owner tried the pane resizing and approved it.
+- 029 `029-wallet-count-pane` ("wallet chart", BTC and ETH): spec with the owner's answers (coins held per group, not
+  wallet counts; holding time split at one year; five balance bands per coin; the balance form for BTC only because no
+  keyless source has ETH by balance; ETH a week late on the free plan accepted). Source research: BGeometrics' keyless
+  API (`api.bitcoin-data.com`, 10 requests an hour and 15 a day per address, four years of history) has BTC
+  `hodl-waves-supply`, six BTC `coins-addr-*` series and ETH `eth-active-1y` × `eth-supply`; Coin Metrics Community
+  has none of them. 5 of the day's 15 requests were spent on the research. Plan, research D1-D9, data model,
+  contract, quickstart, tasks (44), dual design documents; `/speckit-analyze` three rounds, then clean (`2d1152d`).
+- Phase 2 (T003-T012): holder models, `HolderSupplyConfig` in `IndicatorSetup`, `ChartPane.holders` after the
+  stablecoin pane, `holderSupplyForCandles()` / `holderAxisRange()`, the `HolderSupplyRepository` interface and a fake,
+  `AppState.setHolders()`, texts in both languages (`f5b9f3c`). Five tests that list the whole pane order gained
+  `holders` at the end (assertion report: 5 entries, all of this kind).
+- Pushed to GitHub; no pull request yet.
+
+**Status**
+- `scripts/check.sh` passed every item at T012 and in both pre-commit runs (integration tests included).
+- Phase 1 (T001 fixtures, 9 requests; T002) is deferred to a day with the quota unused.
+- Note: with the seventh sub-pane kind, seven sub-panes at once now get 8 % each (028's lower limit) instead of the
+  equal 50 % share; record it in the 029 decision log.
+
+**Next**
+1. First thing on a fresh-quota day: T001 (record the nine answers with `?startday=` about 60 days back), T002.
+2. US1 (T013-T023): parsers, `BGeometricsRepository`, `HoldersFeed`, `HoldersPane`, the switch, the web integration
+   group `holders` (from then on every `scripts/check.sh` spends one request; a 429 fails as "quota exhausted").
+3. US2-US4, performance, documents; owner to review the Traditional Chinese names (`holdersTitle`,
+   `holdersFormTime`, `holdersFormAmount` in `AppStringsZhHant`).
