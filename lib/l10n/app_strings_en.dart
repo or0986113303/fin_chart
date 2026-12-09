@@ -78,6 +78,34 @@ final class AppStringsEn extends AppStrings {
   String get paneMacd => 'MACD';
   @override
   String get paneMvrv => 'MVRV Z';
+
+  @override
+  String get holdersTitle => 'Holders';
+  @override
+  String get holdersHint =>
+      'BTC and ETH held by long and short-term holders or by wallet size';
+  @override
+  String get holdersFormTime => 'Holding time';
+  @override
+  String get holdersFormAmount => 'Wallet size';
+  @override
+  String get holdersMoreThanYear => 'Over 1 year';
+  @override
+  String get holdersLessThanYear => 'Under 1 year';
+  @override
+  String get holdersUnsupported => 'Only for BTC and ETH';
+  @override
+  String get holdersBtcOnly => 'Wallet size: BTC only';
+  @override
+  String get holdersLoading => 'Loading…';
+  @override
+  String get holdersUnavailable => 'Values unavailable – tap to retry';
+  @override
+  String holdersDay(String date) => date;
+  @override
+  String holdersDaily(String date) => '$date (daily)';
+  @override
+  String holdersLatest(String date) => 'Latest $date';
   @override
   String get stablecoinTitle => 'Stablecoin issuance / redemption';
   @override

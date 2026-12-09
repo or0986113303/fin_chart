@@ -644,6 +644,9 @@ class _ChartScreenState extends State<ChartScreen> {
     switch (pane) {
       case ChartPane.price:
         return null;
+      case ChartPane.holders:
+        // The holder sub-pane (029) is wired in by its first user story.
+        return null;
       case ChartPane.stablecoins:
         final config = setup.stablecoins;
         if (!config.enabled) {

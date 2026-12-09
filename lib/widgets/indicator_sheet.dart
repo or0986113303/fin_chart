@@ -207,6 +207,7 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
       ChartPane.macd => setup.macd.enabled,
       ChartPane.mvrv => setup.mvrv.enabled,
       ChartPane.stablecoins => setup.stablecoins.enabled,
+      ChartPane.holders => setup.holders.enabled,
     };
   }
 

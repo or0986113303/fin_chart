@@ -4,6 +4,7 @@ import 'package:fin_chart/l10n/app_strings.dart';
 import 'package:fin_chart/l10n/app_strings_en.dart';
 import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
 import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/holder_supply.dart';
 import 'package:fin_chart/models/listing.dart';
 import 'package:fin_chart/models/market_source.dart';
 import 'package:fin_chart/models/moon_phase.dart';
@@ -58,6 +59,52 @@ void main() {
       expect(en.toolVerticalLine, 'Vertical line');
       expect(zh.toolVerticalLine, isNotEmpty);
       expect(zh.toolVerticalLine, isNot(en.toolVerticalLine));
+    });
+  });
+
+  group('holder texts (029)', () {
+    test('every text exists in both languages', () {
+      for (final s in <AppStrings>[en, zh]) {
+        for (final text in [
+          s.holdersTitle,
+          s.holdersHint,
+          s.holdersFormTime,
+          s.holdersFormAmount,
+          s.holdersMoreThanYear,
+          s.holdersLessThanYear,
+          s.holdersUnsupported,
+          s.holdersBtcOnly,
+          s.holdersLoading,
+          s.holdersUnavailable,
+        ]) {
+          expect(text, isNotEmpty);
+        }
+      }
+      expect(en.holdersTitle, 'Holders');
+      expect(zh.holdersTitle, isNot(en.holdersTitle));
+      expect(zh.holdersMoreThanYear, isNot(en.holdersMoreThanYear));
+      expect(zh.holdersBtcOnly, isNot(en.holdersBtcOnly));
+    });
+
+    test('the dates are placed in both languages', () {
+      for (final s in <AppStrings>[en, zh]) {
+        expect(s.holdersDay('2026-12-08'), contains('2026-12-08'));
+        expect(s.holdersDaily('2026-12-08'), contains('2026-12-08'));
+        expect(s.holdersLatest('2026-12-08'), contains('2026-12-08'));
+      }
+    });
+
+    test('group names: holding time translated, balance bands not', () {
+      for (final form in HolderForm.values) {
+        final names = {for (final g in form.groups) en.holderGroupName(g)};
+        expect(names, hasLength(form.groups.length), reason: '$form');
+      }
+      expect(
+          zh.holderGroupName(HolderGroup.moreThanYear), zh.holdersMoreThanYear);
+      expect(zh.holderGroupName(HolderGroup.from1To10),
+          en.holderGroupName(HolderGroup.from1To10));
+      expect(en.holdersSource, 'BGeometrics');
+      expect(zh.holdersSource, 'BGeometrics');
     });
   });
 

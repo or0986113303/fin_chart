@@ -13,7 +13,11 @@ enum ChartPane {
 
   /// Stablecoin issuance and redemption (024); appended to older saved
   /// orders.
-  stablecoins;
+  stablecoins,
+
+  /// Coins held by holder group, BTC and ETH (029); appended to older saved
+  /// orders.
+  holders;
 
   /// Top-to-bottom order used until the user changes it.
   static const List<ChartPane> defaultOrder = [
@@ -24,6 +28,7 @@ enum ChartPane {
     macd,
     mvrv,
     stablecoins,
+    holders,
   ];
 }
 
