@@ -4,6 +4,8 @@ import 'package:flutter/services.dart';
 import '../indicators/volume_delta.dart';
 import '../l10n/app_strings.dart';
 import '../models/bollinger_config.dart';
+import '../models/holder_supply.dart';
+import '../models/holder_supply_config.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/macd_config.dart';
@@ -194,6 +196,57 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
         color: theme.colorScheme.onSurfaceVariant,
       ),
     );
+  }
+
+  /// The holder switch and, while on, its form buttons (029 P1-P3): off and
+  /// disabled for a coin other than BTC and ETH; on ETH the balance form is
+  /// disabled with a note, and the holding time is shown selected.
+  List<Widget> _holderRows(AppStrings strings) {
+    final config = widget.setup.holders;
+    final coin = HolderCoin.fromAsset(mvrvAssetOf(widget.symbol));
+    void set(HolderSupplyConfig next) =>
+        widget.state.setHolders(widget.symbol, next).ignore();
+    return [
+      _subChartHeader(
+        strings.holdersTitle,
+        const Key('holders-switch'),
+        coin != null && config.enabled,
+        coin == null ? null : (value) => set(config.copyWith(enabled: value)),
+        reason: coin == null ? strings.holdersUnsupported : strings.holdersHint,
+      ),
+      if (coin != null && config.enabled) ...[
+        const SizedBox(height: 8),
+        SegmentedButton<HolderForm>(
+          key: const Key('holders-form'),
+          segments: [
+            ButtonSegment(
+              value: HolderForm.holdingTime,
+              label: Text(
+                strings.holdersFormTime,
+                key: const Key('holders-form-time'),
+              ),
+            ),
+            ButtonSegment(
+              value: HolderForm.holdingAmount,
+              enabled: coin.supports(HolderForm.holdingAmount),
+              label: Text(
+                strings.holdersFormAmount,
+                key: const Key('holders-form-amount'),
+              ),
+            ),
+          ],
+          selected: {
+            coin.supports(config.form) ? config.form : HolderForm.holdingTime,
+          },
+          onSelectionChanged: (selection) =>
+              set(config.copyWith(form: selection.single)),
+        ),
+        if (!coin.supports(HolderForm.holdingAmount)) ...[
+          const SizedBox(height: 4),
+          _hint(strings.holdersBtcOnly),
+        ],
+      ],
+    ];
   }
 
   /// Whether [pane] is currently drawn on the chart.
@@ -826,6 +879,8 @@ class _IndicatorSheetState extends State<IndicatorSheet> {
                     ),
                   ),
                 ],
+                const Divider(height: 32),
+                ..._holderRows(strings),
                 const Divider(height: 32),
                 Text(
                   strings.paneOrderTitle,

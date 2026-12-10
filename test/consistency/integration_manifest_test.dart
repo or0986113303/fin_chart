@@ -47,8 +47,8 @@ void main() {
     });
 
     test(
-        'the groups are the nine of the design (icons added by 017; bybit, '
-        'hyperliquid and coinbase by 018)', () {
+        'the groups are the ten of the design (icons added by 017; bybit, '
+        'hyperliquid and coinbase by 018; holders by 029)', () {
       expect(
         {for (final g in integrationGroups) g.name},
         {
@@ -61,13 +61,14 @@ void main() {
           'bybit',
           'hyperliquid',
           'coinbase',
+          'holders',
         },
       );
     });
 
     test('the groups cover exactly the wrappers of the design', () {
       final table = wrapperTable();
-      expect(table, hasLength(14), reason: 'the wrapper table was read');
+      expect(table, hasLength(15), reason: 'the wrapper table was read');
       final covered = {for (final g in integrationGroups) ...g.covers};
       expect(covered, table.keys.toSet());
       for (final MapEntry(key: wrapper, value: groupName) in table.entries) {

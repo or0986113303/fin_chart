@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'data/bgeometrics_repository.dart';
 import 'data/binance_repository.dart';
 import 'data/bybit_repository.dart';
 import 'data/coin_icon_repository.dart';
@@ -30,6 +31,7 @@ Future<void> main() async {
         Market.coinbaseSpot: CoinbaseRepository(),
       },
       onChain: CoinMetricsRepository(),
+      holders: BGeometricsRepository(),
       coinIcons: JsDelivrCoinIconRepository(),
     ),
   );

@@ -18,7 +18,9 @@ import 'screens/chart_screen.dart';
 import 'screens/watchlist_screen.dart';
 import 'state/alert_monitor.dart';
 import 'state/app_state.dart';
+import 'data/holder_supply_repository.dart';
 import 'state/coin_icon_feed.dart';
+import 'state/holders_feed.dart';
 import 'state/mvrv_feed.dart';
 import 'state/stablecoin_feed.dart';
 import 'util/format.dart';
@@ -51,6 +53,7 @@ class FinChartApp extends StatefulWidget {
     this.markets,
     this.notifier,
     this.onChain,
+    this.holders,
     this.coinIcons,
   });
 
@@ -66,6 +69,11 @@ class FinChartApp extends StatefulWidget {
   /// On-chain values for the MVRV Z-Score sub-pane; none means no asset is
   /// supported (tests that do not pass a fake never reach the network).
   final OnChainRepository? onChain;
+
+  /// Coins held per holder group for the holder sub-pane (029); none means
+  /// the values are unavailable (tests that do not pass a fake never reach
+  /// the network).
+  final HolderSupplyRepository? holders;
 
   /// Coin icons (017); none means badges only (tests that do not pass a fake
   /// never reach the network).
@@ -101,6 +109,10 @@ class _FinChartAppState extends State<FinChartApp> {
   late final StablecoinFeed _stablecoins =
       StablecoinFeed(repository: widget.onChain);
 
+  /// Coins held per holder group, shared by every chart page (029 research
+  /// D5).
+  late final HoldersFeed _holders = HoldersFeed(repository: widget.holders);
+
   /// Coin icons, shared by every page of this run (017 research D4).
   late final CoinIconFeed _icons = CoinIconFeed(repository: widget.coinIcons);
 
@@ -133,6 +145,7 @@ class _FinChartAppState extends State<FinChartApp> {
     _monitor.dispose();
     _mvrv.dispose();
     _stablecoins.dispose();
+    _holders.dispose();
     _icons.dispose();
     super.dispose();
   }
@@ -179,6 +192,7 @@ class _FinChartAppState extends State<FinChartApp> {
             monitor: _monitor,
             mvrv: _mvrv,
             stablecoins: _stablecoins,
+            holders: _holders,
             icons: _icons,
           ),
         AlertsRoute() => AlertsScreen(state: _state, monitor: _monitor),

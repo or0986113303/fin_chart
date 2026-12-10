@@ -6,6 +6,7 @@
 import 'package:integration_test/integration_test.dart';
 
 import 'src/app_groups.dart';
+import 'src/holder_groups.dart';
 import 'src/icon_groups.dart';
 import 'src/manifest.dart';
 import 'src/market_groups.dart';
@@ -24,5 +25,6 @@ void main() {
   bybitGroups();
   hyperliquidGroups();
   coinbaseGroups();
+  holderGroups();
   appGroups();
 }

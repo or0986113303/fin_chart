@@ -1,0 +1,354 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:fin_chart/app.dart';
+import 'package:fin_chart/data/settings_store.dart';
+import 'package:fin_chart/indicators/holder_supply.dart';
+import 'package:fin_chart/l10n/app_strings_en.dart';
+import 'package:fin_chart/l10n/app_strings_zh_hant.dart';
+import 'package:fin_chart/models/app_language.dart';
+import 'package:fin_chart/models/holder_supply.dart';
+import 'package:fin_chart/models/holder_supply_config.dart';
+import 'package:fin_chart/models/indicator_setup.dart';
+import 'package:fin_chart/models/listing.dart';
+import 'package:fin_chart/models/rsi_config.dart';
+import 'package:fin_chart/models/volume_config.dart';
+import 'package:fin_chart/state/app_state.dart';
+import 'package:fin_chart/widgets/candle_chart.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/fake_holder_supply_repository.dart';
+import '../support/fake_repository.dart';
+
+/// The holder sub-pane in the app (029 spec US1, P1-P3, SC-002, SC-004,
+/// SC-005).
+void main() {
+  const zh = AppStringsZhHant();
+  const en = AppStringsEn();
+  const btcTime = (HolderCoin.btc, HolderForm.holdingTime);
+  const btcAmount = (HolderCoin.btc, HolderForm.holdingAmount);
+  const ethTime = (HolderCoin.eth, HolderForm.holdingTime);
+
+  /// The fake candles are daily from 2024-01-01 (300 of them, whatever the
+  /// interval); the series cover them and differ per day.
+  final last = DateTime.utc(2024, 11, 15);
+  final series = {
+    btcTime: FakeHolderSupplyRepository.daysOf(HolderForm.holdingTime, last),
+    btcAmount:
+        FakeHolderSupplyRepository.daysOf(HolderForm.holdingAmount, last),
+    ethTime: FakeHolderSupplyRepository.daysOf(HolderForm.holdingTime, last),
+  };
+
+  late FakeHolderSupplyRepository holders;
+
+  setUp(() {
+    holders = FakeHolderSupplyRepository(days: Map.of(series));
+  });
+
+  /// The stored setup with the holder sub-pane on in [form] for each of
+  /// the listing keys [on].
+  Future<AppState> stateWith(
+    List<String> on, {
+    HolderForm form = HolderForm.holdingTime,
+    IndicatorSetup? setup,
+    AppLanguage language = AppLanguage.zhHant,
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      'language': language.tag,
+      for (final key in on)
+        'setup.$key': jsonEncode((setup ??
+                IndicatorSetup.defaults.copyWith(
+                    holders: HolderSupplyConfig(enabled: true, form: form)))
+            .toJson()),
+    });
+    final state = AppState(SettingsStore());
+    await state.load();
+    return state;
+  }
+
+  final painterFinder = find.byWidgetPredicate(
+    (w) => w is CustomPaint && w.painter is CandleChartPainter,
+  );
+
+  CandleChartPainter painter(WidgetTester tester) =>
+      tester.widget<CustomPaint>(painterFinder).painter! as CandleChartPainter;
+
+  CandleChart chart(WidgetTester tester) =>
+      tester.widget<CandleChart>(find.byType(CandleChart));
+
+  HoldersPane? holdersPane(WidgetTester tester) =>
+      chart(tester).subPanes.whereType<HoldersPane>().firstOrNull;
+
+  Future<void> pumpApp(
+    WidgetTester tester,
+    AppState state, {
+    Map<Market, FakeRepository> markets = const {},
+  }) async {
+    await tester.pumpWidget(
+      FinChartApp(
+        state: state,
+        repository: FakeRepository(),
+        markets: markets,
+        holders: holders,
+      ),
+    );
+    await tester.pumpAndSettle();
+  }
+
+  /// Opens the chart of the watchlist row of listing [key].
+  Future<void> openChart(WidgetTester tester, String key) async {
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(ValueKey('row-$key')),
+            matching: find.text(key.split(':').last),
+          )
+          .first,
+    );
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> goBack(WidgetTester tester) async {
+    final context = tester.element(find.byType(CandleChart));
+    await tester.tap(
+        find.byTooltip(MaterialLocalizations.of(context).backButtonTooltip));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> tapKey(WidgetTester tester, Key key) async {
+    await tester.ensureVisible(find.byKey(key));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(key));
+    await tester.pumpAndSettle();
+  }
+
+  /// The pane on screen holds the values of [key]'s series for every
+  /// candle of [interval].
+  void expectAligned(
+    WidgetTester tester,
+    (HolderCoin, HolderForm) key,
+    Duration interval,
+  ) {
+    final candles = painter(tester).candles;
+    final pane = holdersPane(tester)!;
+    final expected = holderSupplyForCandles(candles, interval,
+        HolderSeries(coin: key.$1, form: key.$2, days: series[key]!));
+    expect(pane.values, hasLength(candles.length));
+    expect(pane.values, expected);
+    expect(pane.values.whereType<List<double>>(), isNotEmpty);
+  }
+
+  group('US1: the holding-time lines on a chart', () {
+    testWidgets('BTCUSDT: values of every candle, one request, credited',
+        (tester) async {
+      final state = await stateWith(['BTCUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      final pane = holdersPane(tester)!;
+      expect(pane.status, HoldersPaneStatus.ready);
+      expect(pane.form, HolderForm.holdingTime);
+      expect(pane.intraday, isFalse);
+      expectAligned(tester, btcTime, const Duration(days: 1));
+      // The first candle (2024-01-01) has that day's values.
+      expect(
+          pane.values.first,
+          series[btcTime]!
+              .firstWhere((d) => d.day == DateTime.utc(2024))
+              .values);
+      expect(pane.latest!.day, last);
+      expect(holders.requests.map((r) => (r.coin, r.form)), [btcTime]);
+      expect(find.byKey(const Key('holders-legend-source')), findsOneWidget);
+      expect(find.text(zh.holdersTitle), findsOneWidget);
+    });
+
+    testWidgets(
+        '1h and 1w: the candle day, the whole-day note, the newest '
+        'day of the week (A1, A2)', (tester) async {
+      final state = await stateWith(['BTCUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      await tester.tap(find.text('1h'));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.intraday, isTrue);
+      expectAligned(tester, btcTime, const Duration(hours: 1));
+      await tester.tap(find.text('1w'));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.intraday, isFalse);
+      expectAligned(tester, btcTime, const Duration(days: 7));
+      expect(holders.requests, hasLength(1), reason: 'one load per run');
+    });
+
+    testWidgets('ETHUSDT and a BTC pair of another market (P2, SC-005)',
+        (tester) async {
+      const bybit = 'bybit-spot:BTCUSDT';
+      final state = await stateWith(['BTCUSDT', 'ETHUSDT', bybit]);
+      await state.addSymbol(bybit);
+      await pumpApp(tester, state,
+          markets: {Listing.parse(bybit)!.market: FakeRepository()});
+
+      await openChart(tester, 'ETHUSDT');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expectAligned(tester, ethTime, const Duration(days: 1));
+      await goBack(tester);
+
+      await openChart(tester, 'BTCUSDT');
+      expectAligned(tester, btcTime, const Duration(days: 1));
+      await goBack(tester);
+      await openChart(tester, bybit);
+      expectAligned(tester, btcTime, const Duration(days: 1));
+      expect(holders.requests.map((r) => (r.coin, r.form)), [ethTime, btcTime],
+          reason: 'one load per series, shared by every chart');
+    });
+
+    testWidgets('a second chart shares the running load (SC-005)',
+        (tester) async {
+      holders.gates[btcTime] = Completer<void>();
+      const bybit = 'bybit-spot:BTCUSDT';
+      final state = await stateWith(['BTCUSDT', bybit]);
+      await state.addSymbol(bybit);
+      await pumpApp(tester, state,
+          markets: {Listing.parse(bybit)!.market: FakeRepository()});
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.loading);
+      expect(painter(tester).candles, isNotEmpty, reason: 'L1');
+      await goBack(tester);
+      await openChart(tester, bybit);
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.loading);
+      holders.gates[btcTime]!.complete();
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(holders.requests, hasLength(1));
+    });
+
+    testWidgets(
+        'off: the chart is as before and nothing is requested '
+        '(SC-004)', (tester) async {
+      final state = await stateWith(
+        ['BTCUSDT'],
+        setup: IndicatorSetup.defaults.copyWith(
+          volume: const VolumeConfig(enabled: true),
+          rsi: const RsiConfig(enabled: true),
+        ),
+      );
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester), isNull);
+      expect([for (final p in chart(tester).subPanes) p.runtimeType],
+          [VolumePane, RsiPane]);
+      expect(holders.requests, isEmpty);
+    });
+
+    testWidgets('a failure offers a retry; a tap loads the lines (L2)',
+        (tester) async {
+      holders.errors[btcTime] = Exception('offline');
+      final state = await stateWith(['BTCUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.unavailable);
+      holders.errors.remove(btcTime);
+      await tester.tap(find.byKey(const Key('holders-retry')));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(holders.requests, hasLength(2));
+    });
+  });
+
+  group('the switch and the form (P1-P3, SC-002)', () {
+    testWidgets('two taps turn it on; the form switches and is kept',
+        (tester) async {
+      final state = await stateWith(const []);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester), isNull);
+
+      // Tap 1: the indicators button; tap 2: the switch.
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('holders-form')), findsNothing,
+          reason: 'the form shows only while on');
+      await tapKey(tester, const Key('holders-switch'));
+      expect(state.setupFor('BTCUSDT').holders.enabled, isTrue);
+      expect(holdersPane(tester)?.status, HoldersPaneStatus.ready,
+          reason: 'at once, behind the sheet');
+
+      await tapKey(tester, const Key('holders-form-amount'));
+      expect(state.setupFor('BTCUSDT').holders.form, HolderForm.holdingAmount);
+      expect(holdersPane(tester)!.form, HolderForm.holdingAmount);
+      expect(holdersPane(tester)!.values.whereType<List<double>>().first,
+          hasLength(5));
+      expect(
+          holders.requests.map((r) => (r.coin, r.form)), [btcTime, btcAmount]);
+      await tapKey(tester, const Key('holders-form-time'));
+      expect(holdersPane(tester)!.form, HolderForm.holdingTime);
+      expect(holders.requests, hasLength(2), reason: 'kept for the run');
+      await tapKey(tester, const Key('holders-form-amount'));
+
+      // Restart: kept for BTCUSDT only.
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      expect(
+          restarted.setupFor('BTCUSDT').holders,
+          const HolderSupplyConfig(
+              enabled: true, form: HolderForm.holdingAmount));
+      expect(restarted.setupFor('ETHUSDT').holders, const HolderSupplyConfig());
+    });
+
+    testWidgets('ETH: the wallet-size form is disabled with a note (P3)',
+        (tester) async {
+      final state = await stateWith(['ETHUSDT'], language: AppLanguage.en);
+      await pumpApp(tester, state);
+      await openChart(tester, 'ETHUSDT');
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('holders-form')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.holdersBtcOnly), findsOneWidget);
+      await tester.tap(find.byKey(const Key('holders-form-amount')));
+      await tester.pumpAndSettle();
+      expect(state.setupFor('ETHUSDT').holders.form, HolderForm.holdingTime);
+      expect(holdersPane(tester)!.form, HolderForm.holdingTime);
+    });
+
+    testWidgets(
+        'ETH with a balance form from make default shows the holding '
+        'time', (tester) async {
+      final state =
+          await stateWith(['ETHUSDT'], form: HolderForm.holdingAmount);
+      await pumpApp(tester, state);
+      await openChart(tester, 'ETHUSDT');
+      expect(holdersPane(tester)!.form, HolderForm.holdingTime);
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(holders.requests.map((r) => (r.coin, r.form)), [ethTime]);
+    });
+
+    testWidgets('another coin: the switch is disabled with a note (P2)',
+        (tester) async {
+      final state = await stateWith(const [], language: AppLanguage.en);
+      await state.addSymbol('SOLUSDT');
+      await pumpApp(tester, state);
+      await openChart(tester, 'SOLUSDT');
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('holders-switch')));
+      await tester.pumpAndSettle();
+      expect(find.text(en.holdersUnsupported), findsOneWidget);
+      await tester.tap(find.byKey(const Key('holders-switch')));
+      await tester.pumpAndSettle();
+      expect(state.setupFor('SOLUSDT').holders.enabled, isFalse);
+      expect(holders.requests, isEmpty);
+    });
+
+    testWidgets('the switch row in both languages', (tester) async {
+      final state = await stateWith(const []);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byKey(const Key('holders-switch')));
+      expect(find.text(zh.holdersTitle), findsWidgets);
+      expect(find.text(zh.holdersHint), findsOneWidget);
+    });
+  });
+}

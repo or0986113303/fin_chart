@@ -19,6 +19,11 @@ research used 5 of the day's 15 (one in the earlier hour by another session of t
   Limits per address: 10 requests per hour, 15 per day (`X-RateLimit-*` headers; 429 above). History on the free plan:
   the last four years. `Access-Control-Allow-Origin: *`, so the web build can call it. `?startday=yyyy-MM-dd` returns only
   that day onward; `/last` the newest row. Attribution is required by the free terms (021 research).
+  Recorded for T001 on 2026-12-10 (`?startday=2026-10-11`, 9 requests, 6 of the day left): every BTC series 59 days up
+  to 2026-12-08; both ETH series 54 days up to 2026-12-03, with no `"delayed"` rows (with `startday` the free plan
+  leaves the last 7 days out instead), so the parser accepts `delayed` but never needs it. Value fields of the balance
+  series: `coinsAddr1btc`, `coinsAddr10to1btc`, `coinsAddr100to10btc`, `coinsAddr1Kto100btc`, `coinsAddr10Kto1Kbtc`,
+  `coinsAddr10Kbtc`; `unixTs` is a string in the BTC series and a number in the ETH series.
 - **Rationale**: the only keyless source found with the right series (owner rule from 021: keyless only, even with low
   limits and a shorter history). Coin Metrics Community (already used for MVRV Z and stablecoins) was checked again on
   2026-12-09: for `btc` and `eth` it has `SplyCur` and `AdrBalCnt` but no active-supply (`SplyAct*`) or
@@ -93,8 +98,10 @@ research used 5 of the day's 15 (one in the earlier hour by another session of t
 ## D9. Integration test
 
 - **Decision**: the new repository is a thin wrapper around HTTP; its integration group `holders` runs on the web only
-  (021 owner decision) with one request per run: `hodl-waves-supply/last`, parsed and checked (13 bands, a day in the
-  last week), plus a negative control (a recorded answer with a band removed fails parsing). Unit tests run on answers
+  (021 owner decision) with one request per run: `BGeometricsRepository.fetchDays()` for BTC by holding time from seven
+  days back (`hodl-waves-supply?startday=`), so the wrapper's own HTTP path runs, parsed and checked (13 bands, a day in
+  the last week), plus a negative control on that answer's body, kept by a recording client (a band removed fails
+  parsing). Changed during T022 from `/last`, which would have bypassed the wrapper. Unit tests run on answers
   recorded once into `test/data/fixtures/` (a full `hodl-waves-supply`, the six `coins-addr` series and the two ETH
   series, recorded during implementation within the daily budget).
 - **Quota**: every run of `scripts/check.sh` (each phase, each commit) spends one request of the day's 15 through this

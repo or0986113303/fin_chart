@@ -52,12 +52,12 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 **Purpose**: Recorded answers of the source, the base of every parser test
 
-- [ ] T001 First thing on a day with the quota unused (or on a day of its own), record answers of the source into
+- [x] T001 First thing on a day with the quota unused (or on a day of its own), record answers of the source into
   test/data/fixtures/ with `curl` (9 requests, research D9), each with
   `?startday=` about 60 days back to keep them small: `bgeometrics_hodl_waves.json`, the six
   `bgeometrics_coins_addr_<band>.json` (`1`, `10-1`, `100-10`, `1K-100`, `10K-1K`, `10K`), `bgeometrics_eth_active_1y.json`,
   `bgeometrics_eth_supply.json`; note the date, the request count and the remaining quota in the session log draft
-- [ ] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [x] T002 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---
@@ -111,39 +111,40 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T013 [P] [US1] Parser tests in test/data/bgeometrics_repository_test.dart on the T001 fixtures: `parseHodlWaves()`
+- [X] T013 [P] [US1] Parser tests in test/data/bgeometrics_repository_test.dart on the T001 fixtures: `parseHodlWaves()`
   (every recorded day equals the sums of research D2 on the raw bands, SC-001, V1), `parseSingleSeries()` (decimal
   strings and numbers, `delayed` / `message` ignored), `combineEthHoldingTime()` (V3); requests with `MockClient`
   (paths, `startday`, no token), errors (network, 4xx, 429 as `MarketDataException.status`, a body that is not a list)
-- [ ] T014 [P] [US1] Feed tests in test/state/holders_feed_test.dart (memory only for now): `ensure()` loads once, a
+- [X] T014 [P] [US1] Feed tests in test/state/holders_feed_test.dart (memory only for now): `ensure()` loads once, a
   running load is shared, `stateOf()` loading / ready / failed, `retry()`, no repository = failed without requests
-- [ ] T015 [P] [US1] Pane tests in test/widget/holders_pane_test.dart: two lines in the group colours, broken at gaps,
+- [X] T015 [P] [US1] Pane tests in test/widget/holders_pane_test.dart: two lines in the group colours, broken at gaps,
   axis from `holderAxisRange()`, legend with and without the crosshair (A4, V4 `formatVolume()`), daily note (A1), the
   source credit (L5), both languages
-- [ ] T016 [P] [US1] Flow tests in test/widget/holders_flow_test.dart: `holders-switch` on BTCUSDT in two taps (SC-002,
+- [X] T016 [P] [US1] Flow tests in test/widget/holders_flow_test.dart: `holders-switch` on BTCUSDT in two taps (SC-002,
   P1), values per candle on 1d / 1w / 1h, ETHUSDT and a BTC pair on another market (P2), several charts share one load
   (SC-005), switch off = nothing requested and the chart as before (SC-004)
 
 ### Implementation for User Story 1
 
-- [ ] T017 [US1] lib/data/bgeometrics_repository.dart: `BGeometricsRepository` (holding time for BTC and ETH, research
+- [X] T017 [US1] lib/data/bgeometrics_repository.dart: `BGeometricsRepository` (holding time for BTC and ETH, research
   D1, D2) and the pure parsers of data-model.md "Parsing" used so far; T013 passes
-- [ ] T018 [US1] lib/state/holders_feed.dart: `HoldersFeed` with `ensure()`, `retry()`, `stateOf()` (data-model.md
+- [X] T018 [US1] lib/state/holders_feed.dart: `HoldersFeed` with `ensure()`, `retry()`, `stateOf()` (data-model.md
   `HoldersFeed.ensure`, `HoldersFeed.stateOf`), memory only; T014 passes
-- [ ] T019 [US1] `HoldersPane` (data-model.md `HoldersPane.values`, `HoldersPane.groups`, `HoldersPane.status`,
+- [X] T019 [US1] `HoldersPane` (data-model.md `HoldersPane.values`, `HoldersPane.groups`, `HoldersPane.status`,
   `HoldersPane.latest`, `HoldersPane.dayNote`, `HoldersPane.onRetry`), `SubPane.pane` → `ChartPane.holders`, `_paintHolders()`, and
   the `_range()`, `_drawAxisLabels()`, painting switch and `_SubPaneLegend` branches in lib/widgets/candle_chart.dart
   (one edit per message); T015 passes
-- [ ] T020 [US1] `FinChartApp` owns `HoldersFeed` (optional `holders` repository; lib/main.dart passes
+- [X] T020 [US1] `FinChartApp` owns `HoldersFeed` (optional `holders` repository; lib/main.dart passes
   `BGeometricsRepository()`), `ChartScreen._ensureHolders()` at the moments of `_ensureMvrv()` and `HoldersPane` in
   `_subPane()` in lib/app.dart, lib/main.dart, lib/screens/chart_screen.dart
-- [ ] T021 [US1] `holders-switch` and the form buttons (`holders-form-time`, `holders-form-amount`) after the stablecoin
+- [X] T021 [US1] `holders-switch` and the form buttons (`holders-form-time`, `holders-form-amount`) after the stablecoin
   switch in lib/widgets/indicator_sheet.dart; T016 passes
-- [ ] T022 [US1] Integration group `holders` (web only) in integration_test/src/onchain_groups.dart and
-  integration_test/src/manifest.dart: one real `hodl-waves-supply/last` request parsed (13 bands, a day within the last
-  week) and a negative control (a recorded row with a band removed is left out); a 429 fails the case with "quota
-  exhausted", the remaining count and the reset time (never a skip or a pass), research D9
-- [ ] T023 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T022 [US1] Integration group `holders` (web only) in integration_test/src/holder_groups.dart and
+  integration_test/src/manifest.dart: one real request through `BGeometricsRepository.fetchDays()` (BTC holding time
+  from seven days back, every row with its 13 bands, a day within the last week, plausible sums) and a negative control
+  on the same answer's recorded body (a band removed leaves no row); a 429 fails the case with "quota exhausted", the
+  remaining count and the reset time (never a skip or a pass), research D9
+- [X] T023 [US1] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 **Checkpoint**: the holding-time form works for BTC and ETH
@@ -158,18 +159,18 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 ### Tests for User Story 2
 
-- [ ] T024 [P] [US2] Parser tests in test/data/bgeometrics_repository_test.dart: `combineBalanceBands()` on the six
+- [X] T024 [P] [US2] Parser tests in test/data/bgeometrics_repository_test.dart: `combineBalanceBands()` on the six
   fixtures (V2: days all six have, the last two summed), the six requests of a load
-- [ ] T025 [P] [US2] Flow tests in test/widget/holders_flow_test.dart: form switch redraws at once and is kept per symbol;
+- [X] T025 [P] [US2] Flow tests in test/widget/holders_flow_test.dart: form switch redraws at once and is kept per symbol;
   five lines in their colours; on ETHUSDT `holders-form-amount` disabled with `holdersBtcOnly` while the time form
   works (P3, US2 s3)
 
 ### Implementation for User Story 2
 
-- [ ] T026 [US2] BTC balance form in lib/data/bgeometrics_repository.dart (research D3); T024 passes
-- [ ] T027 [US2] Five-group legend and colours in lib/widgets/candle_chart.dart and the ETH rule in
+- [X] T026 [US2] BTC balance form in lib/data/bgeometrics_repository.dart (research D3); T024 passes
+- [X] T027 [US2] Five-group legend and colours in lib/widgets/candle_chart.dart and the ETH rule in
   lib/widgets/indicator_sheet.dart (data-model.md `HolderCoin.supports`); T025 passes
-- [ ] T028 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T028 [US2] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 ---
