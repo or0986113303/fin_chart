@@ -1345,3 +1345,35 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    group `holders` (from then on every `scripts/check.sh` spends one request; a 429 fails as "quota exhausted").
 3. US2-US4, performance, documents; owner to review the Traditional Chinese names (`holdersTitle`,
    `holdersFormTime`, `holdersFormAmount` in `AppStringsZhHant`).
+
+## 2026-12-10 Holder supply sub-pane, US1-US3 (029, in progress)
+
+**Done**
+- T001: nine BGeometrics answers recorded into `test/data/fixtures/bgeometrics_*.json` (`?startday=2026-10-11`, 9
+  requests). BTC series reach 2026-12-08; both ETH series stop at 2026-12-03 with no `delayed` rows (the free plan
+  leaves the last 7 days out when `startday` is given); `unixTs` is a string for BTC and a number for ETH (research D1).
+- US1 and US2 (T013-T028, `3f20fc9`): `BGeometricsRepository` and its pure parsers (V1-V3 checked day by day on the
+  fixtures; a 429 names the exhausted quota), `HoldersFeed` (memory only), `HoldersPane` in `candle_chart.dart`, the
+  wiring in `FinChartApp`, `main.dart` and `ChartScreen`, the switch and form buttons in the indicator sheet (disabled
+  for other coins; the balance form disabled on ETH, and an ETH setup holding it from "make default" shows the holding
+  time). Web integration group `holders` (one request per run, negative control); the 014 wrapper table and
+  `integration_manifest_test.dart` gained it (two assertions: the group set and the table length 14 -> 15).
+- US3 (T029-T031, `2c5f5f8`): flow tests for the pane order, reset, make default and pane heights; no code change.
+- Pushed; no pull request yet.
+
+**Status**
+- `scripts/check.sh` passed every item at T002 and T023 and in both code commits (integration tests included).
+- Two cancelled pre-commits: the source's hourly limit (10) was hit after the 9 fixture requests; this also showed the
+  shared request reporting its failure against the first case after it ended (fixed: each case fails in its own
+  zone) and that a browser cannot read the `X-RateLimit-*` headers (the message says so). Once 017's
+  `watchlist_icons_perf_test` "offline live" measured 1.112 against 1.10 under load; a lone rerun gave 0.974.
+- BGeometrics requests today: about 13 of 15; daily reset at 01:20 UTC.
+- Process slips: three edits used a name before its definition (each caught by the hook and fixed at once), and one
+  message between tool calls was in English.
+
+**Next**
+1. On a fresh-quota day: US4 (T032-T037): stored series, incremental refresh with `startday`, the app-side budget
+   (6 an hour, 12 a day).
+2. Performance (T038-T039), documents (architecture, README, CLAUDE.md, specs index, decision log with the 8 % note
+   for seven sub-panes), format comparison, the handoff note, then the pull request.
+3. Owner: review the Traditional Chinese names (`holdersTitle`, `holdersFormTime`, `holdersFormAmount`).
