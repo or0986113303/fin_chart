@@ -53,6 +53,8 @@ research used 5 of the day's 15 (one in the earlier hour by another session of t
 
 - **Decision** (owner's answer, 2026-12-09): the holding-amount form is offered for BTC only; on an ETH chart the form choice shows the
   amount option disabled with a note that it is available for BTC only. The holding-time form works for both coins.
+- **Implementation note** (T020, T021): a setup copied to ETH by "make default" from a BTC chart can hold the balance
+  form; the ETH chart then shows the holding time and the sheet shows it selected, the stored form unchanged.
 - **Rationale**: BGeometrics has no ETH balance series (its OpenAPI document lists 826 paths; the `eth-*` ones cover
   supply, activity, staking, valuation, fees, never balance bands), and no other keyless source was found (D1).
 - **Alternatives considered**: leaving ETH's amount form "unavailable" permanently (looks like an outage); dropping the

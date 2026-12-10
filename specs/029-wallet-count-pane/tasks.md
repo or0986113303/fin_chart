@@ -181,15 +181,15 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 ### Tests for User Story 3
 
-- [ ] T029 [P] [US3] Flow tests in test/widget/holders_flow_test.dart: a SOL chart shows the switch disabled with
+- [X] T029 [P] [US3] Flow tests in test/widget/holders_flow_test.dart: a SOL chart shows the switch disabled with
   `holdersUnsupported` (P2, FR-007); the pane moves in the pane order; reset and make default (FR-006); its height is
   resizable and kept per kind (028); a restart keeps the switch and form (P4)
 
 ### Implementation for User Story 3
 
-- [ ] T030 [US3] Disabled switch for unsupported coins in lib/widgets/indicator_sheet.dart, and whatever T029 shows
+- [X] T030 [US3] Disabled switch for unsupported coins in lib/widgets/indicator_sheet.dart, and whatever T029 shows
   missing; T029 passes
-- [ ] T031 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T031 [US3] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 ---

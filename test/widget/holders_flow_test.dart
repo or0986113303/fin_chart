@@ -11,6 +11,7 @@ import 'package:fin_chart/models/holder_supply.dart';
 import 'package:fin_chart/models/holder_supply_config.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/listing.dart';
+import 'package:fin_chart/models/pane_order.dart';
 import 'package:fin_chart/models/rsi_config.dart';
 import 'package:fin_chart/models/volume_config.dart';
 import 'package:fin_chart/state/app_state.dart';
@@ -349,6 +350,94 @@ void main() {
       await tester.ensureVisible(find.byKey(const Key('holders-switch')));
       expect(find.text(zh.holdersTitle), findsWidgets);
       expect(find.text(zh.holdersHint), findsOneWidget);
+    });
+  });
+
+  group('US3: order, reset, default, heights (P4, FR-006)', () {
+    testWidgets('moves in the pane order like any sub-pane', (tester) async {
+      final state = await stateWith(
+        ['BTCUSDT'],
+        setup: IndicatorSetup.defaults.copyWith(
+          rsi: const RsiConfig(enabled: true),
+          holders: const HolderSupplyConfig(enabled: true),
+        ),
+      );
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect([for (final p in chart(tester).subPanes) p.runtimeType],
+          [RsiPane, HoldersPane]);
+      expect(state.setupFor('BTCUSDT').paneOrder.last, ChartPane.holders);
+
+      await tester.tap(find.byKey(const Key('indicators-button')));
+      await tester.pumpAndSettle();
+      // Up past the hidden kinds until it is above RSI.
+      for (var i = 0;
+          i < ChartPane.values.length &&
+              chart(tester).subPanes.first is! HoldersPane;
+          i++) {
+        await tapKey(tester, const ValueKey('pane-up-holders'));
+      }
+      expect([for (final p in chart(tester).subPanes) p.runtimeType],
+          [HoldersPane, RsiPane]);
+      final order = state.setupFor('BTCUSDT').paneOrder;
+      expect(order.indexOf(ChartPane.holders),
+          lessThan(order.indexOf(ChartPane.rsi)));
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+    });
+
+    testWidgets(
+        'reset this chart turns it off; make default carries it to a '
+        'chart opened later', (tester) async {
+      final state =
+          await stateWith(['BTCUSDT'], form: HolderForm.holdingAmount);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester)!.form, HolderForm.holdingAmount);
+
+      await state.resetSymbol('BTCUSDT');
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester), isNull);
+      expect(state.setupFor('BTCUSDT').holders, const HolderSupplyConfig());
+
+      await state.setHolders(
+          'BTCUSDT',
+          const HolderSupplyConfig(
+              enabled: true, form: HolderForm.holdingAmount));
+      await state.makeDefault('BTCUSDT');
+      await tester.pumpAndSettle();
+      await goBack(tester);
+      // ETHUSDT has no setup of its own yet: it takes the new default, and
+      // shows the holding time, the form ETH has (P3).
+      await openChart(tester, 'ETHUSDT');
+      expect(state.setupFor('ETHUSDT').holders.enabled, isTrue);
+      expect(holdersPane(tester)!.form, HolderForm.holdingTime);
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+    });
+
+    testWidgets(
+        'its height is resized like any sub-pane and kept for the kind '
+        '(028)', (tester) async {
+      tester.view.physicalSize = const Size(360, 760);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final state = await stateWith(['BTCUSDT', 'ETHUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      final before = painter(tester).frame(tester.getSize(painterFinder));
+      final border = tester.getTopLeft(painterFinder) +
+          Offset(150, before.layout.separators.first);
+      await tester.dragFrom(border, const Offset(0, -60));
+      await tester.pumpAndSettle();
+      final after = painter(tester).frame(tester.getSize(painterFinder));
+      expect(after.layout.subPaneHeight(0),
+          closeTo(before.layout.subPaneHeight(0) + 60, 1));
+      final share = state.paneHeights.shares[ChartPane.holders];
+      expect(share, isNotNull);
+
+      await goBack(tester);
+      await openChart(tester, 'ETHUSDT');
+      expect(holdersPane(tester), isNotNull);
+      expect(painter(tester).subShares!.single, closeTo(share!, 1e-12));
     });
   });
 }

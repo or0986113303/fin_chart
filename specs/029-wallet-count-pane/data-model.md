@@ -99,7 +99,7 @@ optional `http.Client` and base URL for tests.
 | `groups` | labels (from `AppStrings`) and colours |
 | `status` | `HoldersPaneStatus` `ready` / `loading` / `unavailable` / `unsupported` |
 | `latest` | the newest day and its values, for the legend without the crosshair |
-| `dayNote` | `daily` (intraday charts) / null |
+| `intraday` | `bool`: candles shorter than a day, so the legend names the whole day (A1); planned as `dayNote`, a bool is enough with one note |
 | `onRetry` | the legend's retry when `unavailable` (`legendTakesTaps`, as MVRV Z) |
 
 `SubPane.pane` → `ChartPane.holders`. The legend credits BGeometrics (`AppStrings.holdersSource`).
