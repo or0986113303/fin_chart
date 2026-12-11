@@ -440,4 +440,81 @@ void main() {
       expect(painter(tester).subShares!.single, closeTo(share!, 1e-12));
     });
   });
+
+  group('US4: stored days, failures and the budget (L1-L4)', () {
+    testWidgets('a restart shows the stored lines without a request (L3)',
+        (tester) async {
+      // Up to today, so the stored series is not due for a refresh, and
+      // back past the first fake candle (2024-01-01).
+      final now = DateTime.now().toUtc();
+      holders.days[btcTime] = FakeHolderSupplyRepository.daysOf(
+          HolderForm.holdingTime, DateTime.utc(now.year, now.month, now.day),
+          count: 1200);
+      final state = await stateWith(['BTCUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      final shown = holdersPane(tester)!.values;
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(holders.requests, hasLength(1));
+
+      await tester.pumpWidget(const SizedBox());
+      final restarted = AppState(SettingsStore());
+      await restarted.load();
+      await pumpApp(tester, restarted);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(holdersPane(tester)!.values, shown);
+      expect(holders.requests, hasLength(1));
+    });
+
+    testWidgets(
+        'the balance form failing leaves the holding time ready '
+        '(spec Edge Cases)', (tester) async {
+      holders.errors[btcAmount] = Exception('offline');
+      final state = await stateWith(['BTCUSDT']);
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+
+      await state.setHolders(
+          'BTCUSDT',
+          const HolderSupplyConfig(
+              enabled: true, form: HolderForm.holdingAmount));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.unavailable);
+      expect(find.byKey(const Key('holders-retry')), findsOneWidget);
+
+      await state.setHolders(
+          'BTCUSDT', const HolderSupplyConfig(enabled: true));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.ready);
+      expect(
+          holders.requests.map((r) => (r.coin, r.form)), [btcTime, btcAmount]);
+    });
+
+    testWidgets('over the budget: unavailable, nothing requested (L4)',
+        (tester) async {
+      final state = await stateWith(['BTCUSDT']);
+      final now = DateTime.now().toUtc();
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString(
+        'holdersRequests',
+        jsonEncode({
+          'v': 1,
+          't': [
+            for (var i = 0; i < 6; i++)
+              now.subtract(Duration(minutes: i)).millisecondsSinceEpoch,
+          ],
+        }),
+      );
+      await pumpApp(tester, state);
+      await openChart(tester, 'BTCUSDT');
+      expect(painter(tester).candles, isNotEmpty, reason: 'L1');
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.unavailable);
+      await tester.tap(find.byKey(const Key('holders-retry')));
+      await tester.pumpAndSettle();
+      expect(holdersPane(tester)!.status, HoldersPaneStatus.unavailable);
+      expect(holders.requests, isEmpty);
+    });
+  });
 }

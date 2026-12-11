@@ -28,6 +28,14 @@ class FakeHolderSupplyRepository implements HolderSupplyRepository {
   int requestsOf(HolderCoin coin, HolderForm form) =>
       requests.where((r) => r.coin == coin && r.form == form).length;
 
+  /// What [requestCount] reports per coin and form (missing: 1), so tests
+  /// of the budget can give the source's real counts.
+  final Map<(HolderCoin, HolderForm), int> costs = {};
+
+  @override
+  int requestCount(HolderCoin coin, HolderForm form) =>
+      costs[(coin, form)] ?? 1;
+
   /// [count] days ending at [last], values derived from the day so every
   /// day differs: group k holds `1e6 * (k + 1) + day of year`.
   static List<HolderDay> daysOf(

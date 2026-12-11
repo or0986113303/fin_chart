@@ -12,4 +12,8 @@ abstract interface class HolderSupplyRepository {
     HolderForm form, {
     DateTime? from,
   });
+
+  /// The number of requests one `fetchDays()` of [coin] in [form] makes,
+  /// counted by `HoldersFeed`'s budget (029 research D5).
+  int requestCount(HolderCoin coin, HolderForm form);
 }

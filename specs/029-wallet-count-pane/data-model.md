@@ -64,8 +64,9 @@ orders get it appended by `parsePaneOrder()`).
 ## HolderSupplyRepository (new interface, `lib/data/holder_supply_repository.dart`)
 
 `Future<List<HolderDay>> fetchDays(HolderCoin coin, HolderForm form, {DateTime? from})`; errors as
-`MarketDataException` (a 429 as `.status(429, ...)`). `BGeometricsRepository` implements it (research D1) with an
-optional `http.Client` and base URL for tests.
+`MarketDataException` (a 429 as `.status(429, ...)`). `int requestCount(HolderCoin coin, HolderForm form)`: the requests
+one `fetchDays()` makes (1 BTC by time, 6 BTC by balance, 2 ETH; added in US4 so the feed's budget needs no knowledge of
+the source). `BGeometricsRepository` implements it (research D1) with an optional `http.Client` and base URL for tests.
 
 ## HoldersFeed (new, `lib/state/holders_feed.dart`, app-wide, owned by `FinChartApp`)
 
@@ -74,7 +75,8 @@ optional `http.Client` and base URL for tests.
 | `ensure(HolderCoin coin, HolderForm form)` | never awaited: memory, else the stored series, then a load when the newest day is older than expected (yesterday for BTC, eight days ago for ETH) and the last try for that series was ≥ 1 h ago and the budget allows; a running load is shared |
 | `retry(coin, form)` | loads again now (within the budget) |
 | `stateOf(coin, form)` | sealed `HoldersState`: `HoldersLoading`, `HoldersReady(series)` (kept while a refresh runs or fails), `HoldersFailed(error)` (no series) |
-| budget | at most `budgetPerHour` 6 and `budgetPerDay` 12 requests, counted with stored timestamps (`holdersRequests`); a load needing more than what is left fails without requesting |
+| budget | at most `budgetPerHour` 6 and `budgetPerDay` 12 requests, counted with stored timestamps (`holdersRequests`; a time in the future or a day old is dropped); a load needing more than its `requestCount()` of what is left fails with `HoldersFeed.budgetUsed` without requesting; a request that fails still counts |
+| refresh | from the newest stored day minus `overlap` 7 (`?startday=`), merged with `HolderSeries.merge()` and stored |
 | injectable | repository (null = none: every state failed, nothing requested), store, `now` |
 
 ## SettingsStore (changed)

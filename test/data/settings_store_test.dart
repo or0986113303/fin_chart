@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fin_chart/data/settings_store.dart';
 import 'package:fin_chart/models/alert.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/models/holder_supply.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/macd_config.dart';
@@ -662,6 +663,105 @@ void main() {
       expect(await store.saveCoinIconMisses({}), isFalse);
       expect(await store.loadCoinIcon('BTC'), isNull);
       expect(await store.loadCoinIconMisses(), isEmpty);
+    });
+  });
+
+  group('holder supply (029)', () {
+    final series = HolderSeries(
+      coin: HolderCoin.btc,
+      form: HolderForm.holdingTime,
+      days: [
+        HolderDay(DateTime.utc(2026, 12, 7), const [14180000.5, 5742000.25]),
+        HolderDay(DateTime.utc(2026, 12, 8), const [14180396.8, 5742351.9]),
+      ],
+    );
+
+    test('a series round-trips under holders.<coin>.<form>', () async {
+      expect(await SettingsStore().saveHolderSeries(series), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('holders.btc.holdingTime')!), {
+        'v': 1,
+        'coin': 'btc',
+        'form': 'holdingTime',
+        'days': [
+          ['2026-12-07', 14180000.5, 5742000.25],
+          ['2026-12-08', 14180396.8, 5742351.9],
+        ],
+      });
+      expect(
+        await SettingsStore()
+            .loadHolderSeries(HolderCoin.btc, HolderForm.holdingTime),
+        series,
+      );
+      expect(
+        await SettingsStore()
+            .loadHolderSeries(HolderCoin.btc, HolderForm.holdingAmount),
+        isNull,
+      );
+    });
+
+    test('unreadable or mismatched series read as null', () async {
+      for (final Object value in [
+        'not json',
+        '[]',
+        '{"v":2,"coin":"btc","form":"holdingTime","days":[]}',
+        // Another coin or form than the key names.
+        '{"v":1,"coin":"eth","form":"holdingTime","days":[]}',
+        '{"v":1,"coin":"btc","form":"holdingAmount","days":[]}',
+        7,
+      ]) {
+        SharedPreferences.setMockInitialValues(
+            {'holders.btc.holdingTime': value});
+        expect(
+          await SettingsStore()
+              .loadHolderSeries(HolderCoin.btc, HolderForm.holdingTime),
+          isNull,
+          reason: '$value',
+        );
+      }
+    });
+
+    test('request times round-trip as UTC ms under holdersRequests', () async {
+      final times = [
+        DateTime.utc(2026, 12, 11, 1, 30),
+        DateTime.utc(2026, 12, 11, 2, 45, 10),
+      ];
+      expect(await SettingsStore().saveHolderRequests(times), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('holdersRequests')!), {
+        'v': 1,
+        't': [for (final t in times) t.millisecondsSinceEpoch],
+      });
+      expect(await SettingsStore().loadHolderRequests(), times);
+      expect((await SettingsStore().loadHolderRequests()).first.isUtc, isTrue);
+    });
+
+    test('unreadable request times read as empty; bad entries left out',
+        () async {
+      expect(await SettingsStore().loadHolderRequests(), isEmpty);
+      for (final Object value in ['x', '{"v":2,"t":[1]}', '{"v":1}', 3]) {
+        SharedPreferences.setMockInitialValues({'holdersRequests': value});
+        expect(await SettingsStore().loadHolderRequests(), isEmpty,
+            reason: '$value');
+      }
+      SharedPreferences.setMockInitialValues(
+          {'holdersRequests': '{"v":1,"t":[1000,"soon",2.5,2000]}'});
+      expect(await SettingsStore().loadHolderRequests(), [
+        DateTime.fromMillisecondsSinceEpoch(1000, isUtc: true),
+        DateTime.fromMillisecondsSinceEpoch(2000, isUtc: true),
+      ]);
+    });
+
+    test('a failing storage returns false and reads nothing', () async {
+      final store =
+          SettingsStore(preferences: () async => _BrokenPreferences());
+      expect(await store.saveHolderSeries(series), isFalse);
+      expect(await store.saveHolderRequests([DateTime.utc(2026)]), isFalse);
+      expect(
+        await store.loadHolderSeries(HolderCoin.btc, HolderForm.holdingTime),
+        isNull,
+      );
+      expect(await store.loadHolderRequests(), isEmpty);
     });
   });
 }

@@ -44,6 +44,9 @@ class BGeometricsRepository implements HolderSupplyRepository {
       };
 
   @override
+  int requestCount(HolderCoin coin, HolderForm form) => requestsOf(coin, form);
+
+  @override
   Future<List<HolderDay>> fetchDays(
     HolderCoin coin,
     HolderForm form, {

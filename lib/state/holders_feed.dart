@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 
 import '../data/holder_supply_repository.dart';
 import '../data/market_repository.dart';
+import '../data/settings_store.dart';
 import '../models/holder_supply.dart';
 
 /// One series of the holder feed as it stands (029 data-model.md
@@ -30,28 +31,53 @@ final class HoldersFailed extends HoldersState {
 }
 
 /// The daily holder supply for the whole app (029 research D5), one series
-/// per coin and form, shared by every chart. A series is loaded only when a
-/// chart asks for it (`ensure()`); a failed load is tried again by
-/// `ensure()` only after [retryAfter], or at once by `retry()`.
+/// per coin and form, shared by every chart.
+///
+/// A series is loaded only when a chart asks for it (`ensure()`): the stored
+/// days first (`holders.<coin>.<form>`), then the source when the newest day
+/// is older than expected (yesterday for BTC, eight days ago for ETH) and
+/// the last try was at least [retryAfter] ago, from the newest day minus
+/// [overlap]; `retry()` asks at once. Every request counts against
+/// [budgetPerHour] and [budgetPerDay] for the whole app, stored with
+/// `holdersRequests`, so a restart keeps counting.
 class HoldersFeed extends ChangeNotifier {
-  HoldersFeed({HolderSupplyRepository? repository, DateTime Function()? now})
-      : _repository = repository,
+  HoldersFeed({
+    HolderSupplyRepository? repository,
+    SettingsStore? store,
+    DateTime Function()? now,
+  })  : _repository = repository,
+        _store = store ?? SettingsStore(),
         _now = now ?? DateTime.now;
 
   final HolderSupplyRepository? _repository;
+  final SettingsStore _store;
   final DateTime Function() _now;
 
-  /// The least time between loads of a series that failed.
+  /// The least time between two loads of a series by `ensure()`.
   static const Duration retryAfter = Duration(hours: 1);
+
+  /// How far before the newest stored day a refresh starts, so days the
+  /// source revised are taken again.
+  static const int overlap = 7;
+
+  /// Requests the app makes at most within an hour and within a day.
+  static const int budgetPerHour = 6;
+  static const int budgetPerDay = 12;
 
   /// The error of every series when the app has no holder source.
   static const MarketDataException noSource =
       MarketDataException.network('no holder source');
 
+  /// The error of a load the budget leaves no room for (nothing requested).
+  static const MarketDataException budgetUsed =
+      MarketDataException.network('holder request budget used');
+
   final Map<(HolderCoin, HolderForm), HolderSeries> _series = {};
   final Map<(HolderCoin, HolderForm), Object> _errors = {};
   final Map<(HolderCoin, HolderForm), DateTime> _attemptedAt = {};
   final Map<(HolderCoin, HolderForm), Future<void>> _inFlight = {};
+  final Set<(HolderCoin, HolderForm)> _restored = {};
+  Future<List<DateTime>>? _requestTimes;
   bool _disposed = false;
 
   /// The state of [coin] in [form].
@@ -69,52 +95,104 @@ class HoldersFeed extends ChangeNotifier {
     return const HoldersLoading();
   }
 
-  /// Loads [coin] in [form] when there is no series yet and no load failed
-  /// within [retryAfter]; shares a load in flight. Never needs awaiting.
-  Future<void> ensure(HolderCoin coin, HolderForm form) {
+  /// Shows the stored days of [coin] in [form] and refreshes them when due
+  /// (see the class); shares a load in flight. Never needs awaiting.
+  Future<void> ensure(HolderCoin coin, HolderForm form) =>
+      _run(coin, form, force: false);
+
+  /// Loads [coin] in [form] now, within the budget; shares a load in flight.
+  Future<void> retry(HolderCoin coin, HolderForm form) =>
+      _run(coin, form, force: true);
+
+  Future<void> _run(HolderCoin coin, HolderForm form, {required bool force}) {
+    final repository = _repository;
     final key = (coin, form);
-    if (_repository == null || !coin.supports(form)) {
+    if (repository == null || !coin.supports(form)) {
       return Future.value();
     }
     if (_inFlight[key] case final running?) {
       return running;
     }
-    final attempted = _attemptedAt[key];
-    if (_series.containsKey(key) ||
-        (attempted != null &&
-            _now().toUtc().difference(attempted) < retryAfter)) {
+    if (!force && _restored.contains(key) && !_due(coin, form)) {
       return Future.value();
     }
-    return _load(coin, form);
-  }
-
-  /// Loads [coin] in [form] now; shares a load in flight.
-  Future<void> retry(HolderCoin coin, HolderForm form) {
-    if (_repository == null || !coin.supports(form)) {
-      return Future.value();
-    }
-    return _inFlight[(coin, form)] ?? _load(coin, form);
-  }
-
-  Future<void> _load(HolderCoin coin, HolderForm form) {
-    final repository = _repository!;
-    final key = (coin, form);
-    final load = () async {
+    final run = () async {
       try {
-        final days = await repository.fetchDays(coin, form);
-        _series[key] = HolderSeries(coin: coin, form: form, days: days);
-        _errors.remove(key);
-      } on Object catch (e) {
-        _errors[key] = e;
+        if (_restored.add(key)) {
+          final stored = await _store.loadHolderSeries(coin, form);
+          if (stored != null && !_series.containsKey(key)) {
+            _series[key] = stored;
+            _changed();
+          }
+          if (!force && !_due(coin, form)) {
+            return;
+          }
+        }
+        await _fetch(repository, coin, form);
       } finally {
-        _attemptedAt[key] = _now().toUtc();
         _inFlight.remove(key);
+        _changed();
       }
-      _changed();
     }();
-    _inFlight[key] = load;
+    _inFlight[key] = run;
     _changed();
-    return load;
+    return run;
+  }
+
+  /// Whether `ensure()` asks the source for [coin] in [form]: no series or
+  /// one older than expected, and no try within [retryAfter].
+  bool _due(HolderCoin coin, HolderForm form) {
+    final now = _now().toUtc();
+    final attempted = _attemptedAt[(coin, form)];
+    if (attempted != null && now.difference(attempted) < retryAfter) {
+      return false;
+    }
+    final latest = _series[(coin, form)]?.latest;
+    final lag = coin == HolderCoin.btc ? 1 : 8;
+    return latest == null ||
+        latest.day.isBefore(DateTime.utc(now.year, now.month, now.day - lag));
+  }
+
+  Future<void> _fetch(
+    HolderSupplyRepository repository,
+    HolderCoin coin,
+    HolderForm form,
+  ) async {
+    final key = (coin, form);
+    final now = _now().toUtc();
+    _attemptedAt[key] = now;
+    final cost = repository.requestCount(coin, form);
+    final times = await (_requestTimes ??= _store.loadHolderRequests());
+    times.removeWhere(
+      (t) => t.isAfter(now) || now.difference(t) >= const Duration(days: 1),
+    );
+    final lastHour =
+        times.where((t) => now.difference(t) < const Duration(hours: 1)).length;
+    if (lastHour + cost > budgetPerHour || times.length + cost > budgetPerDay) {
+      _errors[key] = budgetUsed;
+      return;
+    }
+    times.addAll(List.filled(cost, now));
+    await _store.saveHolderRequests(List.of(times));
+    final series = _series[key];
+    final newest = series?.latest?.day;
+    try {
+      final days = await repository.fetchDays(
+        coin,
+        form,
+        from: newest == null
+            ? null
+            : DateTime.utc(newest.year, newest.month, newest.day - overlap),
+      );
+      final merged = series == null
+          ? HolderSeries(coin: coin, form: form, days: days)
+          : series.merge(days);
+      _series[key] = merged;
+      _errors.remove(key);
+      await _store.saveHolderSeries(merged);
+    } on Object catch (e) {
+      _errors[key] = e;
+    }
   }
 
   void _changed() {

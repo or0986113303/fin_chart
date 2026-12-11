@@ -200,24 +200,24 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 ### Tests for User Story 4
 
-- [ ] T032 [P] [US4] Store tests in test/data/settings_store_test.dart: `holders.<coin>.<form>` and `holdersRequests`
+- [X] T032 [P] [US4] Store tests in test/data/settings_store_test.dart: `holders.<coin>.<form>` and `holdersRequests`
   round trips, unreadable values → null / empty
-- [ ] T033 [P] [US4] Feed tests in test/state/holders_feed_test.dart: stored series first without a request; a refresh
+- [X] T033 [P] [US4] Feed tests in test/state/holders_feed_test.dart: stored series first without a request; a refresh
   only when the newest day is older than expected (BTC yesterday, ETH eight days ago) and the last try ≥ 1 h ago, from
   the newest stored day minus 7 (L3); the budget of 6 an hour and 12 a day across a restart (data-model.md
   `HoldersFeed` budget, L4); a 429; a failure keeps a stored series (L2)
-- [ ] T034 [P] [US4] Flow tests in test/widget/holders_flow_test.dart: candles shown while loading (L1), unavailable
+- [X] T034 [P] [US4] Flow tests in test/widget/holders_flow_test.dart: candles shown while loading (L1), unavailable
   with `holders-retry` and a successful retry (L2), a restart shows the stored lines without a request; the amount form
   failing while the time form is ready affects the amount form only (spec Edge Cases)
 
 ### Implementation for User Story 4
 
-- [ ] T035 [US4] `loadHolderSeries()` / `saveHolderSeries()` / `loadHolderRequests()` / `saveHolderRequests()` in
+- [X] T035 [US4] `loadHolderSeries()` / `saveHolderSeries()` / `loadHolderRequests()` / `saveHolderRequests()` in
   lib/data/settings_store.dart (data-model.md SettingsStore keys `holders.<coin>.<form>` and `holdersRequests`);
   T032 passes
-- [ ] T036 [US4] Storage, refresh rule and budget in lib/state/holders_feed.dart (data-model.md `HoldersFeed.ensure`,
+- [X] T036 [US4] Storage, refresh rule and budget in lib/state/holders_feed.dart (data-model.md `HoldersFeed.ensure`,
   budget), `now` injectable; T033 and T034 pass
-- [ ] T037 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+- [X] T037 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 ---

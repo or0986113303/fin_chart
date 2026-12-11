@@ -7,6 +7,7 @@ import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
 import '../models/drawing.dart';
+import '../models/holder_supply.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
@@ -100,6 +101,79 @@ class SettingsStore {
 
   static const String _coinIconPrefix = 'coinIcon.';
   static const String _coinIconMissesKey = 'coinIconMisses';
+
+  /// The stored days of [coin] in [form] (`holders.<coin>.<form>`, 029); null
+  /// when absent, unreadable, or naming another coin or form.
+  Future<HolderSeries?> loadHolderSeries(
+    HolderCoin coin,
+    HolderForm form,
+  ) async {
+    try {
+      final prefs = await _preferences();
+      final series = HolderSeries.fromJson(
+        _decode(prefs.get(_holdersKey(coin, form))),
+      );
+      return series != null && series.coin == coin && series.form == form
+          ? series
+          : null;
+    } on Object {
+      return null;
+    }
+  }
+
+  /// Stores [series] under its coin and form; false when the write fails.
+  Future<bool> saveHolderSeries(HolderSeries series) async {
+    try {
+      final prefs = await _preferences();
+      return await prefs.setString(
+        _holdersKey(series.coin, series.form),
+        jsonEncode(series.toJson()),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
+  /// The times of the holder requests made (`holdersRequests`, 029), as UTC
+  /// moments; empty when absent or unreadable; an entry that is not an
+  /// integer is left out.
+  Future<List<DateTime>> loadHolderRequests() async {
+    try {
+      final prefs = await _preferences();
+      final json = _decode(prefs.get(_holdersRequestsKey));
+      if (json is! Map<String, dynamic> || json['v'] != 1) {
+        return [];
+      }
+      final times = json['t'];
+      return [
+        if (times is List<dynamic>)
+          for (final t in times)
+            if (t is int) DateTime.fromMillisecondsSinceEpoch(t, isUtc: true),
+      ];
+    } on Object {
+      return [];
+    }
+  }
+
+  /// Stores the holder request times; false when the write fails.
+  Future<bool> saveHolderRequests(List<DateTime> times) async {
+    try {
+      final prefs = await _preferences();
+      return await prefs.setString(
+        _holdersRequestsKey,
+        jsonEncode({
+          'v': 1,
+          't': [for (final t in times) t.millisecondsSinceEpoch],
+        }),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
+  static String _holdersKey(HolderCoin coin, HolderForm form) =>
+      'holders.${coin.name}.${form.name}';
+  static const String _holdersRequestsKey = 'holdersRequests';
 
   /// Every symbol's readable drawings (`drawings.<SYMBOL>`); an unreadable
   /// key gives no entry, an unreadable drawing inside one is skipped.
