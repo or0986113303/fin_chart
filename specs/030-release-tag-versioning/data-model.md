@@ -28,6 +28,7 @@ request comments) and in the repository (the specification index, `docs/RELEASIN
 | directory | String | `specs/NNN-slug` added since the previous release (research D4) |
 | number | String | `NNN` |
 | content | String | the index row's content column, Markdown kept |
+| link | String | the target of the row's link, relative to `specs/` (e.g. `030-release-tag-versioning/spec.md`, `001-spec-kit-integration/design.md`) |
 | isFix | bool | content starts with `Bug fix:` |
 
 ## ReleaseProposal (output of `propose`)
@@ -75,11 +76,11 @@ without one is *pending*.
 
 ## Release (on GitHub)
 
-| Part | Value |
+| Field | Value |
 | --- | --- |
 | tag | `v<version>` at the merge commit of `main` (created when the draft is published) |
 | title | `fin_chart v<version>` |
-| body | the proposal's notes |
+| body | the proposal's notes (ReleaseProposal.notes), ending with the build machine line |
 | assets | exactly `fin_chart-v<version>-debug-signed.apk` (versionName = version, versionCode = build, signer `CN=Android Debug`) |
 | state | published, not a pre-release |
 
@@ -89,5 +90,12 @@ before *published* → draft deleted → *none*.
 ## App version (`lib/util/app_version.dart`)
 
 `const String appVersionDefine = String.fromEnvironment('FIN_CHART_VERSION')`: `<version>+<build>` in release builds,
-empty otherwise. `AppVersion? parseAppVersion(String)` → version and build, or null (empty or unreadable = development
-build). Shown as `0.2.0 (build 2)` through `AppStrings.appVersion(version, build)`, or `AppStrings.developmentBuild`.
+empty otherwise. `AppVersion? parseAppVersion(String)` → an `AppVersion`, or null (empty or unreadable = development
+build).
+
+| AppVersion field | Type | Rule |
+| --- | --- | --- |
+| version | String | `MAJOR.MINOR.PATCH` in the form of ReleaseVersion |
+| build | int ≥ 1 | the digits after `+` |
+
+Shown as `0.2.0 (build 2)` through `AppStrings.appVersion(version, build)`, or `AppStrings.developmentBuild`.

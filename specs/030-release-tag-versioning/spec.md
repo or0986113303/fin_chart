@@ -103,8 +103,9 @@ with the agreed list.
 - The first release: there is no previous release, so the notes cover every feature listed in the specification index
   up to that point, and the version is the rule's starting version.
 - Earlier merges into `main` (ten of them) stay untagged; no tags are added afterwards.
-- The release question is answered later than the merge (the session ended): the answer can still be given for the
-  latest untagged merge into `main`, never for an older one.
+- The release question is answered later than the merge (the session ended): the answer can still be given later; the
+  latest undecided merge may be released or declined, an older undecided merge may only be declined (its changes are
+  part of the newer merge).
 - GitHub is unreachable while publishing: nothing is half published; the tag and the release are created together
   or the step reports which part exists so it can be finished.
 - A release with the same version already exists: refused (User Story 2).
@@ -117,6 +118,8 @@ with the agreed list.
 - **FR-001**: After every merged pull request from `develop` into `main`, the owner MUST be asked whether it becomes a
   release, by the assistant in the session that merges the pull request; on a yes the assistant runs the project's
   release script, which creates the tag and the release. The script never asks or decides by itself whether to release.
+  A merge without a recorded decision MUST be listed at the start of every assistant session until it is decided, so a
+  forgotten question cannot go unnoticed.
 - **FR-002**: Nothing MUST be tagged or published without the owner's yes for that merge; a no MUST be recorded.
 - **FR-003**: A release MUST consist of a tag on the merge commit of `main` and a GitHub release on that tag.
 - **FR-004**: Version numbers MUST follow one written rule, kept in the repository: semantic versions
@@ -159,8 +162,9 @@ with the agreed list.
 - **SC-001**: Every merge of `develop` into `main` after this feature has a recorded release decision (100 %).
 - **SC-002**: Every released version is reachable from its tag, its release page and the app's about page, all
   showing the same number.
-- **SC-003**: The owner goes from the merge to a published release in at most 5 minutes of their own time, answering
-  one question and reviewing one proposal.
+- **SC-003**: From the merge to a published release the owner answers exactly one question; everything the question
+  shows (version, build, kind, features, asset name) comes from one read-only proposal, and one command publishes it
+  without further input.
 - **SC-004**: No release is ever published with a version that breaks the rule or with files other than the agreed
   ones (0 cases, verified by tests of the refusal paths).
 
@@ -170,6 +174,8 @@ with the agreed list.
 - The repository is public, so release pages and their files are visible to everyone; nothing secret may be in them.
 - Earlier merges into `main` are not tagged afterwards (decided default; can be revisited).
 - Releases are published on GitHub only; no app store publication is in scope.
-- The existing check flow and branch protection stay as they are; this feature adds a step after a merge into `main`.
+- The existing check flow stays as it is apart from two added check items (the release script tests and the read-only
+  release check); branch protection only gains their required contexts. This feature adds a step after a merge into
+  `main`.
 - The release notes come from the project's existing records (the specification index and the merged features);
   no new hand-written changelog is required.
