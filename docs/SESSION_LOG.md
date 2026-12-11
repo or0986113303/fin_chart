@@ -1419,3 +1419,36 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. After `/speckit-analyze` (clean on the third round), `/speckit-converge` (converged) and `/speckit-implement`
    (T048, T044): commit, push, and the pull request into `develop` once the owner agrees.
 2. Owner: try the pane on a device (stored days survive a restart without a request).
+
+## 2026-12-11 Releases, tags and version numbers: design (030, in progress)
+
+**Done**
+- Status check after the 029 merge; a comparison of the remote (sdk-cli) 029 session with the earlier VS Code
+  sessions (Spec Kit steps skipped when the instruction was only "continue"; now every step names its skill).
+- `/speckit-specify` → branch `030-release-tag-versioning` from `develop` (`94be5fd`): after every merge of `develop`
+  into `main` the owner is asked whether it becomes a release. Owner's answers: Q1 A (the merging assistant asks and
+  runs `scripts/release.sh`), Q2 A (`0.MINOR.PATCH+BUILD`: feature → MINOR, fixes or documents → PATCH, BUILD + 1, tag
+  `v<x.y.z>`, first release `0.2.0+2`), Q3 B (notes plus an APK signed with the debug key, named and described so).
+- `/speckit-plan` (`90af57d`): research D1-D10; the version lives only in the tag (D2), which changed FR-007 because
+  bumping `pubspec.yaml` would need an extra pull request into the protected `develop` before the decision; APK built
+  from the merge commit and checked with `aapt2` / `apksigner`; publication through a draft so nothing is half
+  published; decisions as pull request comments, `pending` at session start, a read-only `github-releases` item;
+  an About entry in the watchlist menu showing the version or "development build".
+- `/speckit-tasks` and three `/speckit-analyze` rounds (`40731c3`): 51 tasks; fixed C1 (SC-003 made testable), C2
+  (FR-001 guaranteed by the session-start listing), I1 (branch protection applied right after each new item, T015 and
+  T038), F1 / F2 (data-model field citations), I2-I4, U1. Third round: no critical or high finding.
+
+**Status**
+- Documents only; both commits passed their pre-commit (`consistency`, `language`; the other items carried from the
+  parent tree). No code yet. Branch not pushed; no pull request.
+- Open from the analysis: W1 (the dual design documents and the design confirmation are tasks T001-T003 instead of
+  steps before `/speckit-tasks`), U2 (the APK's shown version is verified by two linked tests, accepted).
+- Process slips: `specs/README.md` row added only during planning; two messages between tool calls in English
+  (restated in Chinese).
+
+**Next**
+1. `/speckit-implement`, starting with T001-T003: `legacy-design.md`, `format-comparison.md`, then the design summary
+   for the owner's confirmation, including the FR-007 change (version only in the tag).
+2. T015 and T038 change the branch protection on GitHub: only with the owner's approval.
+3. Still open from 029: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word; the first real
+   release (`develop` → `main`) comes after 030 is merged.
