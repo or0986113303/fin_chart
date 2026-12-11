@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/market_repository.dart';
 import '../indicators/volume_delta.dart';
 import '../models/app_language.dart';
+import '../models/holder_supply.dart';
 import '../models/listing.dart';
 import '../models/market_source.dart';
 import '../models/moon_phase.dart';
@@ -107,6 +108,55 @@ abstract class AppStrings {
   String get paneRsi;
   String get paneMacd;
   String get paneMvrv;
+
+  /// The holder sub-pane's name: coins held by holder group (029).
+  String get holdersTitle;
+
+  /// The explanation under the holder switch.
+  String get holdersHint;
+
+  /// The two forms of the holder sub-pane.
+  String get holdersFormTime;
+  String get holdersFormAmount;
+
+  /// The holding-time groups: coins unmoved for over a year, and the rest.
+  String get holdersMoreThanYear;
+  String get holdersLessThanYear;
+
+  /// Why the switch is off for a coin other than BTC and ETH.
+  String get holdersUnsupported;
+
+  /// Why the holding-amount form is off on ETH (research D4).
+  String get holdersBtcOnly;
+
+  /// The legend while the values load, and after a failure (tap to retry).
+  String get holdersLoading;
+  String get holdersUnavailable;
+
+  /// The day of the values in the legend; [date] formatted.
+  String holdersDay(String date);
+
+  /// The day of an intraday candle: the values are of the whole day.
+  String holdersDaily(String date);
+
+  /// The latest published day.
+  String holdersLatest(String date);
+
+  /// The holder data source, credited in the legend (029 L5); a name, not
+  /// translated.
+  String get holdersSource => 'BGeometrics';
+
+  /// The label of a holder group in the legend. The balance bands are
+  /// amounts in coins and stay the same in every language.
+  String holderGroupName(HolderGroup group) => switch (group) {
+        HolderGroup.moreThanYear => holdersMoreThanYear,
+        HolderGroup.lessThanYear => holdersLessThanYear,
+        HolderGroup.under1 => '< 1',
+        HolderGroup.from1To10 => '1–10',
+        HolderGroup.from10To100 => '10–100',
+        HolderGroup.from100To1k => '100–1K',
+        HolderGroup.atLeast1k => '≥ 1K',
+      };
 
   /// The stablecoin sub-pane (024): the indicator sheet switch and the pane
   /// order name.
@@ -382,6 +432,7 @@ abstract class AppStrings {
         ChartPane.macd => paneMacd,
         ChartPane.mvrv => paneMvrv,
         ChartPane.stablecoins => stablecoinTitle,
+        ChartPane.holders => holdersTitle,
       };
 
   String cvdLabel(CvdReset reset) => switch (reset) {

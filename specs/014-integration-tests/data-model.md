@@ -41,6 +41,7 @@ The run's exit code: 0 only when every applicable test passed on every platform 
 | `HyperliquidRepository` WebSocket | `lib/data/hyperliquid_repository.dart`, `hyperliquid_stream.dart` | group `hyperliquid` (added by 018) |
 | `CoinbaseRepository` HTTP | `lib/data/coinbase_repository.dart` | group `coinbase` (added by 018) |
 | `CoinbaseRepository` WebSocket | `lib/data/coinbase_repository.dart`, `coinbase_stream.dart` | group `coinbase` (added by 018) |
+| `BGeometricsRepository` HTTP | `lib/data/bgeometrics_repository.dart` | group `holders` (web only, one request per run; added by 029) |
 
 ## PluginAlertNotifier (changed, `lib/data/alert_notifier_plugin.dart`)
 

@@ -1315,3 +1315,107 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
    double tap).
 3. The second part of the request: a wallet count sub-pane (BTC, ETH; by holding time and by holding amount) as feature
    029; it starts with research into a free data source (see the notes of the abandoned 021 LTH / STH research).
+
+## 2026-12-09 Holder supply sub-pane, design and Phase 2 (029, in progress)
+
+**Done**
+- 028 merged (PR #11, `b927b11`); its branch deleted. The owner tried the pane resizing and approved it.
+- 029 `029-wallet-count-pane` ("wallet chart", BTC and ETH): spec with the owner's answers (coins held per group, not
+  wallet counts; holding time split at one year; five balance bands per coin; the balance form for BTC only because no
+  keyless source has ETH by balance; ETH a week late on the free plan accepted). Source research: BGeometrics' keyless
+  API (`api.bitcoin-data.com`, 10 requests an hour and 15 a day per address, four years of history) has BTC
+  `hodl-waves-supply`, six BTC `coins-addr-*` series and ETH `eth-active-1y` × `eth-supply`; Coin Metrics Community
+  has none of them. 5 of the day's 15 requests were spent on the research. Plan, research D1-D9, data model,
+  contract, quickstart, tasks (44), dual design documents; `/speckit-analyze` three rounds, then clean (`2d1152d`).
+- Phase 2 (T003-T012): holder models, `HolderSupplyConfig` in `IndicatorSetup`, `ChartPane.holders` after the
+  stablecoin pane, `holderSupplyForCandles()` / `holderAxisRange()`, the `HolderSupplyRepository` interface and a fake,
+  `AppState.setHolders()`, texts in both languages (`f5b9f3c`). Five tests that list the whole pane order gained
+  `holders` at the end (assertion report: 5 entries, all of this kind).
+- Pushed to GitHub; no pull request yet.
+
+**Status**
+- `scripts/check.sh` passed every item at T012 and in both pre-commit runs (integration tests included).
+- Phase 1 (T001 fixtures, 9 requests; T002) is deferred to a day with the quota unused.
+- Note: with the seventh sub-pane kind, seven sub-panes at once now get 8 % each (028's lower limit) instead of the
+  equal 50 % share; record it in the 029 decision log.
+
+**Next**
+1. First thing on a fresh-quota day: T001 (record the nine answers with `?startday=` about 60 days back), T002.
+2. US1 (T013-T023): parsers, `BGeometricsRepository`, `HoldersFeed`, `HoldersPane`, the switch, the web integration
+   group `holders` (from then on every `scripts/check.sh` spends one request; a 429 fails as "quota exhausted").
+3. US2-US4, performance, documents; owner to review the Traditional Chinese names (`holdersTitle`,
+   `holdersFormTime`, `holdersFormAmount` in `AppStringsZhHant`).
+
+## 2026-12-10 Holder supply sub-pane, US1-US3 (029, in progress)
+
+**Done**
+- T001: nine BGeometrics answers recorded into `test/data/fixtures/bgeometrics_*.json` (`?startday=2026-10-11`, 9
+  requests). BTC series reach 2026-12-08; both ETH series stop at 2026-12-03 with no `delayed` rows (the free plan
+  leaves the last 7 days out when `startday` is given); `unixTs` is a string for BTC and a number for ETH (research D1).
+- US1 and US2 (T013-T028, `3f20fc9`): `BGeometricsRepository` and its pure parsers (V1-V3 checked day by day on the
+  fixtures; a 429 names the exhausted quota), `HoldersFeed` (memory only), `HoldersPane` in `candle_chart.dart`, the
+  wiring in `FinChartApp`, `main.dart` and `ChartScreen`, the switch and form buttons in the indicator sheet (disabled
+  for other coins; the balance form disabled on ETH, and an ETH setup holding it from "make default" shows the holding
+  time). Web integration group `holders` (one request per run, negative control); the 014 wrapper table and
+  `integration_manifest_test.dart` gained it (two assertions: the group set and the table length 14 -> 15).
+- US3 (T029-T031, `2c5f5f8`): flow tests for the pane order, reset, make default and pane heights; no code change.
+- Pushed; no pull request yet.
+
+**Status**
+- `scripts/check.sh` passed every item at T002 and T023 and in both code commits (integration tests included).
+- Two cancelled pre-commits: the source's hourly limit (10) was hit after the 9 fixture requests; this also showed the
+  shared request reporting its failure against the first case after it ended (fixed: each case fails in its own
+  zone) and that a browser cannot read the `X-RateLimit-*` headers (the message says so). Once 017's
+  `watchlist_icons_perf_test` "offline live" measured 1.112 against 1.10 under load; a lone rerun gave 0.974.
+- BGeometrics requests today: about 13 of 15; daily reset at 01:20 UTC.
+- Process slips: three edits used a name before its definition (each caught by the hook and fixed at once), and one
+  message between tool calls was in English.
+
+**Next**
+1. On a fresh-quota day: US4 (T032-T037): stored series, incremental refresh with `startday`, the app-side budget
+   (6 an hour, 12 a day).
+2. Performance (T038-T039), documents (architecture, README, CLAUDE.md, specs index, decision log with the 8 % note
+   for seven sub-panes), format comparison, the handoff note, then the pull request.
+3. Owner: review the Traditional Chinese names (`holdersTitle`, `holdersFormTime`, `holdersFormAmount`).
+
+## 2026-12-11 Holder supply sub-pane, US4, performance and documents (029)
+
+**Done**
+- US4 (T032-T037, `ced131c`): `SettingsStore` keys `holders.<coin>.<form>` (the stored days) and `holdersRequests`
+  (request times); `HoldersFeed` shows the stored days first, asks the source only when the newest day is older than
+  expected (BTC yesterday, ETH eight days ago) and the last try is an hour old, from the newest day minus 7, merges and
+  stores; an app-wide budget of 6 requests an hour and 12 a day counted across restarts (a load without room fails as
+  `budgetUsed` without a request; a failed request still counts). `HolderSupplyRepository` gained `requestCount()` (1 BTC
+  by time, 6 BTC by balance, 2 ETH) so the feed needs no knowledge of the source (recorded in data-model.md). Feed tests
+  (21), store tests (5) and three flow tests (restart without a request, one form failing, over the budget).
+- Performance (T038-T039): `holders_perf_test.dart`, the pane adds 0.13-0.29 ms per paint on 1 000 daily and weekly
+  candles in both forms (limit 1 ms).
+- Post-implementation `/speckit-analyze` (asked by the owner): eight findings, none critical or high. Fixed: spec text
+  left from before the plan (storage, axis), T019 naming `dayNote`, T036 citing `requestCount()`, an unverified sentence
+  in format-comparison.md; I2 (a restart could ask again within the hour, since the last try lived in memory) fixed by
+  the owner's choice (b): T045-T048 store the last try per series (`holdersAttempts`), and a series without stored days
+  tried within the hour shows "unavailable" with the retry (`HoldersFeed.triedRecently`) instead of loading.
+- Documents (T040-T043): `specs/architecture.md` (components, flows, classes, stored data, decision log with the 8 % note
+  for seven sub-panes), dual design documents (actual changes, verdict, legacy decision log; spec and legacy design
+  Implemented), `CLAUDE.md`, `README.md`, `specs/README.md`.
+
+**Status**
+- `scripts/check.sh` passed every item at T037, in the US4 commit and at T039 (integration tests included).
+- `scripts/check.sh` passed every item at T048 and T044 too; every task of tasks.md (T001-T048) is done. The final
+  code commit (`3735441`) passed its pre-commit on the second try: the first failed on a transient "Failed to fetch"
+  of the web `holders` group (a `curl` showed 200, and the source had not counted the failed request).
+- The owner approved the Traditional Chinese names of `holdersTitle`, `holdersFormTime` and `holdersFormAmount`.
+- Pull request into `develop` opened with this note; merged on GitHub once every required check is green.
+- BGeometrics requests today: 5 by the checks (T037, the US4 commit, T039, T048, T044); the final commit spends one more.
+- The assertion report lists the 6 entries of earlier phases (pane order gained `holders`, wrapper table 14 -> 15);
+  US4 changed no existing assertion.
+- Process slips: `/speckit-implement` was not invoked for US4-Phase 8 (tasks worked by hand, its pre-checks skipped);
+  T034's flow tests were written after T036's implementation; `requestCount()` went into the code before
+  data-model.md; a sentence of format-comparison.md was written without checking; four messages between tool calls and
+  one thinking block in English (restated in Chinese). From now on every step goes through the Spec Kit skills, and
+  drafts are checked with `dart tool/reply_language.dart --file` before they are sent.
+
+**Next**
+1. After `/speckit-analyze` (clean on the third round), `/speckit-converge` (converged) and `/speckit-implement`
+   (T048, T044): commit, push, and the pull request into `develop` once the owner agrees.
+2. Owner: try the pane on a device (stored days survive a restart without a request).

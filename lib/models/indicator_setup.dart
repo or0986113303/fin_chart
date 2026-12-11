@@ -1,6 +1,7 @@
 import 'bollinger_config.dart';
 import 'cvd_config.dart';
 import 'delta_config.dart';
+import 'holder_supply_config.dart';
 import 'indicator_config.dart';
 import 'macd_config.dart';
 import 'mvrv_config.dart';
@@ -11,7 +12,7 @@ import 'volume_config.dart';
 
 /// Every indicator setting of one symbol: moving averages, Bollinger Bands,
 /// volume, Delta, CVD, RSI, MACD, MVRV Z-Score, stablecoin issuance and
-/// redemption, and the pane order. Immutable.
+/// redemption, coins held by holder group, and the pane order. Immutable.
 final class IndicatorSetup {
   IndicatorSetup({
     List<IndicatorConfig> indicators = IndicatorConfig.defaults,
@@ -23,6 +24,7 @@ final class IndicatorSetup {
     this.macd = MacdConfig.defaults,
     this.mvrv = MvrvConfig.defaults,
     this.stablecoins = StablecoinConfig.defaults,
+    this.holders = HolderSupplyConfig.defaults,
     List<ChartPane> paneOrder = ChartPane.defaultOrder,
   })  : indicators = List.unmodifiable(indicators),
         paneOrder = List.unmodifiable(paneOrder);
@@ -45,6 +47,9 @@ final class IndicatorSetup {
   /// The stablecoin issuance and redemption sub-chart (024).
   final StablecoinConfig stablecoins;
 
+  /// The coins held by holder group sub-chart, BTC and ETH (029).
+  final HolderSupplyConfig holders;
+
   /// Top-to-bottom order of the price chart and the sub-charts.
   final List<ChartPane> paneOrder;
 
@@ -58,6 +63,7 @@ final class IndicatorSetup {
     MacdConfig? macd,
     MvrvConfig? mvrv,
     StablecoinConfig? stablecoins,
+    HolderSupplyConfig? holders,
     List<ChartPane>? paneOrder,
   }) =>
       IndicatorSetup(
@@ -70,6 +76,7 @@ final class IndicatorSetup {
         macd: macd ?? this.macd,
         mvrv: mvrv ?? this.mvrv,
         stablecoins: stablecoins ?? this.stablecoins,
+        holders: holders ?? this.holders,
         paneOrder: paneOrder ?? this.paneOrder,
       );
 
@@ -88,6 +95,7 @@ final class IndicatorSetup {
         'macd': macd.toJson(),
         'mvrv': mvrv.toJson(),
         'stablecoins': stablecoins.toJson(),
+        'holders': holders.toJson(),
         'paneOrder': [for (final p in paneOrder) p.name],
       };
 
@@ -122,6 +130,8 @@ final class IndicatorSetup {
           StablecoinConfig.fromJson,
           (c) => c.isValid,
           StablecoinConfig.defaults);
+      final holders = _config(json, 'holders', HolderSupplyConfig.fromJson,
+          (c) => c.isValid, HolderSupplyConfig.defaults);
       if (indicators == null ||
           paneOrder == null ||
           bollinger == null ||
@@ -131,7 +141,8 @@ final class IndicatorSetup {
           rsi == null ||
           macd == null ||
           mvrv == null ||
-          stablecoins == null) {
+          stablecoins == null ||
+          holders == null) {
         return null;
       }
       return IndicatorSetup(
@@ -144,6 +155,7 @@ final class IndicatorSetup {
         macd: macd,
         mvrv: mvrv,
         stablecoins: stablecoins,
+        holders: holders,
         paneOrder: paneOrder,
       );
     } on Object {
@@ -208,6 +220,7 @@ final class IndicatorSetup {
       other.macd == macd &&
       other.mvrv == mvrv &&
       other.stablecoins == stablecoins &&
+      other.holders == holders &&
       _listEquals(other.paneOrder, paneOrder);
 
   @override
@@ -221,6 +234,7 @@ final class IndicatorSetup {
         macd,
         mvrv,
         stablecoins,
+        holders,
         Object.hashAll(paneOrder),
       );
 

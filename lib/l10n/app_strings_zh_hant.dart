@@ -77,6 +77,33 @@ final class AppStringsZhHant extends AppStrings {
   String get paneMacd => 'MACD';
   @override
   String get paneMvrv => 'MVRV Z';
+
+  @override
+  String get holdersTitle => '持幣分布';
+  @override
+  String get holdersHint => '長期與短期持有者，或各錢包規模持有的 BTC 與 ETH';
+  @override
+  String get holdersFormTime => '持有時間';
+  @override
+  String get holdersFormAmount => '錢包規模';
+  @override
+  String get holdersMoreThanYear => '一年以上';
+  @override
+  String get holdersLessThanYear => '一年以內';
+  @override
+  String get holdersUnsupported => '僅支援 BTC 與 ETH';
+  @override
+  String get holdersBtcOnly => '錢包規模僅支援 BTC';
+  @override
+  String get holdersLoading => '載入中…';
+  @override
+  String get holdersUnavailable => '無法取得數值，點此重試';
+  @override
+  String holdersDay(String date) => date;
+  @override
+  String holdersDaily(String date) => '$date（全日）';
+  @override
+  String holdersLatest(String date) => '最新 $date';
   @override
   String get stablecoinTitle => '穩定幣增發／贖回';
   @override

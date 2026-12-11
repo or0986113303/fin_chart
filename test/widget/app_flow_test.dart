@@ -351,6 +351,7 @@ void main() {
       ChartPane.macd,
       ChartPane.mvrv,
       ChartPane.stablecoins,
+      ChartPane.holders,
     ]);
     expect(top(rsi), lessThan(top(volume)));
     expect(top(volume), lessThan(priceTop()));

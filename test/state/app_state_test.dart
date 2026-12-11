@@ -7,6 +7,8 @@ import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/cvd_config.dart';
 import 'package:fin_chart/models/delta_config.dart';
 import 'package:fin_chart/models/drawing.dart';
+import 'package:fin_chart/models/holder_supply.dart';
+import 'package:fin_chart/models/holder_supply_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/list_sort.dart';
 import 'package:fin_chart/models/listing.dart';
@@ -1020,6 +1022,53 @@ void main() {
     });
   });
 
+  group('holder settings (029)', () {
+    const on = HolderSupplyConfig(enabled: true);
+    const amount =
+        HolderSupplyConfig(enabled: true, form: HolderForm.holdingAmount);
+
+    test('is hidden by default', () async {
+      final state = await loadState();
+      expect(state.setupFor('BTCUSDT').holders, HolderSupplyConfig.defaults);
+    });
+
+    test('changing it writes only the own setup of that symbol', () async {
+      final state = await loadState();
+      expect(await state.setHolders('BTCUSDT', on), isTrue);
+      expect(await state.setHolders('BTCUSDT', amount), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('setup.ETHUSDT'), isNull);
+      for (final s in [state, await loadState()]) {
+        expect(s.setupFor('BTCUSDT').holders, amount);
+        expect(s.setupFor('ETHUSDT').holders, HolderSupplyConfig.defaults);
+      }
+    });
+
+    test('an unchanged value neither notifies nor writes', () async {
+      final state = await loadState();
+      var notified = 0;
+      state.addListener(() => notified++);
+      expect(await state.setHolders('BTCUSDT', HolderSupplyConfig.defaults),
+          isTrue);
+      expect(notified, 0);
+      expect(await state.setHolders('BTCUSDT', on), isTrue);
+      expect(await state.setHolders('BTCUSDT', on), isTrue);
+      expect(notified, 1);
+    });
+
+    test('reset turns it back to the default; make default carries it',
+        () async {
+      final state = await loadState();
+      await state.setHolders('BTCUSDT', amount);
+      await state.makeDefault('BTCUSDT');
+      state.openSymbol('SOLUSDT');
+      expect(state.setupFor('SOLUSDT').holders, amount);
+      await state.setHolders('ETHUSDT', on);
+      await state.resetSymbol('ETHUSDT');
+      expect(state.setupFor('ETHUSDT').holders, amount);
+    });
+  });
+
   group('stablecoin settings (024)', () {
     const on = StablecoinConfig(enabled: true);
     const net = StablecoinConfig(enabled: true, form: StablecoinForm.net);
@@ -1163,6 +1212,7 @@ void main() {
         ChartPane.rsi,
         ChartPane.mvrv,
         ChartPane.stablecoins,
+        ChartPane.holders,
       ];
       expect(state.setupFor('BTCUSDT').paneOrder, expected);
       expect((await loadState()).setupFor('BTCUSDT').paneOrder, expected);

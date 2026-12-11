@@ -6,8 +6,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../indicators/holder_supply.dart';
 import '../indicators/macd.dart';
 import '../indicators/mvrv.dart';
+import '../models/holder_supply.dart';
 import '../indicators/stablecoin_flows.dart';
 import '../models/stablecoin.dart';
 import '../models/stablecoin_config.dart';
@@ -95,6 +97,7 @@ sealed class SubPane {
         MacdPane() => ChartPane.macd,
         MvrvPane() => ChartPane.mvrv,
         StablecoinPane() => ChartPane.stablecoins,
+        HoldersPane() => ChartPane.holders,
       };
 }
 
@@ -274,6 +277,60 @@ final class StablecoinPane extends SubPane {
   /// Whether the legend takes taps (the retry).
   bool get legendTakesTaps =>
       status == StablecoinPaneStatus.unavailable && onRetry != null;
+}
+
+/// What the holder sub-pane can show (029 data-model.md "HoldersPane").
+enum HoldersPaneStatus {
+  /// Values loaded (possibly older ones while a refresh runs or failed).
+  ready,
+
+  /// No series yet; a load runs.
+  loading,
+
+  /// The load failed and there is no series; the legend offers a retry.
+  unavailable,
+
+  /// The coin, or the form for this coin, has no series (029 P2, P3).
+  unsupported,
+}
+
+/// Coins held per holder group as one line per group on one axis fitted to
+/// the visible values (029 research D6), broken at days without values
+/// (A3). The groups, their names and colours follow [form].
+final class HoldersPane extends SubPane {
+  const HoldersPane({
+    required this.label,
+    required this.form,
+    this.values = const [],
+    this.status = HoldersPaneStatus.ready,
+    this.latest,
+    this.intraday = false,
+    this.onRetry,
+  });
+
+  /// The translated title.
+  final String label;
+  final HolderForm form;
+
+  /// One value per group of [form] for each candle, as long as the candles
+  /// when [status] is ready; may be empty otherwise.
+  final List<List<double>?> values;
+  final HoldersPaneStatus status;
+
+  /// The newest published day, shown without the crosshair or on a candle
+  /// without values (A4); null when not ready or none.
+  final HolderDay? latest;
+
+  /// Whether the candles are shorter than a day, so the legend says the
+  /// values are the whole day's (A1).
+  final bool intraday;
+
+  /// Called from the legend when [status] is unavailable.
+  final VoidCallback? onRetry;
+
+  /// Whether the legend takes taps (the retry).
+  bool get legendTakesTaps =>
+      status == HoldersPaneStatus.unavailable && onRetry != null;
 }
 
 /// Candlestick chart that can be dragged and zoomed.
@@ -513,6 +570,7 @@ class _CandleChartState extends State<CandleChart> {
       final takesTaps = switch (panes[k]) {
         MvrvPane(:final legendTakesTaps) => legendTakesTaps,
         StablecoinPane(:final legendTakesTaps) => legendTakesTaps,
+        HoldersPane(:final legendTakesTaps) => legendTakesTaps,
         _ => false,
       };
       if (display > 0 && takesTaps) {
@@ -1056,12 +1114,15 @@ class _CandleChartState extends State<CandleChart> {
                       left: 8,
                       top: layout.subPaneTop(k) + 2,
                       right: CandleChartPainter.priceAxisWidth + 8,
-                      // Only the MVRV and stablecoin retries take taps; every
-                      // other legend lets gestures through to the chart.
+                      // Only the MVRV, stablecoin and holder retries take
+                      // taps; every other legend lets gestures through to
+                      // the chart.
                       child: IgnorePointer(
                         ignoring: switch (panes[k]) {
                           MvrvPane(:final legendTakesTaps) => !legendTakesTaps,
                           StablecoinPane(:final legendTakesTaps) =>
+                            !legendTakesTaps,
+                          HoldersPane(:final legendTakesTaps) =>
                             !legendTakesTaps,
                           _ => true,
                         },
@@ -1365,6 +1426,46 @@ class _SubPaneLegend extends StatelessWidget {
             style: base,
           ),
         ],
+      HoldersPane(:final label, :final status, :final onRetry) => [
+          Text(label, style: base),
+          ...switch (status) {
+            HoldersPaneStatus.ready =>
+              _holderParts(context, base, pane as HoldersPane),
+            HoldersPaneStatus.loading => [
+                Text(
+                  AppStrings.of(context).holdersLoading,
+                  key: const Key('holders-legend-status'),
+                  style: base,
+                ),
+              ],
+            HoldersPaneStatus.unavailable => [
+                GestureDetector(
+                  key: const Key('holders-retry'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onRetry,
+                  child: Text(
+                    AppStrings.of(context).holdersUnavailable,
+                    style: base?.copyWith(
+                      color: Theme.of(context).colorScheme.primary,
+                      decoration: TextDecoration.underline,
+                    ),
+                  ),
+                ),
+              ],
+            HoldersPaneStatus.unsupported => [
+                Text(
+                  AppStrings.of(context).holdersUnsupported,
+                  key: const Key('holders-legend-status'),
+                  style: base,
+                ),
+              ],
+          },
+          Text(
+            AppStrings.of(context).holdersSource,
+            key: const Key('holders-legend-source'),
+            style: base,
+          ),
+        ],
     };
     return Wrap(spacing: 10, runSpacing: 2, children: children);
   }
@@ -1413,6 +1514,43 @@ class _SubPaneLegend extends StatelessWidget {
           _stablecoinAmount(coin, flows[coin], pane.form),
           key: Key('stablecoin-legend-${coin.asset}'),
           style: base?.copyWith(color: Color(coin.color)),
+        ),
+    ];
+  }
+
+  /// The day and the value of every group (029 A1, A4, V4): the candle's
+  /// own day under the crosshair when it has values, otherwise the newest
+  /// published day; nothing without either.
+  List<Widget> _holderParts(
+    BuildContext context,
+    TextStyle? base,
+    HoldersPane pane,
+  ) {
+    final strings = AppStrings.of(context);
+    final own = index < pane.values.length ? pane.values[index] : null;
+    final latest = pane.latest;
+    final String dayText;
+    final List<double> values;
+    if (crosshair && own != null) {
+      final t = candle.time.toUtc();
+      final date = formatUtcDate(DateTime.utc(t.year, t.month, t.day));
+      dayText =
+          pane.intraday ? strings.holdersDaily(date) : strings.holdersDay(date);
+      values = own;
+    } else if (latest != null) {
+      dayText = strings.holdersLatest(formatUtcDate(latest.day));
+      values = latest.values;
+    } else {
+      return const [];
+    }
+    final groups = pane.form.groups;
+    return [
+      Text(dayText, key: const Key('holders-legend-day'), style: base),
+      for (var k = 0; k < groups.length && k < values.length; k++)
+        Text(
+          '${strings.holderGroupName(groups[k])} ${formatVolume(values[k])}',
+          key: Key('holders-legend-${groups[k].name}'),
+          style: base?.copyWith(color: Color(groups[k].color)),
         ),
     ];
   }
@@ -1891,6 +2029,8 @@ class CandleChartPainter extends CustomPainter {
           _paintMvrv(canvas, frame, pane);
         case StablecoinPane():
           _paintStablecoins(canvas, frame, pane);
+        case HoldersPane():
+          _paintHolders(canvas, frame, pane);
       }
       // Continue the crosshair's vertical line through the sub-pane.
       final sel = selected;
@@ -2412,6 +2552,9 @@ class CandleChartPainter extends CustomPainter {
         ]);
       case StablecoinPane(:final values, :final form):
         return stablecoinAxisRange(values, form, f.first, f.last);
+      case HoldersPane(:final values):
+        // Without visible values the pane stays empty; any range will do.
+        return holderAxisRange(values, f.first, f.last) ?? (0, 1);
     }
   }
 
@@ -2523,6 +2666,15 @@ class CandleChartPainter extends CustomPainter {
           })
             if (v == 0 || v.abs() >= 1) (v, formatSignedVolume(v)),
         ],
+      // The top and bottom of the visible lines, in coins; none without
+      // visible values.
+      HoldersPane(:final values) =>
+        holderAxisRange(values, f.first, f.last) == null
+            ? const []
+            : [
+                for (final v in [_unpadded(lo, hi).$2, _unpadded(lo, hi).$1])
+                  (v, formatVolume(v)),
+              ],
     };
     final color = switch (pane) {
       DeltaPane(:final cvd?, :final cvdColor) when cvd.isNotEmpty => cvdColor,
@@ -2706,6 +2858,29 @@ class CandleChartPainter extends CustomPainter {
     }
     for (final MapEntry(key: coin, value: path) in paths.entries) {
       canvas.drawPath(path, Paint()..color = Color(coin.color));
+    }
+  }
+
+  /// One line per group of the form in the group's colour, broken at
+  /// candles without values (029 research D6, A3).
+  void _paintHolders(Canvas canvas, _PaneFrame f, HoldersPane pane) {
+    if (pane.status != HoldersPaneStatus.ready) {
+      return;
+    }
+    final yOf = _yMapper(f, pane);
+    final groups = pane.form.groups;
+    for (var k = 0; k < groups.length; k++) {
+      _strokeSeries(
+        canvas,
+        f,
+        [
+          for (final day in pane.values)
+            day != null && k < day.length ? day[k] : null,
+        ],
+        Color(groups[k].color),
+        yOf,
+        strokeWidth: 1.5,
+      );
     }
   }
 

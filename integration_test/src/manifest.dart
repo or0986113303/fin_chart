@@ -70,6 +70,12 @@ const List<IntegrationGroup> integrationGroups = [
     {TestPlatform.device, TestPlatform.web},
     ['CoinbaseRepository HTTP', 'CoinbaseRepository WebSocket'],
   ),
+  // 029: web only, one request per run (the source allows 15 a day).
+  IntegrationGroup(
+    'holders',
+    {TestPlatform.web},
+    ['BGeometricsRepository HTTP'],
+  ),
 ];
 
 /// The `[n/a]` line of every group that does not run on [platform]

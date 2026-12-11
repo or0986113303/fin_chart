@@ -8,6 +8,7 @@ import '../models/bollinger_config.dart';
 import '../models/cvd_config.dart';
 import '../models/delta_config.dart';
 import '../models/drawing.dart';
+import '../models/holder_supply_config.dart';
 import '../models/indicator_config.dart';
 import '../models/indicator_setup.dart';
 import '../models/list_sort.dart';
@@ -696,6 +697,16 @@ class AppState extends ChangeNotifier {
       return false;
     }
     final next = setupFor(symbol).copyWith(stablecoins: config);
+    await _update(symbol, next);
+    return true;
+  }
+
+  /// Replaces the holder sub-pane settings of [symbol] (029).
+  Future<bool> setHolders(String symbol, HolderSupplyConfig config) async {
+    if (!config.isValid) {
+      return false;
+    }
+    final next = setupFor(symbol).copyWith(holders: config);
     await _update(symbol, next);
     return true;
   }

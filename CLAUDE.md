@@ -268,11 +268,12 @@ GitHub refuses pushes that expose the personal one.
 lib/
   main.dart                      entry point: AppState.load(), then starts the app with BinanceRepository (repository) plus markets:
                                  BybitRepository('spot' / 'linear'), HyperliquidRepository(spot / perpetual), CoinbaseRepository (018),
-                                 CoinMetricsRepository and JsDelivrCoinIconRepository
+                                 CoinMetricsRepository, BGeometricsRepository (029) and JsDelivrCoinIconRepository
   app.dart                       FinChartApp: MaterialApp, dark M3 theme (seed 0xFF2962FF); builds pages and the initial stack from AppRoute;
                                  MarketHub of repository (Binance spot) + markets, passed to every screen and feed (018);
                                  rebuilt through ListenableBuilder(state) with locale = appLocale(state.language) and AppStrings + Material delegates;
-                                 owns AlertMonitor, the app-wide MvrvFeed and StablecoinFeed (024) (both from the optional onChain repository),
+                                 owns AlertMonitor, the app-wide MvrvFeed and StablecoinFeed (024) (both from the optional onChain repository) and
+                                 HoldersFeed (029, from the optional holders repository),
                                  passed to ChartScreen, and the
                                  app-wide CoinIconFeed (from the optional coinIcons repository; none = badges only), passed to the watchlist (and
                                  its search) and ChartScreen; addAppLicenses() registers the web3icons MIT notice once per run (017)
@@ -301,6 +302,10 @@ lib/
                                  stablecoinFlows(rows): issued = created, redeemed = max(0, created − supply change), no flow on the first day or
                                  after a gap, pure (024)
   models/stablecoin_config.dart  StablecoinConfig (enabled, form: StablecoinForm issuedRedeemed / net), versioned JSON part of IndicatorSetup (024)
+  models/holder_supply.dart      HolderForm (holdingTime / holdingAmount, groups), HolderCoin (btc / eth: fromAsset(), supports(): ETH holding time
+                                 only), HolderGroup (label, colour), HolderDay (UTC day, one value per group), HolderSeries (ascending, merge(),
+                                 latest, versioned JSON), pure (029)
+  models/holder_supply_config.dart  HolderSupplyConfig (enabled, form), versioned JSON part of IndicatorSetup (029)
   models/moon_phase.dart         MoonPhase (newMoon / fullMoon), MoonPhaseEvent (phase, UTC time), moonPhaseEvents(from, to) (from ≤ time < to),
                                  moonPhaseIn(start, end), moonPhaseMoment(k) (Meeus, Astronomical Algorithms ch. 49, minus ΔT),
                                  deltaTSeconds() (Espenak-Meeus 2005-2050, clamped), pure, no network (023)
@@ -312,9 +317,9 @@ lib/
                                  dropped), subPaneShare() / defaultSubShare() (the rule before 028: 30 % for one sub-pane, 50 % for two or more,
                                  equal), resolveSubShares(kinds, heights) (stored or default, clamped; above 70 % the part over 8 % scaled; one
                                  sub-pane raised to 10 %), resizeBorder(shares, isPrice, border, delta) (two neighbours, within limits), pure
-  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv / stablecoins) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
+  models/pane_order.dart         ChartPane (price / volume / delta / rsi / macd / mvrv / stablecoins / holders) vertical order; parsePaneOrder(), movePane(); names via AppStrings.paneName()
   models/indicator_setup.dart    IndicatorSetup: all indicator settings of one symbol (moving averages, Bollinger, volume, Delta, CVD, RSI, MACD,
-                                 MVRV Z, stablecoins (024), pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
+                                 MVRV Z, stablecoins (024), holders (029), pane order), immutable, copyWith(), versioned JSON (`"v": 1`; missing parts take defaults, unreadable → null)
   models/remembered_view.dart    ChartKey (symbol + interval, storageKey `view.<SYMBOL>.<interval>`) and RememberedView (visible, lastTime = start time
                                  of the last candle in view or null at the newest candle, rightGap = empty area), versioned JSON
   models/day_open.dart           DayOpen (open, start = 00:00 UTC; isFor(now)) and dayChangePercent(price, open), pure
@@ -356,6 +361,8 @@ lib/
                                  day up to 1 day, the sum of the published days of the week for 1w), stablecoinLatest() (latest day every coin
                                  has), stablecoinBars() (stacked segments of one candle, USDT first: issuance up, redemption down, or the net),
                                  stablecoinAxisRange() (stacked extremes of the visible candles and 0, 8 % padding), pure (024)
+  indicators/holder_supply.dart  holderSupplyForCandles() (the candle's UTC day up to 1 day, the newest day of the week for 1w), holderAxisRange()
+                                 (visible values, 8 % padding), pure (029)
   data/market_repository.dart    market data interface (fetchCandles / fetchPrices / fetchDayOpens, watchCandles / watchPrices → Stream<LiveEvent<T>>) + live types
                                  (LiveStatus, sealed LiveEvent: LiveUpdate / LiveStatusChanged / LiveResumed, CandleUpdate, PriceUpdate)
                                  + MarketDataException (.network(detail) / .status(code, detail): kind, detail, statusCode; no UI text;
@@ -397,6 +404,11 @@ lib/
   data/coin_metrics_repository.dart  CoinMetricsRepository (Coin Metrics Community API, no key): parseMvrvAssets() / parseMvrvDays() /
                                  parseStablecoinDays() (024: IssTotNtv and SplyCur rows per coin) top-level,
                                  follows next_page_url only on its own service, at most 10 pages; errors as MarketDataException
+  data/holder_supply_repository.dart  HolderSupplyRepository: fetchDays(coin, form, {from}) and requestCount(coin, form) (029)
+  data/bgeometrics_repository.dart  BGeometricsRepository (029, keyless api.bitcoin-data.com/v1): hodl-waves-supply (BTC by holding time),
+                                 six coins-addr-* series (BTC by balance, 6 requests), eth-active-1y × eth-supply (ETH, 2 requests), one after
+                                 another, `?startday=` for refreshes; parseHodlWaves() / parseSingleSeries() / combineBalanceBands() /
+                                 combineEthHoldingTime() top-level; a 429 → MarketDataException.status(429, rateLimitDetail())
   data/coin_icon_repository.dart  CoinIconRepository (fetchIcon(coin) → SVG or null) and JsDelivrCoinIconRepository (web3icons 4.0.61 "background"
                                  token modules on jsDelivr; 404 = no icon; errors as MarketDataException; covered by the integration group icons);
                                  svgFromModule() (the single-quoted SVG of `var X = '...'` + `export { X as default }`, nothing else) and isSvg(),
@@ -409,7 +421,8 @@ lib/
   data/settings_store.dart       SharedPreferences: watchlist, language (tag string), defaultSetup / setup.<SYMBOL> (IndicatorSetup JSON),
                                  view.<SYMBOL>.<interval> (RememberedView JSON), removeViews(), groups / listSorts (versioned JSON), shownList,
                                  drawings.<SYMBOL> (versioned JSON, alert inside, empty list removes the key), drawingStyles (versioned JSON,
-                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); dateLines (bool, 025); paneHeights (versioned JSON, 028); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
+                                 the remembered style per drawing kind, 013); moonPhases (bool, 023); dateLines (bool, 025); paneHeights (versioned JSON, 028); holders.<coin>.<form> (HolderSeries JSON) / holdersRequests
+                                 (request times) / holdersAttempts (last try per series, 029); coinIcon.<COIN> / coinIconMisses (017, versioned JSON; the saves
                                  return false instead of throwing, e.g. a full web storage; optional preferences function for tests);
                                  the legacy keys indicators / macd / ... / paneOrder
                                  are only read (loadLegacySetup(), while defaultSetup is absent), never written
@@ -435,6 +448,11 @@ lib/
   state/stablecoin_feed.dart     StablecoinFeed (app-wide, owned by FinChartApp, 024): one series of both coins; ensure() (no series, or a coin
                                  lacks yesterday (UTC) and the last try ≥ 1 h ago; a running load shared), retry(), state → sealed StablecoinState
                                  (loading / ready(series), kept while a reload runs or fails / failed); nothing stored; injectable now
+  state/holders_feed.dart        HoldersFeed (app-wide, owned by FinChartApp, 029): per coin and form; ensure() (stored days first, then a
+                                 request when the newest day is older than yesterday (BTC) / eight days ago (ETH) and the last try ≥ 1 h ago (stored, holdersAttempts),
+                                 from the newest day minus 7, merged and stored; shared loads), retry(), stateOf() → sealed HoldersState
+                                 (loading / ready(series) kept on failures / failed); budget 6 an hour, 12 a day (holdersRequests, across
+                                 restarts; budgetUsed without a request); injectable repository, store, now
   state/coin_icon_feed.dart      CoinIconFeed (app-wide, owned by FinChartApp, 017): ensure(coin) (never awaited: memory, else coinIcon.<COIN>, else
                                  one download per coin, at most 4 at once; a miss asked again only 24 h later), stateOf() → sealed CoinIconState
                                  (loading / ready(svg) / missing); accepts SVG ≤ 32 KB that renders() (flutter_svg compile); a failed store write
@@ -476,6 +494,8 @@ lib/
                                  MVRV Z: _ensureMvrv() (catalog, then values unless unsupported; never awaited) on open, interval switch, onShow
                                  and when the switch turns on; MvrvPane from the feed state; stablecoins (024): _ensureStablecoins() at the
                                  same moments, StablecoinPane from the StablecoinFeed state (retry = feed.retry());
+                                 holders (029): _ensureHolders() at the same moments, HoldersPane from the HoldersFeed state (ETH always by
+                                 holding time; other coins unsupported);
                                  title (017): chart-title (one semantics node, chartTitleSemantics()) = chart-avatar (28 px) + symbol + chart-source
                                  line (chart-source-icon, sourceAndKind(source as is, translated market kind))
   screens/alerts_screen.dart     `/alerts`: every alert of every listing, titled titleOf(key) (type, level now, once / every time, state), switch and
@@ -503,8 +523,10 @@ lib/
                                  mvrv-retry; mvrv-legend-value / -latest / -status / -source (Coin Metrics, 024));
                                  StablecoinPane (024: values per coin, form, StablecoinPaneStatus ready / loading / unavailable, latest,
                                  dayNote daily / intraday / weekly, onRetry; stacked bars by _paintStablecoins(); stablecoin-legend-day /
-                                 -usdt / -usdc / -status / -source, stablecoin-retry); the MVRV and stablecoin legends are the only sub-pane
-                                 legends that take taps (legendTakesTaps)
+                                 -usdt / -usdc / -status / -source, stablecoin-retry); HoldersPane (029: values per group, form,
+                                 HoldersPaneStatus ready / loading / unavailable / unsupported, latest, intraday, onRetry; one line per group by
+                                 _paintHolders(); holders-legend-day / -<group> / -status / -source (BGeometrics), holders-retry);
+                                 the MVRV, stablecoin and holder legends are the only sub-pane legends that take taps (legendTakesTaps)
   widgets/price_pan.dart         PriceRange (lo, hi, value equality), movePriceRange() (height kept, lowest price within
                                  [min(0, lo), max(lo, 10 × highest high)]), PricePan (one drag: activates past 10 px from the
                                  press, moves the range shown then by the whole vertical distance; cancel()), pure (022)
@@ -521,7 +543,7 @@ lib/
                                  40 % + a 4 % ring of the scaffold background) at the bottom-right; listens to the feed but rebuilds only for its own
                                  coin; picture and letters excluded from semantics, the source mark reads its name
   widgets/indicator_sheet.dart   indicator bottom sheet of one symbol (add / remove moving averages; Bollinger Bands, volume, Delta, CVD, RSI, MACD switches
-                                 and parameters; moon-switch after Bollinger Bands (the app-wide setMoonPhases(), 023) and date-lines-switch right after it (the app-wide setDateLines(), 025); mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; stablecoin-switch after it and, while on, the stablecoin-form segmented button (stablecoin-form-issued-redeemed / -net), both setStablecoins() (024); pane order; "Reset this chart" and "Make default" with confirmation dialogs)
+                                 and parameters; moon-switch after Bollinger Bands (the app-wide setMoonPhases(), 023) and date-lines-switch right after it (the app-wide setDateLines(), 025); mvrv-switch, ensureCatalog() on open, disabled with mvrvUnsupported for an unsupported asset; stablecoin-switch after it and, while on, the stablecoin-form segmented button (stablecoin-form-issued-redeemed / -net), both setStablecoins() (024); holders-switch after it (disabled for coins other than BTC / ETH) and, while on, holders-form (holders-form-time / -amount, the amount disabled for ETH), both setHolders() (029); pane order; "Reset this chart" and "Make default" with confirmation dialogs)
 test/
   indicators/                    sma / ema / macd / rsi / bollinger / volume_delta numeric tests; mvrv (Z-Score vs a two-pass computation incl.
                                  6 000 days, alignment 15m / 1h / 4h / 1d / 1w, mvrvLatest, axis range; SC-002 on recorded BTC days in fixtures/);
@@ -622,6 +644,10 @@ test/
                                  and live candles, off = nothing requested; switch in two taps, form, pane order, both languages; loading with the
                                  candles shown, failure and retry, a second chart sharing the load, newer candles without a bar
   widget/stablecoin_perf_test.dart  SC-003 (024): the pane adds at most 1 ms per paint on 1 000 daily and weekly candles
+  widget/holders_flow_test.dart  029 flows: the pane on BTC / ETH of every market, one load per series, the switch and form (disabled for other
+                                 coins, ETH by balance), order / reset / default / heights, stored days after a restart, one form failing,
+                                 the budget
+  widget/holders_perf_test.dart  SC-003 (029): the pane adds at most 1 ms per paint on 1 000 daily and weekly candles, both forms
   widget/drawing_stroke_test.dart  strokeOf() (default look, styles, note border, waiting alerts dashed in their own colour), labelTextOn(),
                                  noteBoxSize() per text size (013)
   widget/candle_chart_paint_perf_test.dart  a timing test, run alone (027): SC-002: 50 drawings add at most 2 ms per paint (lines; Fibonacci
@@ -635,6 +661,8 @@ test/
   support/fake_onchain_repository.dart  FakeOnChainRepository: settable assets (default btc, eth) and days, errors, gates, request log
                                  (dayRequests(), assetRequests); mvrvDays() builds a series; stablecoinSeries, stablecoinError / stablecoinGate,
                                  stablecoinRequests, stablecoinSeriesOf() builds one (024)
+  support/fake_holder_supply_repository.dart  FakeHolderSupplyRepository (029): days per coin and form, errors, gates, request log,
+                                 costs (requestCount, default 1), daysOf()
   support/fake_coin_icon_repository.dart  FakeCoinIconRepository (017): icons per coin (missing = no icon), errors per coin or for all, gates,
                                  request log and running / maxRunning; testSvg(color)
 integration_test/                integration tests (014), never run by scripts/test.sh: device_test.dart (Android emulator) and
@@ -697,9 +725,9 @@ Principles (architecture conventions; the general principles are in the constitu
 - **Wiring indicators into the chart**: `ChartScreen._buildChart()` computes indicators from close prices with the settings of
   `state.setupFor(symbol)`;
   price pane overlay lines are wrapped in `ChartOverlay`, price pane bands (upper / middle / lower + fill, e.g. Bollinger Bands) in `ChartBand`,
-  and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`, `MvrvPane`, `StablecoinPane`);
+  and sub-panes in `SubPane` (sealed: `VolumePane`, `DeltaPane`, `RsiPane`, `MacdPane`, `MvrvPane`, `StablecoinPane`, `HoldersPane`);
   `CandleChart` itself computes no indicators. The vertical order (price pane included) comes from `setupFor(symbol).paneOrder`, by default
-  price → volume → Delta/CVD → RSI → MACD → MVRV Z → stablecoins; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
+  price → volume → Delta/CVD → RSI → MACD → MVRV Z → stablecoins → holders; `ChartScreen._subPane()` produces the enabled sub-panes in order, the price pane position
   is passed as `CandleChart.pricePaneIndex` (the number of sub-panes above the price pane), and `PaneLayout` computes each pane's top.
   A new sub-pane type also needs a `ChartPane` value (previously saved orders get it appended automatically).
   `DeltaPane` holds both the Delta histogram and the CVD line (shown when either `DeltaConfig` or `CvdConfig` is enabled; the other is
@@ -713,6 +741,10 @@ Principles (architecture conventions; the general principles are in the constitu
   `CandleChart` lets them through `IgnorePointer` via `legendTakesTaps`); both credit Coin Metrics (`AppStrings.onChainSource`). A new
   sub-pane fed by a market-wide daily series follows this pattern; its switch stays per symbol in `IndicatorSetup` (it takes height,
   so its place belongs to each chart's pane order).
+  `HoldersPane` (029) is fed from a second on-chain source, `HoldersFeed` over `HolderSupplyRepository` (BGeometrics), and is
+  the one on-chain feed that stores its days on the device: a source with a low daily cap (here 15 requests a day per
+  address) gets stored days, an incremental refresh only when a day is missing, and an app-wide request budget counted
+  with stored times; the repository reports each load's cost (`requestCount()`). A future rate-limited source follows it.
   Moon phase marks (023) are not an indicator of a symbol: one app-wide switch (`AppState.moonPhases`, key `moonPhases`, outside
   `IndicatorSetup`, so reset and make default leave it), passed by `_buildChart()` as `CandleChart.moonPhases`; the painter computes the
   events of the visible span itself (`moonMarks()`), so nothing is computed in the screen. A future app-wide overlay follows this pattern.
@@ -841,6 +873,12 @@ Principles (architecture conventions; the general principles are in the constitu
 - Coin icons (017, `lib/data/coin_icon_repository.dart`): `https://cdn.jsdelivr.net/npm/@web3icons/core@4.0.61/dist/svgs/tokens/background/<COIN>.svg.js`
   (web3icons, MIT, no key, `access-control-allow-origin: *`, immutable; an ES module holding the SVG as a string; 404 for an unknown
   ticker). The CDN sees which coins are requested (accepted by the owner). The version is pinned; a later one is a deliberate update
+- Holder supply (029, `lib/data/bgeometrics_repository.dart`): `https://api.bitcoin-data.com/v1/<series>` (BGeometrics, no key, CORS
+  open; 10 requests an hour and 15 a day per address, reset at 01:20 UTC; a browser cannot read the `X-RateLimit-*` headers): `hodl-waves-supply`
+  (13 age bands, BTC by holding time), `coins-addr-1-BTC` ... `coins-addr-10K-BTC` (six balance series, the last two summed), `eth-active-1y`
+  (share last active over a year ago) × `eth-supply`; `?startday=yyyy-MM-dd` for refreshes. About four years of history; ETH series stop
+  a week before today on the free plan; `unixTs` is a string for BTC and a number for ETH. Every `scripts/check.sh` with integration
+  tests spends one request (web group `holders`); a 429 fails it as "quota exhausted"
 - Bybit (018, `lib/data/bybit_repository.dart`): `https://api.bybit.com/v5/market/` (no key; CORS echoes the origin): `tickers?category=spot|linear`
   (catalog and prices; linear dated futures with `-` left out), `kline?category=<c>&symbol=<S>&interval=15|60|240|D|W&limit=1000`
   (newest first; daily from 00:00 UTC, also the day open with `limit=1`); a 200 with `retCode` ≠ 0 is a rejection. Live
@@ -913,7 +951,10 @@ candle at a time in any pane, styled, labelled on the time axis; the drawing row
 Done: `028-pane-height-resize` (drag the border between two panes to resize them within limits, price pane 30-90 % and
 sub-panes 8-50 %; one app-wide share per sub-pane kind, kept across restarts; a double tap on a border restores the default).
 
-1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z and stablecoin flows are done).
+Done: `029-wallet-count-pane` (BTC and ETH coins held by holding time, and BTC by wallet balance, from the keyless BGeometrics API
+as a sub-pane per symbol; days stored on the device, refreshed incrementally within an app-wide request budget).
+
+1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z, stablecoin flows and holder supply are done).
 2. More drawing tools (rays, channels; Fibonacci, text, vertical lines and styles are done) and alert conditions beyond lines.
 3. Further markets (stocks, other exchanges): each a `MarketRepository` plus a `Market` value and its source icon.
 

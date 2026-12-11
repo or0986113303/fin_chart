@@ -7,7 +7,10 @@ import '../models/listing.dart';
 import '../data/market_hub.dart';
 import '../data/market_repository.dart';
 import '../indicators/bollinger.dart';
+import '../indicators/holder_supply.dart';
 import '../indicators/macd.dart';
+import '../models/holder_supply.dart';
+import '../state/holders_feed.dart';
 import '../indicators/moving_average.dart';
 import '../indicators/mvrv.dart';
 import '../indicators/stablecoin_flows.dart';
@@ -47,6 +50,7 @@ class ChartScreen extends StatefulWidget {
     this.monitor,
     this.mvrv,
     this.stablecoins,
+    this.holders,
     this.icons,
   });
 
@@ -62,6 +66,11 @@ class ChartScreen extends StatefulWidget {
   /// Stablecoin issuance and redemption shared by the whole app (024); none
   /// in tests that build the screen alone (the sub-pane then stays loading).
   final StablecoinFeed? stablecoins;
+
+  /// Coins held per holder group shared by the whole app (029); none in
+  /// tests that build the screen alone (the sub-pane then says the values
+  /// are unavailable).
+  final HoldersFeed? holders;
 
   /// Coin icons shared by the whole app (017); the title shows the badge
   /// without one.
@@ -121,14 +130,17 @@ class _ChartScreenState extends State<ChartScreen> {
         _feed.resume();
         _ensureMvrv();
         _ensureStablecoins();
+        _ensureHolders();
       },
     );
     _mvrvOn = widget.state.setupFor(widget.symbol).mvrv.enabled;
     _stablecoinsOn = widget.state.setupFor(widget.symbol).stablecoins.enabled;
+    _holdersShown = _holderForm();
     widget.state.addListener(_onStateChanged);
     // After this build: the feeds notify as soon as a load starts.
     Future.microtask(_ensureMvrv).ignore();
     Future.microtask(_ensureStablecoins).ignore();
+    Future.microtask(_ensureHolders).ignore();
   }
 
   @override
@@ -155,6 +167,11 @@ class _ChartScreenState extends State<ChartScreen> {
       _ensureStablecoins();
     }
     _stablecoinsOn = stablecoinsOn;
+    final holdersForm = _holderForm();
+    if (holdersForm != null && holdersForm != _holdersShown) {
+      _ensureHolders();
+    }
+    _holdersShown = holdersForm;
   }
 
   /// Asks the feed for this symbol's MVRV values when the sub-pane is on;
@@ -200,6 +217,36 @@ class _ChartScreenState extends State<ChartScreen> {
     feed.ensure().ignore();
   }
 
+  /// The form of the holder sub-pane of this symbol at the last state
+  /// change, null while it is off, so turning it on or switching the form
+  /// loads the values once.
+  HolderForm? _holdersShown;
+
+  /// The holder form this symbol shows, or null when the sub-pane is off.
+  HolderForm? _holderForm() {
+    final config = widget.state.setupFor(widget.symbol).holders;
+    return config.enabled ? config.form : null;
+  }
+
+  /// Asks the app-wide feed for this symbol's holder series when the
+  /// sub-pane is on for BTC or ETH; the feed decides whether a request is
+  /// due. Never awaited: the candles do not wait for it (029 L1).
+  void _ensureHolders() {
+    final feed = widget.holders;
+    final coin = HolderCoin.fromAsset(mvrvAssetOf(widget.symbol));
+    final form = _holderForm();
+    if (!mounted || feed == null || coin == null || form == null) {
+      return;
+    }
+    feed.ensure(coin, _shownHolderForm(coin, form)).ignore();
+  }
+
+  /// The form shown for [coin]: [form], or the holding time when the coin
+  /// has no series of [form] (ETH by balance, 029 research D4), as a setup
+  /// copied from a BTC chart by "make default" can hold.
+  static HolderForm _shownHolderForm(HolderCoin coin, HolderForm form) =>
+      coin.supports(form) ? form : HolderForm.holdingTime;
+
   void _setInterval(String interval) {
     if (interval == _feed.interval) {
       return;
@@ -215,6 +262,7 @@ class _ChartScreenState extends State<ChartScreen> {
     // missing, or after a failure).
     _ensureMvrv();
     _ensureStablecoins();
+    _ensureHolders();
     // Keep the browser URL in step so a reload reopens this interval.
     // Replace the history entry: switching intervals is not navigation.
     SystemNavigator.routeInformationUpdated(
@@ -644,6 +692,50 @@ class _ChartScreenState extends State<ChartScreen> {
     switch (pane) {
       case ChartPane.price:
         return null;
+      case ChartPane.holders:
+        final config = setup.holders;
+        if (!config.enabled) {
+          return null;
+        }
+        final label = AppStrings.of(context).holdersTitle;
+        final coin = HolderCoin.fromAsset(mvrvAssetOf(widget.symbol));
+        if (coin == null) {
+          return HoldersPane(
+            label: label,
+            form: config.form,
+            status: HoldersPaneStatus.unsupported,
+          );
+        }
+        final form = _shownHolderForm(coin, config.form);
+        final intraday = _feed.interval != '1d' && _feed.interval != '1w';
+        final feed = widget.holders;
+        return switch (feed?.stateOf(coin, form)) {
+          HoldersReady(:final series) => HoldersPane(
+              label: label,
+              form: form,
+              values: holderSupplyForCandles(
+                candles,
+                _intervalLength(_feed.interval),
+                series,
+              ),
+              latest: series.latest,
+              intraday: intraday,
+            ),
+          HoldersFailed() || null => HoldersPane(
+              label: label,
+              form: form,
+              status: HoldersPaneStatus.unavailable,
+              intraday: intraday,
+              onRetry:
+                  feed == null ? null : () => feed.retry(coin, form).ignore(),
+            ),
+          HoldersLoading() => HoldersPane(
+              label: label,
+              form: form,
+              status: HoldersPaneStatus.loading,
+              intraday: intraday,
+            ),
+        };
       case ChartPane.stablecoins:
         final config = setup.stablecoins;
         if (!config.enabled) {
@@ -812,8 +904,9 @@ class _ChartScreenState extends State<ChartScreen> {
     final withTime = interval != '1d' && interval != '1w';
     final viewResetCount = _feed.viewResetCount + _manualResets;
     return ListenableBuilder(
-      listenable:
-          Listenable.merge([widget.state, widget.mvrv, widget.stablecoins]),
+      listenable: Listenable.merge(
+        [widget.state, widget.mvrv, widget.stablecoins, widget.holders],
+      ),
       builder: (context, _) {
         // Enabled sub-panes in the user's order; the price pane goes after
         // the sub-panes listed before it.

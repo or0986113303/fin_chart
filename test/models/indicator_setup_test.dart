@@ -4,6 +4,8 @@ import 'package:fin_chart/indicators/volume_delta.dart';
 import 'package:fin_chart/models/bollinger_config.dart';
 import 'package:fin_chart/models/cvd_config.dart';
 import 'package:fin_chart/models/delta_config.dart';
+import 'package:fin_chart/models/holder_supply.dart';
+import 'package:fin_chart/models/holder_supply_config.dart';
 import 'package:fin_chart/models/indicator_config.dart';
 import 'package:fin_chart/models/indicator_setup.dart';
 import 'package:fin_chart/models/macd_config.dart';
@@ -35,6 +37,7 @@ final IndicatorSetup custom = IndicatorSetup(
     ChartPane.delta,
     ChartPane.rsi,
     ChartPane.stablecoins,
+    ChartPane.holders,
   ],
 );
 
@@ -89,6 +92,7 @@ void main() {
       ChartPane.delta,
       ChartPane.mvrv,
       ChartPane.stablecoins,
+      ChartPane.holders,
     ]);
   });
 
@@ -110,9 +114,9 @@ void main() {
       final setup = IndicatorSetup.fromJson(json)!;
       expect(setup.mvrv, MvrvConfig.defaults);
       // MVRV Z is appended in the default order, before the later
-      // stablecoin pane (024).
-      expect(setup.paneOrder.sublist(setup.paneOrder.length - 2),
-          [ChartPane.mvrv, ChartPane.stablecoins]);
+      // stablecoin (024) and holder (029) panes.
+      expect(setup.paneOrder.sublist(setup.paneOrder.length - 3),
+          [ChartPane.mvrv, ChartPane.stablecoins, ChartPane.holders]);
     });
 
     test('an unreadable mvrv makes the setup unreadable', () {
@@ -147,7 +151,9 @@ void main() {
         ..['paneOrder'] = ['macd', 'mvrv', 'price', 'volume', 'delta', 'rsi'];
       final setup = IndicatorSetup.fromJson(json)!;
       expect(setup.stablecoins, StablecoinConfig.defaults);
-      expect(setup.paneOrder.last, ChartPane.stablecoins);
+      // Appended before the later holder pane (029).
+      expect(setup.paneOrder.sublist(setup.paneOrder.length - 2),
+          [ChartPane.stablecoins, ChartPane.holders]);
     });
 
     test('an unreadable stablecoins makes the setup unreadable', () {
@@ -210,5 +216,49 @@ void main() {
     );
     expect(() => custom.indicators.add(custom.indicators.first),
         throwsUnsupportedError);
+  });
+
+  group('holder supply (029)', () {
+    test('off by default and part of copyWith, equality and JSON', () {
+      expect(IndicatorSetup.defaults.holders, HolderSupplyConfig.defaults);
+      const on =
+          HolderSupplyConfig(enabled: true, form: HolderForm.holdingAmount);
+      final setup = custom.copyWith(holders: on);
+      expect(setup, isNot(custom));
+      expect(setup.hashCode, isNot(custom.hashCode));
+      expect(setup.holders, on);
+      expect(setup.toJson()['holders'],
+          {'enabled': true, 'form': 'holdingAmount'});
+      expect(
+        IndicatorSetup.fromJson(
+            jsonDecode(jsonEncode(setup.toJson())) as Map<String, Object?>),
+        setup,
+      );
+    });
+
+    test('a stored setup without it reads the default, with the pane last', () {
+      final json = storedJson()
+        ..remove('holders')
+        ..['paneOrder'] = [
+          'macd',
+          'mvrv',
+          'price',
+          'volume',
+          'delta',
+          'rsi',
+          'stablecoins',
+        ];
+      final setup = IndicatorSetup.fromJson(json)!;
+      expect(setup.holders, HolderSupplyConfig.defaults);
+      expect(setup.paneOrder.last, ChartPane.holders);
+    });
+
+    test('an unreadable holders makes the setup unreadable', () {
+      expect(IndicatorSetup.fromJson(storedJson()..['holders'] = 'on'), isNull);
+      expect(
+        IndicatorSetup.fromJson(storedJson()..['holders'] = {'enabled': 'yes'}),
+        isNull,
+      );
+    });
   });
 }
