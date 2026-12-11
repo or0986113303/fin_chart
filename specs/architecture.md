@@ -47,7 +47,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024), HoldersFeed (029) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
   end
 
   subgraph routingLayer["routing"]
@@ -86,6 +86,7 @@ flowchart TB
     monitor["AlertMonitor<br/>one live price stream per market with waiting alerts,<br/>source symbols back to listing keys;<br/>never paused; firings in front / notification / queue"]
     mvrvFeed["MvrvFeed (app-wide)<br/>catalog once per run, one series per asset,<br/>hourly refetch while yesterday is missing, retry"]
     stableFeed["StablecoinFeed (app-wide, 024)<br/>one series of both coins per run, shared loads,<br/>hourly reload while a coin lacks yesterday, retry"]
+    holdersFeed["HoldersFeed (app-wide, 029)<br/>one series per coin and form, stored days first,<br/>refresh from the newest day minus 7 when due (hourly at most),<br/>budget 6 an hour / 12 a day across restarts, retry"]
     iconFeed["CoinIconFeed (app-wide, 017)<br/>store first, else one download per coin, 4 at once,<br/>miss retried after 24 h, renders() check, never awaited"]
   end
 
@@ -105,6 +106,7 @@ flowchart TB
     notifier["AlertNotifier<br/>PluginAlertNotifier (web, Android) / Unsupported"]
     onChainRepo["OnChainRepository<br/>(interface)"]
     coinMetrics["CoinMetricsRepository<br/>catalog, whole history per asset,<br/>stablecoin creation and supply of usdt / usdc (024),<br/>next_page_url on its own service only"]
+    holderRepo["HolderSupplyRepository (interface) /<br/>BGeometricsRepository (029)<br/>keyless, hodl-waves-supply, six coins-addr-* series,<br/>eth-active-1y × eth-supply; requestCount() per load"]
     iconRepo["CoinIconRepository (interface) /<br/>JsDelivrCoinIconRepository (017)<br/>pinned web3icons module, svgFromModule(), 404 = none"]
   end
 
@@ -116,13 +118,15 @@ flowchart TB
     vd["volumeDelta / cumulativeDelta"]
     mvrvF["mvrvZScore / mvrvForCandles /<br/>mvrvAxisRange / mvrvLatest"]
     stableF["stablecoinForCandles / stablecoinLatest /<br/>stablecoinBars / stablecoinAxisRange (024)"]
+    holderF["holderSupplyForCandles / holderAxisRange (029)"]
   end
 
   subgraph modelLayer["models"]
     candle["Candle"]
-    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig<br/>StablecoinConfig (form issued / redeemed or net, 024)"]
+    configs["IndicatorConfig / BollingerConfig / VolumeConfig<br/>DeltaConfig / CvdConfig / RsiConfig / MacdConfig / MvrvConfig<br/>StablecoinConfig (form issued / redeemed or net, 024)<br/>HolderSupplyConfig (form holding time or balance, 029)"]
     mvrvDayM["MvrvDay / baseAssetOf() (pure)<br/>market and realized value of one UTC day"]
     stableM["Stablecoin / StablecoinSupplyRow / StablecoinFlow,<br/>stablecoinFlows() (pure, 024)<br/>issued = creation, redeemed = max(0, creation − supply change)"]
+    holderM["HolderCoin / HolderForm / HolderGroup / HolderDay / HolderSeries (pure, 029)<br/>BTC both forms, ETH holding time only; merge(), versioned JSON"]
     order["ChartPane (pane order)"]
     lang["AppLanguage<br/>zh-Hant / en"]
     setupM["IndicatorSetup<br/>all indicator settings of one symbol, versioned JSON"]
@@ -179,6 +183,7 @@ flowchart TB
   hlApi[("Hyperliquid (018)<br/>api.hyperliquid.xyz/info, /ws")]
   cbApi[("Coinbase (018)<br/>api.exchange.coinbase.com,<br/>advanced-trade-ws.coinbase.com")]
   coinMetricsApi[("Coin Metrics Community API<br/>community-api.coinmetrics.io")]
+  bgeoApi[("BGeometrics (029)<br/>api.bitcoin-data.com, no key,<br/>10 an hour / 15 a day per address")]
   prefs[("SharedPreferences")]
 
   main -.-> appState
@@ -314,6 +319,16 @@ flowchart TB
   chart --> stableF
   painter -- "stablecoinBars(), stablecoinAxisRange()" --> stableF
   stableF --> stableM
+  main -.-> holderRepo
+  app -.-> holdersFeed
+  chart -- "ensure(coin, form), stateOf(), retry(); never awaited (029)" --> holdersFeed
+  holdersFeed --> holderRepo
+  holdersFeed -- "holders.coin.form, holdersRequests, holdersAttempts" --> store
+  holdersFeed --> holderM
+  holderRepo --> bgeoApi
+  chart --> holderF
+  painter -- "holderAxisRange()" --> holderF
+  holderF --> holderM
   main -.-> iconRepo
   app -.-> iconFeed
   watch --> avatar
@@ -384,6 +399,7 @@ flowchart TB
   itSh -- "--chrome-binary" --> itChrome
   itEntries -. "real services" .-> binance
   itEntries -. "real services" .-> coinMetricsApi
+  itEntries -. "real service (group holders, web only, one request)" .-> bgeoApi
   itEntries -. "real services (groups bybit / hyperliquid / coinbase)" .-> bybitApi
   itEntries -. "real services" .-> hlApi
   itEntries -. "real services" .-> cbApi
@@ -588,6 +604,10 @@ flowchart TD
   M3 --> Q1
   Q1 -- yes --> Q2["StablecoinFeed.ensure() (one series for every listing and market; never awaited)"]
   Q2 --> Q3["StablecoinFeed notifies → _buildChart() (listens to it too)<br/>StablecoinPane: ready (stablecoinForCandles, stablecoinLatest), loading, unavailable + retry"]
+  B0 --> H1{"setupFor(symbol).holders on and the coin BTC or ETH? (029)"}
+  M3 --> H1
+  H1 -- yes --> H2["HoldersFeed.ensure(coin, form) (ETH always by holding time; never awaited):<br/>memory, else the stored holders.coin.form, then a request only when due and within the budget"]
+  H2 --> H3["HoldersFeed notifies → _buildChart()<br/>HoldersPane: ready (holderSupplyForCandles), loading, unavailable + retry, unsupported"]
 ```
 
 - With MVRV Z on, opening a chart, switching the interval and `onShow` call the app-wide `MvrvFeed` (012); it fetches
@@ -596,6 +616,13 @@ flowchart TD
 - The stablecoin sub-pane (024) works the same way through the app-wide `StablecoinFeed` (`ChartScreen._ensureStablecoins()`):
   one request of both coins per run, loaded again only while a coin lacks yesterday (UTC), at most hourly, or on a
   retry from the legend; a running load is shared by every chart. The candles never wait for it.
+- The holder sub-pane (029) uses the app-wide `HoldersFeed` (`ChartScreen._ensureHolders()`), which, unlike the two
+  above, keeps its days on the device: the source (BGeometrics, no key) allows only 10 requests an hour and 15 a day
+  per address. A series shows the stored days `holders.<coin>.<form>` at once and asks the source only when its newest
+  day is older than expected (yesterday for BTC, eight days ago for ETH, whose free series are a week late) and the
+  last try is an hour old (stored in `holdersAttempts`, so a restart keeps it), from the newest day minus 7 (`?startday=`), merged and stored again. Every request counts
+  against 6 an hour and 12 a day for the whole app (`holdersRequests`); a load the budget has no room for (BTC by
+  balance takes 6) fails without a request and the legend offers the retry.
 
 ### Live update
 
@@ -737,6 +764,10 @@ value neither notifies nor writes, and "Reset this chart" / "Make default" never
 (`date-lines-switch`, 025) right after it follows the same pattern: `setDateLines(on)`, `CandleChart.showDateLines`,
 the key `dateLines`.
 
+The holder switch (`holders-switch`, after the stablecoin switch, disabled for coins other than BTC and ETH) and
+its form (`holders-form`: holding time or balance, the balance form disabled for ETH) call `setHolders(symbol,
+config)` the same way (029).
+
 The stablecoin switch (`stablecoin-switch`, after MVRV Z) and its form (`stablecoin-form`: issued / redeemed or net,
 shown only while on) are part of the symbol's setup (024): both call `setStablecoins(symbol, config)`, which follows the
 mutator pattern above, so reset and make default carry them like any other indicator.
@@ -803,7 +834,7 @@ flowchart TD
   E --> F{"More sub-panes?"}
   F -- yes --> G["_PaneFrame: position from PaneLayout.subPaneTop()"]
   G --> H["_range() → _drawAxisLabels()"]
-  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null) /<br/>_paintStablecoins (024: zero line, stablecoinBars() stacked per candle, USDT first,<br/>issuance up and redemption down or the signed net, one path per coin in its colour)"]
+  H --> I["switch(pane): _paintVolume / _paintDelta / _paintRsi / _paintMacd /<br/>_paintMvrv (012: lower zone below 0, upper zone above 7 for BTC only, zero line, Z line broken at null) /<br/>_paintStablecoins (024: zero line, stablecoinBars() stacked per candle, USDT first,<br/>issuance up and redemption down or the signed net, one path per coin in its colour) /<br/>_paintHolders (029: one line per group in its colour on one axis of the visible values, broken at days without values)"]
   I --> J["Crosshair extends into the sub-pane"]
   J --> F
   F -- no --> V["Vertical lines (026: verticalLines(), drawings of that kind within the plot ± their stroke, at xOfTime();<br/>one solid line each from the top of the plot to the bottom of the last pane under one clip of the plot,<br/>strokeOf() colour and width, a handle in the price pane when selected; above every pane's contents)"]
@@ -1030,6 +1061,21 @@ classDiagram
   class StablecoinState {
     <<sealed>>
   }
+  class HoldersState {
+    <<sealed>>
+  }
+  class HoldersLoading
+  class HoldersReady {
+    +HolderSeries series
+  }
+  class HoldersFailed {
+    +Object error
+  }
+  class HolderSupplyRepository {
+    <<abstract>>
+    +fetchDays(coin, form, from) Future
+    +requestCount(coin, form) int
+  }
   class StablecoinLoading
   class StablecoinReady {
     +StablecoinSeries series
@@ -1140,6 +1186,7 @@ classDiagram
     macd
     mvrv
     stablecoins
+    holders
   }
   class MvrvSupport {
     <<enumeration>>
@@ -1236,6 +1283,12 @@ classDiagram
   StablecoinState <|-- StablecoinLoading
   StablecoinState <|-- StablecoinReady
   StablecoinState <|-- StablecoinFailed
+  SubPane <|-- HoldersPane
+  ChangeNotifier <|-- HoldersFeed
+  HoldersState <|-- HoldersLoading
+  HoldersState <|-- HoldersReady
+  HoldersState <|-- HoldersFailed
+  HolderSupplyRepository <|.. BGeometricsRepository
   CoinIconRepository <|.. JsDelivrCoinIconRepository
   ChangeNotifier <|-- CoinIconFeed
   CoinIconState <|-- CoinIconLoading
@@ -1295,6 +1348,7 @@ classDiagram
     +setMacd(symbol, config) Future~bool~
     +setMvrv(symbol, config) Future~bool~
     +setStablecoins(symbol, config) Future~bool~
+    +setHolders(symbol, config) Future~bool~
     +movePaneBy(symbol, pane, step) Future~bool~
     +setPaneOrder(symbol, order) Future~bool~
     -Map _drawings
@@ -1340,6 +1394,12 @@ classDiagram
     +saveDateLines(on) Future
     +loadPaneHeights() Future
     +savePaneHeights(heights) Future
+    +loadHolderSeries(coin, form) Future
+    +saveHolderSeries(series) Future~bool~
+    +loadHolderRequests() Future
+    +saveHolderRequests(times) Future~bool~
+    +loadHolderAttempts() Future
+    +saveHolderAttempts(attempts) Future~bool~
     +loadDefaultSetup() Future
     +saveDefaultSetup(setup) Future
     +loadLegacySetup() Future~IndicatorSetup~
@@ -1397,6 +1457,7 @@ classDiagram
     +MacdConfig macd
     +MvrvConfig mvrv
     +StablecoinConfig stablecoins
+    +HolderSupplyConfig holders
     +List~ChartPane~ paneOrder
     +defaults$ IndicatorSetup
     +copyWith(...) IndicatorSetup
@@ -1618,6 +1679,48 @@ classDiagram
     +ensure() Future
     +retry() Future
   }
+  class HolderSupplyConfig {
+    +bool enabled
+    +HolderForm form
+  }
+  class HolderForm {
+    <<enumeration>>
+    holdingTime
+    holdingAmount
+  }
+  class HolderCoin {
+    <<enumeration>>
+    btc
+    eth
+    +fromAsset(asset)$ HolderCoin
+    +supports(form) bool
+  }
+  class HolderDay {
+    +DateTime day
+    +List~double~ values
+  }
+  class HolderSeries {
+    +HolderCoin coin
+    +HolderForm form
+    +List~HolderDay~ days
+    +latest HolderDay
+    +merge(newer) HolderSeries
+  }
+  class BGeometricsRepository {
+    +fetchDays(coin, form, from) Future
+    +requestsOf(coin, form)$ int
+  }
+  class HoldersFeed {
+    -HolderSupplyRepository _repository
+    -SettingsStore _store
+    +retryAfter 1 h
+    +overlap 7 days
+    +budgetPerHour 6
+    +budgetPerDay 12
+    +stateOf(coin, form) HoldersState
+    +ensure(coin, form) Future
+    +retry(coin, form) Future
+  }
   class CoinIconFeed {
     -CoinIconRepository _repository
     -Map _states
@@ -1672,6 +1775,16 @@ classDiagram
   CoinMetricsRepository ..> StablecoinSupplyRow : parseStablecoinDays()
   CoinMetricsRepository ..> StablecoinFlow : stablecoinFlows()
   StablecoinFlow ..> Stablecoin : per coin and UTC day
+  IndicatorSetup *-- HolderSupplyConfig
+  HolderSupplyConfig --> HolderForm
+  HolderSeries *-- HolderDay
+  HolderSeries --> HolderCoin
+  HoldersFeed --> HolderSupplyRepository : fetchDays(), requestCount()
+  HoldersFeed --> SettingsStore : holders.coin.form, holdersRequests, holdersAttempts
+  HoldersFeed --> HoldersState : stateOf()
+  HoldersFeed ..> HolderSeries : merge()
+  BGeometricsRepository ..> HolderDay : parseHodlWaves(), combineBalanceBands(), combineEthHoldingTime()
+  BGeometricsRepository ..> MarketDataException : network, status (429 = quota)
   CoinIconFeed --> CoinIconRepository : fetchIcon(coin)
   CoinIconFeed --> SettingsStore : coinIcon.COIN, coinIconMisses
   CoinIconFeed --> CoinIconState : stateOf()
@@ -1722,10 +1835,12 @@ classDiagram
     +AlertMonitor monitor
     +MvrvFeed mvrv
     +StablecoinFeed stablecoins
+    +HoldersFeed holders
     +CoinIconFeed icons
     -_title() avatar, symbol, source line
     -_ensureMvrv()
     -_ensureStablecoins()
+    -_ensureHolders()
     -DrawingTool _tool
     -String _selectedDrawingId
     -_placeNote(point)
@@ -1909,6 +2024,14 @@ classDiagram
     +StablecoinDayNote dayNote
     +onRetry()
   }
+  class HoldersPane {
+    +List values
+    +HolderForm form
+    +HoldersPaneStatus status
+    +HolderDay latest
+    +bool intraday
+    +onRetry()
+  }
   class MacdResult {
     +List~double~ macd
     +List~double~ signal
@@ -1980,6 +2103,8 @@ classDiagram
   ChartScreen ..> MvrvPane : mvrvForCandles(), mvrvLatest()
   ChartScreen --> StablecoinFeed : ensure(), state, retry()
   ChartScreen ..> StablecoinPane : stablecoinForCandles(), stablecoinLatest()
+  ChartScreen --> HoldersFeed : ensure(), stateOf(), retry()
+  ChartScreen ..> HoldersPane : holderSupplyForCandles()
 ```
 
 In the diagrams, `List~double~` is really `List<double?>` (`null` where there is not enough data);
@@ -1995,7 +2120,8 @@ data; `Candle.takerBuyVolume` is `double?`;
 nullable; `StablecoinPane.values` is `Map<Stablecoin, List<StablecoinFlow?>>` (one list per coin as long as the
 candles), `StablecoinPane.latest` a record `({DateTime day, Map<Stablecoin, StablecoinFlow> flows})?` (the latest day
 every coin has), `StablecoinPane.onRetry` and `ChartScreen.stablecoins` nullable; `StablecoinSeries` is
-`Map<Stablecoin, Map<DateTime, StablecoinFlow>>`;
+`Map<Stablecoin, Map<DateTime, StablecoinFlow>>`; `HoldersPane.values` is `List<List<double>?>` (one value per group
+of the form for each candle), `HoldersPane.latest`, `onRetry` and `ChartScreen.holders` nullable;
 `ListId.groupId` is `String?` (`null` for "All"), `ListSort.key` is `SortKey?` (`null` = manual order),
 `AppState.renameGroup()` returns `GroupNameError?` and `createGroup()` a record `({GroupNameError? error, String? id})`;
 `PriceFeed.now` is the injectable clock (tests); `SettingsStore.loadX()` are the loaders of
@@ -2020,7 +2146,7 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `listSorts` | JSON string (`"v": 1`) | `{"v":1,"sorts":{"all":"change-desc","g1":"name-asc"}}`; lists in the manual order are absent; written by `setSort` and `deleteGroup`. Unreadable: every list manual; unknown lists or sorts are skipped |
 | `shownList` | `String` | `all` or a group id; written by `showList`, `createGroup` and `deleteGroup`. Missing, unreadable or naming no existing group: "All" |
 | `defaultSetup` | JSON string (`IndicatorSetup`, `"v": 1`) | The setup a symbol starts with; written by `makeDefault()`. Absent: the legacy keys are read; unreadable: `IndicatorSetup.defaults` |
-| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run. Since 024 also `"stablecoins":{"enabled":false,"form":"issuedRedeemed"}` (`form` `issuedRedeemed` or `net`; an unknown form reads as the default) and `"stablecoins"` in `paneOrder` after `"mvrv"` (older setups get it appended); the stablecoin days live only in `StablecoinFeed` for the run |
+| `setup.<SYMBOL>` | JSON string (`IndicatorSetup`, `"v": 1`) | The symbol's own setup; written on first open, by every valid mutator and by `resetSymbol()`. Missing parts take their defaults; an unreadable value is skipped (the symbol uses the default setup). Since 012 also `"mvrv":{"enabled":false}` and `"mvrv"` in `paneOrder` (older setups get it appended); on-chain values are never stored, only kept in `MvrvFeed` for the run. Since 024 also `"stablecoins":{"enabled":false,"form":"issuedRedeemed"}` (`form` `issuedRedeemed` or `net`; an unknown form reads as the default) and `"stablecoins"` in `paneOrder` after `"mvrv"` (older setups get it appended); the stablecoin days live only in `StablecoinFeed` for the run. Since 029 also `"holders":{"enabled":false,"form":"holdingTime"}` (`form` `holdingTime` or `holdingAmount`; an unknown form reads as the default) and `"holders"` in `paneOrder` after `"stablecoins"` (older setups get it appended); unlike the other on-chain values, the holder days are stored (`holders.<coin>.<form>`) |
 | `view.<SYMBOL>.<interval>` | JSON string (`RememberedView`, `"v": 1`: `visible`, `rightGap` or `lastTime` in UTC milliseconds) | The chart's remembered view; written by `saveView()` at the end of a gesture, removed by `resetSymbol()`; unreadable values or keys are skipped |
 | `drawings.<SYMBOL>` | JSON string (`"v": 1`) | `{"v":1,"drawings":[{"id":"d1","type":"hline","price":51000,"alert":{"repeat":"once","state":"waiting","watching":"rising","lastFired":null}},{"id":"d2","type":"trend","a":{"t":<ms>,"p":50000},"b":{"t":<ms>,"p":52000}}]}` in drawing order (009); since 011 also `{"id":"d3","type":"fib","first":{…},"second":{…}}` (points in the order set) and `{"id":"d4","type":"text","at":{…},"text":"breakout"}`, both without an alert; since 026 also `{"id":"d5","type":"vline","t":<UTC ms>}` (no price, no alert; an unreadable `t` skips the entry; older builds skip the type). Since 013 every entry may carry `"style":{"color":<ARGB>,"size":0–3}`, written only when it differs from the kind's default (older entries read as the default; an unreadable part falls back per part, the drawing is kept) (an `alert` member on them is ignored; an invalid text or equal Fibonacci moments skip the entry). The alert and its state live inside its line. Written by the drawing and alert mutators and by `updateAlert()` after an evaluation; an empty list removes the key. Unreadable key: no drawings for that symbol; unreadable entry skipped; unreadable alert dropped with the line kept. `resetSymbol()` and `removeSymbol()` leave it alone |
 | `drawingStyles` | JSON string (`"v": 1`) | `{"v":1,"trend":{"color":4293467747,"size":2}}`: the style last chosen per drawing kind (`hline`, `trend`, `fib`, `text`), app-wide (013); written by `setDrawingStyle()` when it changes; a kind never restyled is absent and uses its default. Missing, wrong version or unreadable: empty; an unreadable kind is left out |
@@ -2031,6 +2157,9 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `moonPhases` | `bool` | Moon phase marks on every chart (023); written by `setMoonPhases()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the phase moments are computed, never stored |
 | `dateLines` | `bool` | Date lines on every chart (025); written by `setDateLines()` when it changes. Missing or not a bool: off. Not part of `IndicatorSetup`, so reset and make default leave it alone; the period starts are computed, never stored |
 | `paneHeights` | JSON string (`"v": 1`) | `{"v":1,"shares":{"rsi":0.22,"volume":0.12}}`: the share of the plot height per sub-pane kind the user resized by dragging a pane border, app-wide (028); written by `setPaneHeights()` when a drag ends with changed heights (every shown kind's displayed share) and on a double tap of a border (`{"v":1,"shares":{}}`). The price pane is never stored (it takes the rest). Missing, another version or unreadable: the default layout; an entry with an unknown kind, `price`, a non-number or a share outside 8–50 % is left out. Not part of `IndicatorSetup`, so reset and make default leave it alone |
+| `holders.<coin>.<form>` | JSON string (`HolderSeries`, `"v": 1`) | `{"v":1,"coin":"btc","form":"holdingTime","days":[["2026-12-08",14180396.8,5742351.9],...]}`: the days of one coin and form loaded from BGeometrics (029; `btc.holdingTime`, `btc.holdingAmount`, `eth.holdingTime`), one row per UTC day with one value per group; written by `HoldersFeed` after every successful load (merged with the stored days). Unreadable, another version or naming another coin or form: absent (loaded again); a bad row is left out. A failed write keeps the days for the run only |
+| `holdersRequests` | JSON string (`"v": 1`) | `{"v":1,"t":[<UTC ms>,...]}`: the times of the holder requests of the last 24 h (029), one entry per request, the app-wide budget of 6 an hour and 12 a day; written before each load. Unreadable: empty; an entry that is not an integer is left out; times a day old or in the future are dropped |
+| `holdersAttempts` | JSON string (`"v": 1`) | `{"v":1,"btc.holdingTime":<UTC ms>}`: the last try per holder series (029), written with every try, also one the budget refused, so a restart keeps the hour between tries. Unreadable: empty; an unknown series or a non-integer is left out |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
 
@@ -2327,3 +2456,13 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   dragged, and a mouse over a zone shows the row-resize cursor. Under a sub-pane legend that takes taps (MVRV and
   stablecoin retry) only the 12 px above the border resize. A border-drag frame costs about 0.85 of a pan frame
   (limit 1.1). See [028-pane-height-resize](028-pane-height-resize/plan.md).
+- 2026-12-11: holder supply sub-pane (`029-wallet-count-pane`): `HoldersPane` (`ChartPane.holders`, after the stablecoin
+  pane) shows the coins held per group for BTC and ETH, by holding time (more / less than a year) or, for BTC only, by
+  balance in five bands, as lines on one axis; `HolderSupplyConfig` in `IndicatorSetup`. The second on-chain source,
+  BGeometrics (`api.bitcoin-data.com`, no key), behind `HolderSupplyRepository`; Coin Metrics Community has none of these
+  series. Its limit of 10 requests an hour and 15 a day per address made the feed the first on-chain feed that stores its
+  days on the device (`holders.<coin>.<form>`), refreshes them incrementally from the newest day minus 7 only when a day
+  is missing and the last try (`holdersAttempts`) is an hour old, and keeps an app-wide budget of 6 / 12 (`holdersRequests`); the repository reports `requestCount()` so the
+  feed needs no knowledge of the source. ETH's free series are a week late and have no balance form (owner's decision of
+  2026-12-09). With this seventh sub-pane kind, seven sub-panes at once take 8 % each (028's lower limit) instead of an
+  equal share. See [029-wallet-count-pane](029-wallet-count-pane/plan.md).

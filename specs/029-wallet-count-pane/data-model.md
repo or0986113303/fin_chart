@@ -72,8 +72,9 @@ the source). `BGeometricsRepository` implements it (research D1) with an optiona
 
 | Member | Rule |
 | --- | --- |
-| `ensure(HolderCoin coin, HolderForm form)` | never awaited: memory, else the stored series, then a load when the newest day is older than expected (yesterday for BTC, eight days ago for ETH) and the last try for that series was ≥ 1 h ago and the budget allows; a running load is shared |
-| `retry(coin, form)` | loads again now (within the budget) |
+| `ensure(HolderCoin coin, HolderForm form)` | never awaited: memory, else the stored series and its stored last try, then a load when the newest day is older than expected (yesterday for BTC, eight days ago for ETH) and the last try for that series was ≥ 1 h ago (also across restarts) and the budget allows; a running load is shared |
+| `retry(coin, form)` | loads again now (within the budget); the only way to load within the hour of a stored try |
+| `triedRecently` | the error of a series without stored days whose stored last try is less than an hour old (after a restart): "unavailable" with the retry, never an endless "loading" |
 | `stateOf(coin, form)` | sealed `HoldersState`: `HoldersLoading`, `HoldersReady(series)` (kept while a refresh runs or fails), `HoldersFailed(error)` (no series) |
 | budget | at most `budgetPerHour` 6 and `budgetPerDay` 12 requests, counted with stored timestamps (`holdersRequests`; a time in the future or a day old is dropped); a load needing more than its `requestCount()` of what is left fails with `HoldersFeed.budgetUsed` without requesting; a request that fails still counts |
 | refresh | from the newest stored day minus `overlap` 7 (`?startday=`), merged with `HolderSeries.merge()` and stored |
@@ -85,6 +86,7 @@ the source). `BGeometricsRepository` implements it (research D1) with an optiona
 | --- | --- |
 | `holders.<coin>.<form>` | `HolderSeries` JSON; unreadable → null (loaded again) |
 | `holdersRequests` | `{"v":1,"t":[<UTC ms>,...]}`: request times of the last 24 h; unreadable → empty |
+| `holdersAttempts` | `{"v":1,"btc.holdingTime":<UTC ms>,...}`: the last try per series (`<coin>.<form>`), written with every try (also one the budget refused); unreadable → empty, an entry with an unknown series or a non-integer left out |
 
 ## Alignment (`lib/indicators/holder_supply.dart`, pure)
 

@@ -37,6 +37,6 @@ Ids are referenced by `tasks.md` and the tests.
 | --- | --- |
 | L1 | Candles never wait; while a series loads the legend shows `holders-status` "loading". |
 | L2 | A failure without a stored series: "unavailable" and `holders-retry`; with one: the stored values stay. |
-| L3 | A series is requested only when shown; stored days are used first; a refresh only when the newest day is older than expected, once an hour at most. |
+| L3 | A series is requested only when shown; stored days are used first; a refresh only when the newest day is older than expected, once an hour at most, also across restarts (the last try per series is stored, `holdersAttempts`). |
 | L4 | At most 6 requests an hour and 12 a day for the whole app (stored); over it: no request, "unavailable". |
 | L5 | `holders-source` credits BGeometrics in the legend. |

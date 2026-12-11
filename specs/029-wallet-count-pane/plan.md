@@ -27,7 +27,7 @@ aligned by a pure function, loading / retry in the legend (research D1-D9).
 **Primary Dependencies**: Flutter SDK, `material_ui`, `http`, `shared_preferences`; no new package
 
 **Storage**: `SharedPreferences` through `lib/data/settings_store.dart`: `holders.<coin>.<form>` (versioned JSON days),
-`holdersRequests` (request times); `IndicatorSetup` gains `holders`
+`holdersRequests` (request times), `holdersAttempts` (last try per series); `IndicatorSetup` gains `holders`
 
 **Testing**: `flutter test` via `scripts/test.sh`; `scripts/check.sh` (every check item); integration group `holders`
 (web only)
@@ -73,7 +73,7 @@ listing), `specs/014-*` integration manifest, the abandoned 021 LTH / STH resear
 | Components | `OnChainRepository` (Coin Metrics) feeds `MvrvFeed` and `StablecoinFeed`, values for the run only | a second on-chain source: `HolderSupplyRepository` / `BGeometricsRepository` feeding an app-wide `HoldersFeed` that stores days on the device and keeps a request budget | new `lib/data/holder_supply_repository.dart`, `lib/data/bgeometrics_repository.dart`, `lib/state/holders_feed.dart`; `lib/app.dart` owns the feed (optional `holders` repository, as `onChain`) |
 | Flows | the chart's sub-panes from `setupFor(symbol)`; on-chain panes ensured on open, interval switch, show | the same for `holders`: `_ensureHolders()` for the chart's coin and form; the legend's retry; the form switch in the sheet | `lib/screens/chart_screen.dart`, `lib/widgets/indicator_sheet.dart` |
 | Classes | `ChartPane` ends with `stablecoins`; `IndicatorSetup` without holders; `SubPane` six kinds | `ChartPane.holders`; `HolderSupplyConfig` in `IndicatorSetup`; `HoldersPane`; models `HolderForm`, `HolderCoin`, `HolderGroup`, `HolderDay`, `HolderSeries`; `holderSupplyForCandles()`, `holderAxisRange()`; `AppStrings` texts; `AppState.setHolders()` | `lib/models/holder_supply.dart`, `lib/models/holder_supply_config.dart`, `lib/models/pane_order.dart`, `lib/models/indicator_setup.dart`, `lib/indicators/holder_supply.dart`, `lib/widgets/candle_chart.dart`, `lib/state/app_state.dart`, `lib/l10n/*` |
-| Stored data | `setup.<SYMBOL>` without holders; nothing stored for on-chain values | `setup.<SYMBOL>` gains `"holders"` (default off) and `holders` in `paneOrder`; new keys `holders.<coin>.<form>` and `holdersRequests` | older setups read the default; older builds ignore the new keys |
+| Stored data | `setup.<SYMBOL>` without holders; nothing stored for on-chain values | `setup.<SYMBOL>` gains `"holders"` (default off) and `holders` in `paneOrder`; new keys `holders.<coin>.<form>`, `holdersRequests` and `holdersAttempts` | older setups read the default; older builds ignore the new keys |
 
 **Conflicts with the current design**: one deliberate difference: on-chain values were kept for the run only (012,
 024); these are stored on the device because the source's daily cap would be exhausted by a few app starts
@@ -116,7 +116,7 @@ lib/
 ├── data/
 │   ├── holder_supply_repository.dart  # new interface
 │   ├── bgeometrics_repository.dart    # new: requests and pure parsers
-│   └── settings_store.dart            # + holders.<coin>.<form>, holdersRequests
+│   └── settings_store.dart            # + holders.<coin>.<form>, holdersRequests, holdersAttempts
 ├── state/
 │   ├── holders_feed.dart            # new
 │   └── app_state.dart               # + setHolders()
@@ -150,7 +150,7 @@ the source, limits and storage differ from Coin Metrics.
 | FR-005 | A4, V4, L5 | `holders_pane_test` (legend with and without the crosshair, daily note, source credit, both languages) |
 | FR-001, FR-006, FR-007, SC-002, SC-004 | P1, P2, P4 | `holders_flow_test` (two taps, every market, other coins disabled, order, reset / default, heights), `holder_supply_config_test`, existing `IndicatorSetup` / `pane_order` tests gain the value |
 | FR-008 | L1, L2 | `holders_pane_test`, `holders_flow_test` (loading with candles shown, failure and retry, a kept series on failure) |
-| FR-009, SC-005 | L3, L4 | `holders_feed_test` (lazy, stored first, refresh rule for BTC and ETH, `startday`, shared loads, budget per hour and day across restarts, 429), `holders_flow_test` (several charts, one request per series) |
+| FR-009, SC-005 | L3, L4 | `holders_feed_test` (lazy, stored first, refresh rule for BTC and ETH, `startday`, shared loads, budget per hour and day across restarts, the last try per series across restarts (`holdersAttempts`), 429), `holders_flow_test` (several charts, one request per series) |
 | FR-010 | — | `app_strings_test` (new texts in both languages) |
 | FR-011, SC-003 | — | `holders_perf_test` |
 | wrapper | — | integration group `holders` (web): one real request plus a negative control |

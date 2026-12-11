@@ -11,7 +11,8 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
   vertical date lines (day, week, month or year starts by interval) on every chart; drag the border between two
   panes to resize them (within limits; kept for every chart, a double tap on a border restores the default)
 - Indicators per symbol: moving averages (MA / EMA, any period and color), Bollinger Bands, volume, Delta / CVD, RSI,
-  MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data); the pane order can be
+  MACD, MVRV Z-Score (on-chain data), daily USDT / USDC issuance and redemption (on-chain data), BTC / ETH coins held by
+  holding time (more or less than a year) and, for BTC, by wallet balance (on-chain data); the pane order can be
   changed, and one setup can become the default
 - Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements, text notes and vertical lines (through
   every pane, labelled on the time axis) in a chosen colour and size; price alerts on lines, told in the app and by system notifications, with an alert list
@@ -221,9 +222,12 @@ tool/                 development tools: language scan, reply-language and edit-
 ## 5. Known limitations
 
 - Market data comes from public APIs without keys (Binance, Bybit, Hyperliquid, Coinbase; on-chain values from Coin
-  Metrics); a market that is down shows its own error and retry.
+  Metrics, holder supply from BGeometrics); a market that is down shows its own error and retry.
 - Delta / CVD need the taker buy volume, which only Binance provides; other markets show "—".
 - MVRV values and stablecoin flows are published about a day late, so the newest candles usually have none.
+- Holder supply comes from BGeometrics without a key, which allows 10 requests an hour and 15 a day per address: the
+  app stores the days on the device, asks only for missing days and keeps to 6 requests an hour and 12 a day; ETH values
+  are a week late and ETH has no wallet-balance form.
 - Stablecoin issuance and redemption are coins created and destroyed on the chains Coin Metrics covers; a USDT issuance
   is the day Tether minted the coins, not necessarily the day the money arrived.
 - For development and learning only; not investment advice.

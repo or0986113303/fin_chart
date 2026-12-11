@@ -25,4 +25,5 @@ scripts/check.sh
 2. Switch the form to holding amount: five lines.
 3. Open ETHUSDT with the switch on: two lines, the legend names a day about a week ago; the amount form is disabled.
 4. Open a SOL chart: the switch is disabled with the note.
-5. Restart: the lines appear without a new request (the browser's network panel shows none for the same day).
+5. Restart: the lines appear without a new request while the stored days are current or within an hour of the last
+   try (the browser's network panel shows none); when the source is late, one request at most an hour after it.

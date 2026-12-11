@@ -752,9 +752,55 @@ void main() {
       ]);
     });
 
+    test('last tries round-trip per series under holdersAttempts', () async {
+      final attempts = {
+        (HolderCoin.btc, HolderForm.holdingTime): DateTime.utc(2026, 12, 11, 3),
+        (HolderCoin.eth, HolderForm.holdingTime):
+            DateTime.utc(2026, 12, 11, 4, 5),
+      };
+      expect(await SettingsStore().saveHolderAttempts(attempts), isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('holdersAttempts')!), {
+        'v': 1,
+        'btc.holdingTime': DateTime.utc(2026, 12, 11, 3).millisecondsSinceEpoch,
+        'eth.holdingTime':
+            DateTime.utc(2026, 12, 11, 4, 5).millisecondsSinceEpoch,
+      });
+      final loaded = await SettingsStore().loadHolderAttempts();
+      expect(loaded, attempts);
+      expect(loaded.values.every((t) => t.isUtc), isTrue);
+    });
+
+    test('unreadable last tries read as empty; bad entries left out', () async {
+      expect(await SettingsStore().loadHolderAttempts(), isEmpty);
+      for (final Object value in ['x', '{"v":2,"btc.holdingTime":1}', 3]) {
+        SharedPreferences.setMockInitialValues({'holdersAttempts': value});
+        expect(await SettingsStore().loadHolderAttempts(), isEmpty,
+            reason: '$value');
+      }
+      SharedPreferences.setMockInitialValues({
+        'holdersAttempts': '{"v":1,"btc.holdingAmount":1000,'
+            '"sol.holdingTime":2000,"btc.holdingTime":"soon",'
+            '"eth.holdingAmount":3000,"btc":4000}',
+      });
+      expect(await SettingsStore().loadHolderAttempts(), {
+        (HolderCoin.btc, HolderForm.holdingAmount):
+            DateTime.fromMillisecondsSinceEpoch(1000, isUtc: true),
+        // ETH has no balance form, but the key names a known coin and form.
+        (HolderCoin.eth, HolderForm.holdingAmount):
+            DateTime.fromMillisecondsSinceEpoch(3000, isUtc: true),
+      });
+    });
+
     test('a failing storage returns false and reads nothing', () async {
       final store =
           SettingsStore(preferences: () async => _BrokenPreferences());
+      expect(
+        await store.saveHolderAttempts(
+            {(HolderCoin.btc, HolderForm.holdingTime): DateTime.utc(2026)}),
+        isFalse,
+      );
+      expect(await store.loadHolderAttempts(), isEmpty);
       expect(await store.saveHolderSeries(series), isFalse);
       expect(await store.saveHolderRequests([DateTime.utc(2026)]), isFalse);
       expect(

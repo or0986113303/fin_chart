@@ -65,7 +65,8 @@ research used 5 of the day's 15 (one in the earlier hour by another session of t
 
 - **Decision**: a series is requested only when a chart shows its form for its coin. The days are stored on the device
   (`holders.<coin>.<form>`, the derived group values only) and refreshed with `?startday=` from the newest stored day
-  minus 7 days, at most once an hour and only while the newest day is older than expected (yesterday for BTC, eight days
+  minus 7 days, at most once an hour (the last try per series stored in `holdersAttempts`, so a restart keeps the
+  hour; added after the post-implementation `/speckit-analyze`, I2) and only while the newest day is older than expected (yesterday for BTC, eight days
   ago for ETH). An app-side budget of 6 requests an hour and 12 a day (stored timestamps) stays under the source's 10 /
   15, leaving room for the owner's other use; a 429 or an empty budget is a failure ("unavailable", retry later).
   A first load costs 1 request (BTC by time), 6 (BTC by balance) or 2 (ETH by time); later days cost the same per day.

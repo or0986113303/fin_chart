@@ -275,6 +275,81 @@ void main() {
     });
   });
 
+  group('the last try across restarts (SC-005, L3; T046)', () {
+    test('a restart within the hour of the last try asks for nothing',
+        () async {
+      await store.saveHolderSeries(seriesOf(
+          HolderCoin.btc, HolderForm.holdingTime, DateTime.utc(2026, 12, 9)));
+      now = DateTime.utc(2026, 12, 11, 2);
+      final tried = now;
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, hasLength(1), reason: 'yesterday is missing');
+      expect((await store.loadHolderAttempts())[btcTime], tried);
+
+      feed.dispose();
+      now = tried.add(const Duration(minutes: 30));
+      feed = newFeed();
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, hasLength(1));
+      expect(feed.stateOf(HolderCoin.btc, HolderForm.holdingTime),
+          isA<HoldersReady>());
+
+      feed.dispose();
+      now = tried.add(const Duration(hours: 1));
+      feed = newFeed();
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, hasLength(2));
+      expect((await store.loadHolderAttempts())[btcTime], now);
+    });
+
+    test('each series keeps its own last try', () async {
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      now = now.add(const Duration(minutes: 5));
+      await feed.ensure(HolderCoin.eth, HolderForm.holdingTime);
+      expect(await store.loadHolderAttempts(), {
+        btcTime: DateTime.utc(2026, 12, 10, 9),
+        ethTime: DateTime.utc(2026, 12, 10, 9, 5),
+      });
+    });
+
+    test('a budget refusal counts as a try', () async {
+      await store.saveHolderSeries(seriesOf(
+          HolderCoin.btc, HolderForm.holdingTime, DateTime.utc(2026, 12, 5)));
+      await store.saveHolderRequests([
+        for (var i = 0; i < 6; i++) now.subtract(Duration(minutes: 50 + i)),
+      ]);
+      final tried = now;
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, isEmpty);
+      expect((await store.loadHolderAttempts())[btcTime], tried);
+
+      // The budget has room again after ten minutes, but the hour since
+      // the refused try has not passed.
+      feed.dispose();
+      now = tried.add(const Duration(minutes: 20));
+      feed = newFeed();
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, isEmpty);
+      expect((await store.loadHolderAttempts())[btcTime], tried);
+    });
+
+    test(
+        'without stored days, a recent try is unavailable with a retry; '
+        'the retry asks at once', () async {
+      await store.saveHolderAttempts(
+          {btcTime: now.subtract(const Duration(minutes: 10))});
+      await feed.ensure(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, isEmpty);
+      final failed =
+          feed.stateOf(HolderCoin.btc, HolderForm.holdingTime) as HoldersFailed;
+      expect(failed.error, same(HoldersFeed.triedRecently));
+      await feed.retry(HolderCoin.btc, HolderForm.holdingTime);
+      expect(repo.requests, hasLength(1));
+      expect(feed.stateOf(HolderCoin.btc, HolderForm.holdingTime),
+          isA<HoldersReady>());
+    });
+  });
+
   group('budget (L4)', () {
     setUp(() {
       repo.costs[btcTime] = 1;

@@ -1377,3 +1377,42 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Performance (T038-T039), documents (architecture, README, CLAUDE.md, specs index, decision log with the 8 % note
    for seven sub-panes), format comparison, the handoff note, then the pull request.
 3. Owner: review the Traditional Chinese names (`holdersTitle`, `holdersFormTime`, `holdersFormAmount`).
+
+## 2026-12-11 Holder supply sub-pane, US4, performance and documents (029)
+
+**Done**
+- US4 (T032-T037, `ced131c`): `SettingsStore` keys `holders.<coin>.<form>` (the stored days) and `holdersRequests`
+  (request times); `HoldersFeed` shows the stored days first, asks the source only when the newest day is older than
+  expected (BTC yesterday, ETH eight days ago) and the last try is an hour old, from the newest day minus 7, merges and
+  stores; an app-wide budget of 6 requests an hour and 12 a day counted across restarts (a load without room fails as
+  `budgetUsed` without a request; a failed request still counts). `HolderSupplyRepository` gained `requestCount()` (1 BTC
+  by time, 6 BTC by balance, 2 ETH) so the feed needs no knowledge of the source (recorded in data-model.md). Feed tests
+  (21), store tests (5) and three flow tests (restart without a request, one form failing, over the budget).
+- Performance (T038-T039): `holders_perf_test.dart`, the pane adds 0.13-0.29 ms per paint on 1 000 daily and weekly
+  candles in both forms (limit 1 ms).
+- Post-implementation `/speckit-analyze` (asked by the owner): eight findings, none critical or high. Fixed: spec text
+  left from before the plan (storage, axis), T019 naming `dayNote`, T036 citing `requestCount()`, an unverified sentence
+  in format-comparison.md; I2 (a restart could ask again within the hour, since the last try lived in memory) fixed by
+  the owner's choice (b): T045-T048 store the last try per series (`holdersAttempts`), and a series without stored days
+  tried within the hour shows "unavailable" with the retry (`HoldersFeed.triedRecently`) instead of loading.
+- Documents (T040-T043): `specs/architecture.md` (components, flows, classes, stored data, decision log with the 8 % note
+  for seven sub-panes), dual design documents (actual changes, verdict, legacy decision log; spec and legacy design
+  Implemented), `CLAUDE.md`, `README.md`, `specs/README.md`.
+
+**Status**
+- `scripts/check.sh` passed every item at T037, in the US4 commit and at T039 (integration tests included).
+- `scripts/check.sh` passed every item at T048 and T044 too; every task of tasks.md (T001-T048) is done.
+- BGeometrics requests today: 5 by the checks (T037, the US4 commit, T039, T048, T044); the final commit spends one more.
+- The assertion report lists the 6 entries of earlier phases (pane order gained `holders`, wrapper table 14 -> 15);
+  US4 changed no existing assertion.
+- Process slips: `/speckit-implement` was not invoked for US4-Phase 8 (tasks worked by hand, its pre-checks skipped);
+  T034's flow tests were written after T036's implementation; `requestCount()` went into the code before
+  data-model.md; a sentence of format-comparison.md was written without checking; four messages between tool calls and
+  one thinking block in English (restated in Chinese). From now on every step goes through the Spec Kit skills, and
+  drafts are checked with `dart tool/reply_language.dart --file` before they are sent.
+
+**Next**
+1. After `/speckit-analyze` (clean on the third round), `/speckit-converge` (converged) and `/speckit-implement`
+   (T048, T044): commit, push, and the pull request into `develop` once the owner agrees.
+2. Owner: review the Traditional Chinese names (`holdersTitle`, `holdersFormTime`, `holdersFormAmount`) and try the
+   pane on a device (stored days survive a restart without a request).

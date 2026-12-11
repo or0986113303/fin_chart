@@ -171,9 +171,57 @@ class SettingsStore {
     }
   }
 
+  /// The last try per holder series (`holdersAttempts`, 029), as UTC
+  /// moments; empty when absent or unreadable; an entry naming no known coin
+  /// and form, or not an integer, is left out.
+  Future<Map<(HolderCoin, HolderForm), DateTime>> loadHolderAttempts() async {
+    try {
+      final prefs = await _preferences();
+      final json = _decode(prefs.get(_holdersAttemptsKey));
+      if (json is! Map<String, dynamic> || json['v'] != 1) {
+        return {};
+      }
+      final coins = HolderCoin.values.asNameMap();
+      final forms = HolderForm.values.asNameMap();
+      final attempts = <(HolderCoin, HolderForm), DateTime>{};
+      for (final MapEntry(:key, :value) in json.entries) {
+        final parts = key.split('.');
+        final coin = parts.length == 2 ? coins[parts[0]] : null;
+        final form = parts.length == 2 ? forms[parts[1]] : null;
+        if (coin != null && form != null && value is int) {
+          attempts[(coin, form)] =
+              DateTime.fromMillisecondsSinceEpoch(value, isUtc: true);
+        }
+      }
+      return attempts;
+    } on Object {
+      return {};
+    }
+  }
+
+  /// Stores the last try per holder series; false when the write fails.
+  Future<bool> saveHolderAttempts(
+    Map<(HolderCoin, HolderForm), DateTime> attempts,
+  ) async {
+    try {
+      final prefs = await _preferences();
+      return await prefs.setString(
+        _holdersAttemptsKey,
+        jsonEncode({
+          'v': 1,
+          for (final MapEntry(key: (coin, form), :value) in attempts.entries)
+            '${coin.name}.${form.name}': value.millisecondsSinceEpoch,
+        }),
+      );
+    } on Object {
+      return false;
+    }
+  }
+
   static String _holdersKey(HolderCoin coin, HolderForm form) =>
       'holders.${coin.name}.${form.name}';
   static const String _holdersRequestsKey = 'holdersRequests';
+  static const String _holdersAttemptsKey = 'holdersAttempts';
 
   /// Every symbol's readable drawings (`drawings.<SYMBOL>`); an unreadable
   /// key gives no entry, an unreadable drawing inside one is skipped.

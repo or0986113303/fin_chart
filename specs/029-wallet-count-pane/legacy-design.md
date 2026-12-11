@@ -2,7 +2,7 @@
 
 - Date: 2026-12-09
 - Branch: `029-wallet-count-pane`
-- Status: Draft
+- Status: Implemented
 
 > Required for every feature (Constitution "Dual Design Documents"). Written from the spec without copying `plan.md`,
 > so `format-comparison.md` can compare the two. Spec Kit artifacts remain authoritative for implementation.
@@ -150,4 +150,13 @@ classDiagram
 
 ## Decision Log
 
-(filled in after implementation)
+- 2026-12-09: option C (BGeometrics without a token, days stored on the device, incremental refresh) taken, as in the
+  Spec Kit research D1 / D5; the owner chose the balance form for BTC only and accepted ETH a week late.
+- 2026-12-10: the display was settled by the Spec Kit documents (lines on one shared axis, D6), which this document had
+  left open; ETH with a balance form copied by "make default" shows the holding time.
+- 2026-12-11: the refresh decision of the flow diagram was implemented as drawn (memory, stored days, expected day,
+  one hour, budget). One addition: the budget needs the number of requests a load makes (1, 6 or 2), so the repository
+  interface reports it (`requestCount()`) instead of the feed knowing the source. A request that fails still counts,
+  as the source counts it too.
+- 2026-12-11 (after `/speckit-analyze`): the hour between tries of the flow diagram is stored too (`holdersAttempts`),
+  so a restart keeps it; a series without stored days tried within the hour shows "unavailable" with the retry.

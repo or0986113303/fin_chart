@@ -131,7 +131,7 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 - [X] T018 [US1] lib/state/holders_feed.dart: `HoldersFeed` with `ensure()`, `retry()`, `stateOf()` (data-model.md
   `HoldersFeed.ensure`, `HoldersFeed.stateOf`), memory only; T014 passes
 - [X] T019 [US1] `HoldersPane` (data-model.md `HoldersPane.values`, `HoldersPane.groups`, `HoldersPane.status`,
-  `HoldersPane.latest`, `HoldersPane.dayNote`, `HoldersPane.onRetry`), `SubPane.pane` → `ChartPane.holders`, `_paintHolders()`, and
+  `HoldersPane.latest`, `HoldersPane.dayNote` (implemented as the bool `intraday`, data-model.md), `HoldersPane.onRetry`), `SubPane.pane` → `ChartPane.holders`, `_paintHolders()`, and
   the `_range()`, `_drawAxisLabels()`, painting switch and `_SubPaneLegend` branches in lib/widgets/candle_chart.dart
   (one edit per message); T015 passes
 - [X] T020 [US1] `FinChartApp` owns `HoldersFeed` (optional `holders` repository; lib/main.dart passes
@@ -216,17 +216,31 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
   lib/data/settings_store.dart (data-model.md SettingsStore keys `holders.<coin>.<form>` and `holdersRequests`);
   T032 passes
 - [X] T036 [US4] Storage, refresh rule and budget in lib/state/holders_feed.dart (data-model.md `HoldersFeed.ensure`,
-  budget), `now` injectable; T033 and T034 pass
+  budget; data-model.md `HolderSupplyRepository.requestCount` for the cost of a load), `now` injectable; T033 and T034
+  pass
 - [X] T037 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
+  the analyzer reports zero issues and all tests and the language check pass
+
+### Follow-up of the post-implementation `/speckit-analyze` (I2, owner's choice (b), 2026-12-11)
+
+- [X] T045 [P] [US4] Store tests in test/data/settings_store_test.dart: `holdersAttempts` round trip (data-model.md
+  SettingsStore key `holdersAttempts`), unreadable → empty, unknown series and non-integers left out, a failing storage
+- [X] T046 [P] [US4] Feed tests in test/state/holders_feed_test.dart: a restart within an hour of the last try of a series
+  whose newest day is missing makes no request; an hour after it, one; a budget refusal counts as a try; the try is
+  stored per series (SC-005, L3); a series without stored days tried within the hour is unavailable with the retry
+  (data-model.md `HoldersFeed.triedRecently`)
+- [X] T047 [US4] `loadHolderAttempts()` / `saveHolderAttempts()` in lib/data/settings_store.dart and the stored last try
+  in lib/state/holders_feed.dart (data-model.md `HoldersFeed.ensure`, `HoldersFeed.triedRecently`); T045 and T046 pass
+- [X] T048 [US4] Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until
   the analyzer reports zero issues and all tests and the language check pass
 
 ---
 
 ## Phase 7: Performance
 
-- [ ] T038 [P] Timing test test/widget/holders_perf_test.dart (SC-003): the sub-pane adds at most 1 ms per paint on
+- [X] T038 [P] Timing test test/widget/holders_perf_test.dart (SC-003): the sub-pane adds at most 1 ms per paint on
   1 000 daily and weekly candles, both forms, as test/widget/stablecoin_perf_test.dart measures
-- [ ] T039 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
+- [X] T039 Run `scripts/check.sh`; on failure read `.dev/logs/*-latest.log`, explain the root cause and fix until the
   analyzer reports zero issues and all tests and the language check pass
 
 ---
@@ -235,13 +249,13 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 **Purpose**: Keep the design documents true to `develop` (fixed tasks, keep them)
 
-- [ ] T040 Update `specs/architecture.md` as listed in plan.md Design Delta
-- [ ] T041 Dual design documents: fill the "Actually changed" column and the Verdict of `format-comparison.md`, the
+- [X] T040 Update `specs/architecture.md` as listed in plan.md Design Delta
+- [X] T041 Dual design documents: fill the "Actually changed" column and the Verdict of `format-comparison.md`, the
   Decision Log of `legacy-design.md`; mark `spec.md` and `legacy-design.md` Implemented
-- [ ] T042 Update `CLAUDE.md` (layout, on-chain sub-pane conventions, Market Data: BGeometrics and its limits, Roadmap),
+- [X] T042 Update `CLAUDE.md` (layout, on-chain sub-pane conventions, Market Data: BGeometrics and its limits, Roadmap),
   `README.md` and the index in `specs/README.md`
-- [ ] T043 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, with the requests spent on the source
-- [ ] T044 Run `scripts/check.sh`
+- [X] T043 Add a `docs/SESSION_LOG.md` note (Done / Status / Next) on this branch, with the requests spent on the source
+- [X] T044 Run `scripts/check.sh`
 
 ---
 
@@ -249,6 +263,8 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 
 - **Setup (Phase 1)** → **Foundational (Phase 2)** → **US1 (Phase 3)** → US2, US3, US4 (Phases 4-6, each after US1;
   US4 changes the feed, so it follows US2 and US3 to keep the feed's edits in one place) → Performance → Documentation
+- T045-T048 continue US4 (added by the post-implementation `/speckit-analyze`); they change the store and the feed
+  again, so they come after T037 and before T044
 - Within each story: tests first and failing, models and pure functions before state, state before widgets
 - lib/widgets/candle_chart.dart, lib/state/holders_feed.dart and lib/data/bgeometrics_repository.dart change in several
   tasks: one edit per message, in task order
@@ -256,7 +272,7 @@ Contract ids (V, A, P, L) refer to [contracts/holders-pane.md](contracts/holders
 ### Parallel Opportunities
 
 - Phase 2: T003, T004, T005 (different test files)
-- US1: T013-T016; US4: T032-T034
+- US1: T013-T016; US4: T032-T034; US4 follow-up: T045-T046
 
 ## Parallel Example: Phase 2
 

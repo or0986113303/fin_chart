@@ -72,12 +72,18 @@ class HoldersFeed extends ChangeNotifier {
   static const MarketDataException budgetUsed =
       MarketDataException.network('holder request budget used');
 
+  /// The error of a series without stored days whose stored last try is
+  /// less than [retryAfter] old (after a restart); `retry()` asks at once.
+  static const MarketDataException triedRecently =
+      MarketDataException.network('holder series tried within the hour');
+
   final Map<(HolderCoin, HolderForm), HolderSeries> _series = {};
   final Map<(HolderCoin, HolderForm), Object> _errors = {};
   final Map<(HolderCoin, HolderForm), DateTime> _attemptedAt = {};
   final Map<(HolderCoin, HolderForm), Future<void>> _inFlight = {};
   final Set<(HolderCoin, HolderForm)> _restored = {};
   Future<List<DateTime>>? _requestTimes;
+  Future<Map<(HolderCoin, HolderForm), DateTime>>? _storedAttempts;
   bool _disposed = false;
 
   /// The state of [coin] in [form].
@@ -124,7 +130,17 @@ class HoldersFeed extends ChangeNotifier {
             _series[key] = stored;
             _changed();
           }
+          final tried = (await _attempts())[key];
+          final known = _attemptedAt[key];
+          if (tried != null && (known == null || tried.isAfter(known))) {
+            _attemptedAt[key] = tried;
+          }
           if (!force && !_due(coin, form)) {
+            if (!_series.containsKey(key) && !_errors.containsKey(key)) {
+              // Tried within the hour before a restart: unavailable with
+              // the retry rather than loading for up to an hour.
+              _errors[key] = triedRecently;
+            }
             return;
           }
         }
@@ -138,6 +154,11 @@ class HoldersFeed extends ChangeNotifier {
     _changed();
     return run;
   }
+
+  /// The stored last try per series, read once per run and kept up to date
+  /// by `_fetch()`.
+  Future<Map<(HolderCoin, HolderForm), DateTime>> _attempts() =>
+      _storedAttempts ??= _store.loadHolderAttempts();
 
   /// Whether `ensure()` asks the source for [coin] in [form]: no series or
   /// one older than expected, and no try within [retryAfter].
@@ -161,6 +182,10 @@ class HoldersFeed extends ChangeNotifier {
     final key = (coin, form);
     final now = _now().toUtc();
     _attemptedAt[key] = now;
+    // Every try is stored, a refused one too, so a restart keeps the hour.
+    final attempts = await _attempts();
+    attempts[key] = now;
+    await _store.saveHolderAttempts(Map.of(attempts));
     final cost = repository.requestCount(coin, form);
     final times = await (_requestTimes ??= _store.loadHolderRequests());
     times.removeWhere(

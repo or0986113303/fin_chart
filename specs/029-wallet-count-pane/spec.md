@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-09
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "Wallet count chart, BTC and ETH" (in Traditional Chinese in the request). The second half
 of the request of 2026-12-09 whose first half shipped as 028: "a wallet count chart, for now BTC and ETH only (a
@@ -133,12 +133,13 @@ credits the data source.
 - A gap in the source's days: the lines are broken over the gap, not joined across it.
 - A symbol whose base coin is BTC or ETH on any market (Binance, Bybit, Hyperliquid, Coinbase, spot or perpetual) uses
   the coin's values; wrapped or staked variants (WBTC, stETH) are not BTC or ETH.
-- The service limits requests: the app asks no more often than the service allows and keeps what it loaded for the run.
+- The service limits requests: the app stores the loaded days on the device and asks no more often than the service
+  allows (FR-009, research D5).
 - The values of one classification are available and the other's are not (one source per classification): the
   available form works; the other shows "unavailable" with a retry.
 - Groups holding very different amounts (for example the coins in wallets under 1 BTC against those in wallets of
-  1 000 BTC and more, or long-term against short-term holders): every line stays readable [assumption: each group may use its own scale, as the Delta and CVD lines do, or the sub-pane uses a
-  logarithmic scale; decided in the plan].
+  1 000 BTC and more, or long-term against short-term holders): every line stays readable on one shared linear axis fitted to the visible values (research D6: the
+  recorded values are of the same order).
 
 ## Requirements *(mandatory)*
 
@@ -162,8 +163,8 @@ credits the data source.
   the chart unchanged.
 - **FR-009**: The values MUST come from a public service that needs no key or account, and the app MUST stay within its
   published request limits: values already kept on the device are used first; a coin and classification is
-  requested again only when its newest day is older than the source publishes, at most once an hour, and within an
-  app-wide request budget below the source's limits.
+  requested again only when its newest day is older than the source publishes, at most once an hour (also across
+  restarts), and within an app-wide request budget below the source's limits.
 - **FR-010**: All new texts MUST be available in Traditional Chinese and English.
 - **FR-011**: Painting the sub-pane MUST stay smooth (see SC-003).
 
@@ -186,7 +187,8 @@ credits the data source.
   do.
 - **SC-004**: With the sub-pane off, every chart is painted exactly as before this feature.
 - **SC-005**: Opening several BTC and ETH charts in one run loads each coin and classification at most once (one
-  request per source series of that load, plus retries); a restart on the same day makes no request.
+  request per source series of that load, plus retries); a restart makes no request while the stored days are current, and none within an hour of the last try
+  of that series otherwise (the time of the last try is stored too).
 
 ## Assumptions
 
@@ -197,6 +199,6 @@ credits the data source.
 - Values are daily and published by the source about a day late, as with MVRV Z.
 - A keyless source exists for each classification and coin; if research finds none for one of them (for example ETH by
   holding time), the plan names the gap and the owner decides before implementation.
-- Values are kept for the run only, as MVRV Z and the stablecoin flows are, unless the source's request limits make
-  storing them on the device necessary (decided in the plan).
+- Unlike MVRV Z and the stablecoin flows, the values are stored on the device, because the source's request limits
+  would be exhausted by a few app starts (research D5).
 - Out of scope: other coins, other groupings, alerts on these values, a separate page for holder statistics.
