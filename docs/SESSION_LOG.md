@@ -1401,7 +1401,11 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 
 **Status**
 - `scripts/check.sh` passed every item at T037, in the US4 commit and at T039 (integration tests included).
-- `scripts/check.sh` passed every item at T048 and T044 too; every task of tasks.md (T001-T048) is done.
+- `scripts/check.sh` passed every item at T048 and T044 too; every task of tasks.md (T001-T048) is done. The final
+  code commit (`3735441`) passed its pre-commit on the second try: the first failed on a transient "Failed to fetch"
+  of the web `holders` group (a `curl` showed 200, and the source had not counted the failed request).
+- The owner approved the Traditional Chinese names of `holdersTitle`, `holdersFormTime` and `holdersFormAmount`.
+- Pull request into `develop` opened with this note; merged on GitHub once every required check is green.
 - BGeometrics requests today: 5 by the checks (T037, the US4 commit, T039, T048, T044); the final commit spends one more.
 - The assertion report lists the 6 entries of earlier phases (pane order gained `holders`, wrapper table 14 -> 15);
   US4 changed no existing assertion.
@@ -1414,5 +1418,4 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 **Next**
 1. After `/speckit-analyze` (clean on the third round), `/speckit-converge` (converged) and `/speckit-implement`
    (T048, T044): commit, push, and the pull request into `develop` once the owner agrees.
-2. Owner: review the Traditional Chinese names (`holdersTitle`, `holdersFormTime`, `holdersFormAmount`) and try the
-   pane on a device (stored days survive a restart without a request).
+2. Owner: try the pane on a device (stored days survive a restart without a request).
