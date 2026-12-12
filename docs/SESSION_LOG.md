@@ -1495,3 +1495,39 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. Then the first release: a pull request `develop` → `main`, merged on GitHub, then `scripts/release.sh propose <pr>`
    and the owner's question (proposal `0.2.0+2`, every feature 001-030).
 3. Still open: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word.
+
+## 2026-12-12 030 merged; bug fix: no forced merge commits on develop and main (031)
+
+**Done**
+- 030 merged into `develop` through pull request #13 (`99021e2`), CLEAN with every required check (the new
+  `ci/release-script-tests`, `local/release-script-tests` and `local/github-releases` included).
+- Found right after: `git pull` on `develop` started a local merge commit and the full pre-merge-commit check, because
+  `scripts/install_dev_config.sh` (run in 030 T025) writes `branch.develop` / `branch.main` `mergeOptions = --no-ff` on
+  every run; the owner had removed it by hand on 2026-12-06. The pull was stopped (no commit was made); the aborted merge
+  had staged exactly `origin/develop`'s tree, so `git reset --soft origin/develop` made the local branch equal GitHub's.
+- 031, all Spec Kit steps (`/speckit-specify`, `/speckit-plan`, dual design documents, the owner's design confirmation,
+  `/speckit-tasks`, three `/speckit-analyze` rounds (D1 critical: tests for the documents; C1, E1, L1, then I1, A1; the
+  third round clean), `/speckit-implement`, 15 tasks):
+  - `scripts/install_dev_config.sh` no longer writes `mergeOptions`, removes every value of it on `develop` / `main`,
+    sets `pull.ff = only`; header and summary say so.
+  - `scripts/test_git_hooks.sh` cases 34-57: the real install script in throwaway repositories with a remote (the
+    owner's global git configuration hidden): settings after a fresh, repeated and old-setting run, outside a
+    repository, a pull after a remote merge (fast-forward, no commit, no hook), a diverged pull (refused), commits and
+    explicit merges on a work branch (hook still runs), CLAUDE.md and the script text.
+  - The old script also failed under `set -e` on a key written twice (case 42 before the fix).
+  - CLAUDE.md: `git pull --ff-only` after a GitHub merge; architecture Decision Log; format comparison (Spec Kit
+    predicted slightly better; keep both).
+
+**Status**
+- Every phase's full `scripts/check.sh` passed (T002, T006, T009); the final run (T015) follows this note.
+  `git-hook-tests` 54 cases, about 2 s (`added-checks-time` 16 s of 20 s).
+- Nothing committed yet on 031; branch not pushed; no pull request.
+- The owner's `.git/config` still has the old `--no-ff` until the fixed script runs once (next item).
+
+**Next**
+1. Commit, push, pull request into `develop`, merge when every required check is green; then
+   `bash scripts/install_dev_config.sh -y` once (removes the old setting, sets `pull.ff only`) and `git pull --ff-only`.
+2. The first release: pull request `develop` → `main` (028-031), merged on GitHub, then `scripts/release.sh propose <pr>`
+   and the owner's question.
+3. Still open: delete branches `029-wallet-count-pane` and `030-release-tag-versioning` (local and GitHub) on the
+   owner's word.

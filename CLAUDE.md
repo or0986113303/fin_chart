@@ -224,8 +224,9 @@ GitHub refuses pushes that expose the personal one.
   lowercase kebab-case English. Features and fixes use the same scheme.
 - **Merging a branch into `develop`**: push it, open a pull request (`gh pr create --base develop`), bring it up to date
   with `develop` when `develop` moved (`git merge develop` on the branch; `develop` requires it), and merge on GitHub
-  (`gh pr merge --merge`) once every required check is green; then `git pull` on `develop` locally. Never merge into
-  `develop` or `main` locally and push: protection refuses it.
+  (`gh pr merge --merge`) once every required check is green; then `git pull --ff-only` on `develop` locally (the same
+  after a release merge on `main`): it moves the branch to GitHub's merge commit with no commit and no check run. Never
+  merge into `develop` or `main` locally and push: protection refuses it.
 - **Write a handoff note before the merge**: add a section to `docs/SESSION_LOG.md` on the branch (format in "Session
   Log") and commit it on that branch. The note covers all the work of the branch; "Status" states the check results and
   the pull request's state. Enforced on GitHub by `ci/session-log` (`.github/workflows/session-log.yml`,
@@ -253,7 +254,8 @@ GitHub refuses pushes that expose the personal one.
   tree) every item runs. GitHub's `ci/<item>` jobs always run every item. `pre-push` starts `scripts/report_checks.sh` in the background, which posts the results as `local/<item>` once
   GitHub has the commit and then starts the verifier; a push is never blocked by it. A commit without recorded results
   (a rebase, a commit with other changes left out) gets them with `scripts/report_checks.sh --run HEAD`.
-  Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`); every hook must be
+  Enabled by `scripts/install_dev_config.sh` (`git config core.hooksPath dev_config/git/hooks`; it also sets
+  `pull.ff only` and removes the forced merge commits on `develop` / `main` that earlier versions set, 031); every hook must be
   executable in git (`git update-index --chmod=+x`: the repository is on a mount with `core.fileMode false`).
   There is no variable that skips a step.
 - Commit messages are English.
