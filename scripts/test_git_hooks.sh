@@ -294,6 +294,149 @@ expect "22 the comparison starts at the merge base (later develop commits do not
   'cd "$1" && ! bash "$2" --base "$3" --head "$4"' _ "$repo" "$session_log" "$develop_ahead" \
   "$(git -C "$repo" rev-parse without-note)"
 
+# --- 031: the git settings of scripts/install_dev_config.sh (specs/031-fix-no-ff-merge-option,
+# contracts/install-git-settings.md G1-G9). The real install script runs in throwaway repositories
+# with a bare remote; the owner's global and system git configuration are hidden (gi below), so a
+# global pull.rebase or pull.ff cannot change what the cases see, and the script cannot write there.
+
+gi() { GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git "$@"; }
+
+# install_repo NAME: develop and main at one commit, pushed to a bare remote (develop tracking it),
+# with a copy of the real install script and git hooks and empty dev_config/claude and vscode.
+install_repo() {
+  local dir="$tmp_root/$1" remote="$tmp_root/$1-remote.git"
+  gi init -q --bare -b develop "$remote"
+  gi init -q -b develop "$dir"
+  mkdir -p "$dir/scripts" "$dir/dev_config/git" "$dir/dev_config/claude" "$dir/dev_config/vscode"
+  cp "$root/scripts/install_dev_config.sh" "$dir/scripts/"
+  cp -r "$root/dev_config/git/hooks" "$dir/dev_config/git/"
+  touch "$dir/dev_config/claude/.keep" "$dir/dev_config/vscode/.keep"
+  printf '.claude/\n.vscode/\n' > "$dir/.gitignore"
+  echo "a" > "$dir/file.txt"
+  gi -C "$dir" add -A
+  gi -C "$dir" -c core.hooksPath=/dev/null -c commit.gpgsign=false commit -q -m "initial"
+  gi -C "$dir" config commit.gpgsign false
+  gi -C "$dir" branch main
+  gi -C "$dir" remote add origin "$remote"
+  gi -C "$dir" -c core.hooksPath=/dev/null push -q -u origin develop main 2> /dev/null
+  printf '%s' "$dir"
+}
+
+# run_install DIR: runs DIR's copy of the install script with -y and standard input closed; leaves
+# its output in $out and its exit code in $status.
+run_install() {
+  out="$(GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 bash "$1/scripts/install_dev_config.sh" -y 2>&1 < /dev/null)"
+  status=$?
+}
+
+# The install script mirrors dev_config/ with rsync: without it every case below would fail for
+# another reason, so its absence fails here by name (analysis L1).
+expect "34 rsync is installed (scripts/install_dev_config.sh needs it; 031)" bash -c 'command -v rsync > /dev/null'
+
+# no_merge_options DIR: neither develop nor main has a mergeOptions value.
+no_merge_options() {
+  ! gi -C "$1" config --get-all branch.develop.mergeoptions > /dev/null &&
+    ! gi -C "$1" config --get-all branch.main.mergeoptions > /dev/null
+}
+
+# G1, G2, G4, G5: a fresh run
+repo="$(install_repo i1)"
+run_install "$repo"
+expect "35 the setup succeeds in a repository (031)" test "$status" -eq 0
+expect "36 core.hooksPath is dev_config/git/hooks (G1)" \
+  test "$(gi -C "$repo" config --local core.hooksPath)" = dev_config/git/hooks
+expect "37 a fresh run sets no mergeOptions on develop or main (G2)" no_merge_options "$repo"
+expect "38 pull.ff is only in the repository configuration (G4)" \
+  test "$(gi -C "$repo" config --local pull.ff)" = only
+expect "39 the summary says pulls only fast-forward (G5)" grep -qiF "fast-forward" <<< "$out"
+expect "40 the summary no longer prints --no-ff (G5)" bash -c '! grep -qF -- "--no-ff" <<< "$1"' _ "$out"
+header="$(sed -n '1,/^set -euo pipefail/p' "$root/scripts/install_dev_config.sh")"
+expect "41 the script header no longer describes --no-ff and names fast-forward-only pulls (FR-004)" \
+  bash -c '! grep -qF -- "--no-ff" <<< "$1" && grep -qiF "fast-forward" <<< "$1"' _ "$header"
+
+# G3, G6: a repository an earlier run left with forced merge commits (a key written twice too)
+repo="$(install_repo i2)"
+gi -C "$repo" config branch.develop.mergeOptions --no-ff
+gi -C "$repo" config --add branch.develop.mergeOptions --no-ff
+gi -C "$repo" config branch.main.mergeOptions --no-ff
+gi -C "$repo" config branch.feature.mergeOptions --no-ff
+run_install "$repo"
+expect "42 the setup succeeds over the old setting (031)" test "$status" -eq 0
+expect "43 the old mergeOptions of develop and main are removed, every value (G3)" no_merge_options "$repo"
+expect "44 another branch's mergeOptions stays (G3)" \
+  test "$(gi -C "$repo" config branch.feature.mergeoptions)" = --no-ff
+settings_before="$(gi -C "$repo" config --local --list | sort)"
+run_install "$repo"
+expect "45 a second run succeeds and leaves the same settings (G6)" \
+  bash -c '[ "$1" -eq 0 ] && [ "$2" = "$3" ]' _ "$status" "$settings_before" \
+  "$(gi -C "$repo" config --local --list | sort)"
+
+# Outside a git repository the git settings are skipped (spec Edge Cases, analysis E1).
+plain="$tmp_root/i-plain"
+mkdir -p "$plain/scripts" "$plain/dev_config/claude" "$plain/dev_config/vscode"
+cp "$root/scripts/install_dev_config.sh" "$plain/scripts/"
+run_install "$plain"
+expect "46 outside a git repository the setup succeeds and skips the git settings" \
+  bash -c '[ "$1" -eq 0 ] && grep -qF "Not a git repository yet" <<< "$2"' _ "$status" "$out"
+
+# G7, G8: pulls after a merge made elsewhere (on GitHub)
+repo="$(install_repo i3)"
+run_install "$repo"
+other="$tmp_root/i3-other"
+gi clone -q -b develop "$tmp_root/i3-remote.git" "$other"
+echo "b" >> "$other/file.txt"
+gi -C "$other" -c core.hooksPath=/dev/null commit -q -am "merged on GitHub"
+gi -C "$other" push -q origin develop 2> /dev/null
+remote_head="$(gi -C "$other" rev-parse HEAD)"
+: > "$FAKE_HOOK_CALLS"
+gi -C "$repo" pull -q > /dev/null 2>&1 < /dev/null
+expect "47 a pull after the remote moved fast-forwards to the remote commit (G7)" \
+  test "$(gi -C "$repo" rev-parse HEAD)" = "$remote_head"
+expect "48 the pull made no merge commit (G7)" test -z "$(gi -C "$repo" log --merges --format=%H)"
+expect "49 the pull ran no hook (G7)" test -z "$(calls)"
+echo "c" >> "$other/file.txt"
+gi -C "$other" -c core.hooksPath=/dev/null commit -q -am "another merge on GitHub"
+gi -C "$other" push -q origin develop 2> /dev/null
+echo "d" > "$repo/local.txt"
+gi -C "$repo" add local.txt
+gi -C "$repo" -c core.hooksPath=/dev/null commit -q -m "local only"
+head_before="$(gi -C "$repo" rev-parse HEAD)"
+: > "$FAKE_HOOK_CALLS"
+gi -C "$repo" pull -q > /dev/null 2>&1 < /dev/null
+pull_status=$?
+expect "50 a pull that would need a merge commit is refused (G8)" test "$pull_status" -ne 0
+expect "51 the refused pull leaves HEAD and makes no merge commit (G8)" \
+  bash -c '[ "$(git -C "$1" rev-parse HEAD)" = "$2" ] && [ -z "$(git -C "$1" log --merges --format=%H)" ]' \
+  _ "$repo" "$head_before"
+expect "52 the refused pull ran no hook (G8)" test -z "$(calls)"
+gi -C "$repo" merge --abort > /dev/null 2>&1
+
+# G9: the hooks still check commits and explicit merges on a work branch (US2, SC-003)
+repo="$(install_repo i4)"
+run_install "$repo"
+gi -C "$repo" checkout -q -b 999-work develop
+echo "work" > "$repo/work.txt"
+gi -C "$repo" add work.txt
+: > "$FAKE_HOOK_CALLS"
+gi -C "$repo" commit -q -m "work" > /dev/null 2>&1
+expect "53 a commit on a work branch still runs the full check once (G9)" test "$(calls)" = "check"
+gi -C "$repo" checkout -q develop
+echo "develop moved" >> "$repo/file.txt"
+gi -C "$repo" -c core.hooksPath=/dev/null commit -q -am "develop moved"
+gi -C "$repo" checkout -q 999-work
+: > "$FAKE_HOOK_CALLS"
+gi -C "$repo" merge -q -m "Merge develop" develop > /dev/null 2>&1
+expect "54 git merge develop on a work branch still makes a merge commit (G9)" \
+  test "$(gi -C "$repo" rev-list --parents -1 HEAD | wc -w)" -eq 3
+expect "55 that merge still runs the full check once (G9)" test "$(calls)" = "check"
+
+# FR-007: the documents of the merge flow (the repository's own files, read only; analysis D1, A1)
+expect "56 CLAUDE.md says to update a branch with git pull --ff-only after a GitHub merge (FR-007)" \
+  grep -qF -- "git pull --ff-only" "$root/CLAUDE.md"
+expect "57 neither CLAUDE.md nor the install script forces merge commits (a line with mergeOptions and --no-ff)" \
+  bash -c '! grep -h -- "--no-ff" "$1" "$2" | grep -qF "mergeOptions"' _ "$root/CLAUDE.md" \
+  "$root/scripts/install_dev_config.sh"
+
 echo
 echo "[git-hooks-tests] $passed passed, $failed failed"
 [ "$failed" -eq 0 ]

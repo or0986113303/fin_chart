@@ -17,9 +17,12 @@
 #   - dev_config/git/hooks/             runs scripts/check.sh (integration tests included)
 #                                       before every git commit / merge and records the results;
 #                                       pre-push reports them to GitHub (020; core.hooksPath
-#                                       points here; files are not copied). Local merges are
-#                                       set to --no-ff because fast-forward merges skip hooks;
-#                                       merges into develop and main are made on GitHub.
+#                                       points here; files are not copied). Merges into develop
+#                                       and main are made on GitHub, so pulls are set to
+#                                       fast-forward only (pull.ff = only): updating a local
+#                                       branch never builds a merge commit or runs the full check.
+#                                       Forced merge commits on develop / main, written by
+#                                       earlier versions of this script, are removed (031).
 #
 # Usage: scripts/install_dev_config.sh [-y]
 set -euo pipefail
@@ -87,7 +90,7 @@ else
   [ -n "$vscode_plan" ] && echo "$vscode_plan"
 fi
 echo "Git: core.hooksPath = dev_config/git/hooks (scripts/check.sh runs before each commit),"
-echo "     branch.develop / branch.main mergeOptions = --no-ff (merges always run the hooks)"
+echo "     pull.ff = only (pulls only fast-forward; forced merge commits on develop / main are removed)"
 
 if [ "$assume_yes" = false ]; then
   read -r -p "Apply? [y/N] " answer
@@ -103,12 +106,17 @@ chmod +x .claude/hooks/* scripts/*.sh dev_config/git/hooks/* 2>/dev/null || true
 
 if git rev-parse --git-dir >/dev/null 2>&1; then
   git config core.hooksPath dev_config/git/hooks
-  # Fast-forward merges create no commit and run no hooks, so force a merge commit.
+  # develop and main are merged on GitHub (020): a forced merge commit there only turned a pull
+  # after a GitHub merge into a local merge commit with a full check run (031). Remove what
+  # earlier versions wrote, every value, and let pulls only fast-forward.
   for branch in develop main; do
-    git config "branch.$branch.mergeOptions" --no-ff
+    if git config --get-all "branch.$branch.mergeOptions" > /dev/null; then
+      git config --unset-all "branch.$branch.mergeOptions"
+    fi
   done
+  git config pull.ff only
   echo "Enabled git hooks: dev_config/git/hooks (pre-commit, pre-merge-commit, pre-push)"
-  echo "Local merges into develop and main use --no-ff (pull requests are merged on GitHub)"
+  echo "Pulls only fast-forward (pull.ff = only); develop and main are merged on GitHub"
 else
   echo "[note] Not a git repository yet; git hooks skipped. Run this script again after git init."
 fi

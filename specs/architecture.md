@@ -2538,3 +2538,9 @@ the `FIN_CHART_VERSION` define of the release build; `pubspec.yaml` keeps `0.1.0
   pull request comments; undecided merges are listed at session start; two check items were added and made required:
   `release-script-tests` (both) and the read-only `github-releases` (local, exit 3 = not verified like
   `github-settings`). See [030-release-tag-versioning](030-release-tag-versioning/plan.md).
+- 2026-12-12: bug fix `031-fix-no-ff-merge-option`: `scripts/install_dev_config.sh` no longer forces merge commits on
+  `develop` / `main` (`mergeOptions = --no-ff`, a leftover of the local merge flow before 020) and removes them where an
+  earlier run wrote them; it sets `pull.ff = only`, so updating a local branch after a GitHub merge only fast-forwards,
+  with no local merge commit and no full check run. The hooks and `core.hooksPath` are unchanged; explicit merges on work
+  branches still run the merge hook. `scripts/test_git_hooks.sh` runs the real install script in throwaway repositories
+  with a remote. See [031-fix-no-ff-merge-option](031-fix-no-ff-merge-option/plan.md).
