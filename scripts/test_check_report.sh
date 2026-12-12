@@ -189,6 +189,19 @@ items "$list" \
   "github-settings|local|local|code|capture|github-settings-latest.log|$(fake github-settings 3)"
 run_check
 expect "27 a not verified github-settings does not fail the run" test "$status" -eq 0
+# 030 contract R4: the read-only release check has the same meaning of exit 3.
+releases_list="$tmp_root/items-releases"
+items "$releases_list" \
+  "analyze|both|both|code|capture|analyze-latest.log|$(fake analyze 0)" \
+  "github-releases|local|local|code|capture|github-releases-latest.log|$(fake github-releases 3)"
+FIN_CHART_CHECK_ITEMS="$releases_list" run_check
+expect "27a github-releases exiting 3 is shown as not verified" contains "$out" "github-releases: not verified"
+expect "27b a not verified github-releases does not fail the run" test "$status" -eq 0
+items "$releases_list" \
+  "github-releases|local|local|code|capture|github-releases-latest.log|$(fake github-releases 1)"
+FIN_CHART_CHECK_ITEMS="$releases_list" run_check
+expect "27c github-releases exiting 1 fails the run" \
+  bash -c '[ "$1" -ne 0 ] && grep -qF "github-releases: FAILED" <<< "$2"' _ "$status" "$out"
 
 # --- check_items.sh
 expect "28 check_items.sh --list reads FIN_CHART_CHECK_ITEMS" bash -c 'bash "$1/scripts/check_items.sh" --list | grep -q "^analyze	both	both	code	analyze-latest.log	capture	"' _ "$root"

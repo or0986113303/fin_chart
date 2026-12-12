@@ -50,6 +50,17 @@ abstract class AppStrings {
   String get menuTooltip;
   String get language;
 
+  // About (030).
+
+  /// The watchlist menu entry that opens the about dialog.
+  String get aboutMenu;
+
+  /// The version line of a release build, e.g. `0.2.0 (build 2)`.
+  String appVersion(String version, String build);
+
+  /// The version line of every build not made by the release script.
+  String get developmentBuild;
+
   // Watchlist and symbol search.
 
   String get watchlistTitle;

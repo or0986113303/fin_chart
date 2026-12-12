@@ -26,8 +26,8 @@
 # Budgets (full runs only, measured on the owner's machine): added-checks-time sums
 # integration-script-tests and git-hook-tests (FIN_CHART_ADDED_CHECKS_BUDGET, default 20 s, 014);
 # check-report-tests has its own (FIN_CHART_CHECK_REPORT_BUDGET, default 20 s, 020 research D10).
-# github-settings exiting 3 means GitHub could not be reached: "not verified", not a failure
-# (020 FR-014). Tests only: FIN_CHART_LOG_DIR (log folder), FIN_CHART_CHECK_REPORTS=0 (no reports),
+# github-settings and github-releases exiting 3 mean GitHub could not be reached: "not verified",
+# not a failure (020 FR-014, 030 contract R4). Tests only: FIN_CHART_LOG_DIR (log folder), FIN_CHART_CHECK_REPORTS=0 (no reports),
 # FIN_CHART_CLOCK (a command printing seconds, for item durations), FIN_CHART_CHECKS_DIR (records),
 # FIN_CHART_CHECK_ITEMS (see scripts/check_items.sh).
 set -uo pipefail
@@ -131,7 +131,7 @@ record_result() {
     results+=("$name: passed$note")
     state=success
     summary="passed in $3 s$note"
-  elif [ "$2" -eq 3 ] && [ "$name" = github-settings ]; then
+  elif [ "$2" -eq 3 ] && { [ "$name" = github-settings ] || [ "$name" = github-releases ]; }; then
     # GitHub could not be reached: no record line, so GitHub shows the check missing (FR-014).
     results+=("$name: not verified (GitHub could not be reached; check again with scripts/report_checks.sh --run)")
     return

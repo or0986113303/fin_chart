@@ -19,6 +19,24 @@ void main() {
   final zh = AppStringsZhHant();
   final en = AppStringsEn();
 
+  group('about texts (030)', () {
+    test('the menu entry, the version line and the development build', () {
+      expect(en.aboutMenu, 'About');
+      expect(en.appVersion('0.2.0', '2'), '0.2.0 (build 2)');
+      expect(en.developmentBuild, 'Development build');
+      for (final s in [zh, en]) {
+        final text = s.appVersion('<version>', '<build>');
+        expect(occurrences(text, '<version>'), 1);
+        expect(occurrences(text, '<build>'), 1);
+      }
+      expect(zh.aboutMenu, isNotEmpty);
+      expect(zh.developmentBuild, isNotEmpty);
+      expect(zh.aboutMenu, isNot(en.aboutMenu));
+      expect(zh.developmentBuild, isNot(en.developmentBuild));
+      expect(zh.appVersion('0.2.0', '2'), isNot(en.appVersion('0.2.0', '2')));
+    });
+  });
+
   group('moon phase legend (023)', () {
     test('phase names and the legend in both languages', () {
       expect(en.moonPhaseName(MoonPhase.newMoon), 'New moon');

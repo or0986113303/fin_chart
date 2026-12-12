@@ -1,6 +1,8 @@
 name: fin_chart
 description: "Market chart app: watchlist, candlestick charts and configurable indicators."
 publish_to: "none"
+# Not the release version: releases take their version from the tag at build time and this value is never bumped
+# (docs/RELEASING.md, specs/030-release-tag-versioning/research.md D2).
 version: 0.1.0+1
 
 environment:

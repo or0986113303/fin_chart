@@ -15,6 +15,12 @@ final class AppStringsZhHant extends AppStrings {
   String get menuTooltip => '選單';
   @override
   String get language => '語言';
+  @override
+  String get aboutMenu => '關於';
+  @override
+  String appVersion(String version, String build) => '$version（建置 $build）';
+  @override
+  String get developmentBuild => '開發版本';
 
   @override
   String get watchlistTitle => '自選商品';

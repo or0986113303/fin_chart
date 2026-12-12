@@ -1419,3 +1419,79 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 1. After `/speckit-analyze` (clean on the third round), `/speckit-converge` (converged) and `/speckit-implement`
    (T048, T044): commit, push, and the pull request into `develop` once the owner agrees.
 2. Owner: try the pane on a device (stored days survive a restart without a request).
+
+## 2026-12-11 Releases, tags and version numbers: design (030, in progress)
+
+**Done**
+- Status check after the 029 merge; a comparison of the remote (sdk-cli) 029 session with the earlier VS Code
+  sessions (Spec Kit steps skipped when the instruction was only "continue"; now every step names its skill).
+- `/speckit-specify` → branch `030-release-tag-versioning` from `develop` (`94be5fd`): after every merge of `develop`
+  into `main` the owner is asked whether it becomes a release. Owner's answers: Q1 A (the merging assistant asks and
+  runs `scripts/release.sh`), Q2 A (`0.MINOR.PATCH+BUILD`: feature → MINOR, fixes or documents → PATCH, BUILD + 1, tag
+  `v<x.y.z>`, first release `0.2.0+2`), Q3 B (notes plus an APK signed with the debug key, named and described so).
+- `/speckit-plan` (`90af57d`): research D1-D10; the version lives only in the tag (D2), which changed FR-007 because
+  bumping `pubspec.yaml` would need an extra pull request into the protected `develop` before the decision; APK built
+  from the merge commit and checked with `aapt2` / `apksigner`; publication through a draft so nothing is half
+  published; decisions as pull request comments, `pending` at session start, a read-only `github-releases` item;
+  an About entry in the watchlist menu showing the version or "development build".
+- `/speckit-tasks` and three `/speckit-analyze` rounds (`40731c3`): 51 tasks; fixed C1 (SC-003 made testable), C2
+  (FR-001 guaranteed by the session-start listing), I1 (branch protection applied right after each new item, T015 and
+  T038), F1 / F2 (data-model field citations), I2-I4, U1. Third round: no critical or high finding.
+
+**Status**
+- Documents only; both commits passed their pre-commit (`consistency`, `language`; the other items carried from the
+  parent tree). No code yet. Branch not pushed; no pull request.
+- Open from the analysis: W1 (the dual design documents and the design confirmation are tasks T001-T003 instead of
+  steps before `/speckit-tasks`), U2 (the APK's shown version is verified by two linked tests, accepted).
+- Process slips: `specs/README.md` row added only during planning; two messages between tool calls in English
+  (restated in Chinese).
+
+**Next**
+1. `/speckit-implement`, starting with T001-T003: `legacy-design.md`, `format-comparison.md`, then the design summary
+   for the owner's confirmation, including the FR-007 change (version only in the tag).
+2. T015 and T038 change the branch protection on GitHub: only with the owner's approval.
+3. Still open from 029: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word; the first real
+   release (`develop` → `main`) comes after 030 is merged.
+
+## 2026-12-12 Releases, tags and version numbers: implementation (030)
+
+**Done**
+- `/speckit-implement`, all 51 tasks of `specs/030-release-tag-versioning/tasks.md`, phase by phase, each phase ending
+  with a full `scripts/check.sh` and the owner's go-ahead for the next.
+- Phase 1: `legacy-design.md` and `format-comparison.md` (written after the Spec Kit documents, so not an independent
+  prediction, analysis W1); the owner confirmed the design including the FR-007 change (version only in the tag,
+  spec Clarifications 2026-12-12); `pubspec.yaml` comment.
+- Phase 2: `tool/release_plan.dart` (version rule, features from the specification index, proposal, validation, notes,
+  command line; 26 tests), `scripts/release.sh` skeleton and `scripts/test_release.sh` (fake gh / flutter / aapt2 /
+  apksigner in throwaway repositories), item `release-script-tests` (both, required).
+- Phase 3 (US1): `propose`, `decline`, `pending`, `publish` (worktree build of the merge commit, APK checks, draft →
+  verified → published, decision comment; every failure before publishing deletes the draft); SessionStart reminder
+  (`release.sh pending`, 10 s); CLAUDE.md "Release decision after every merge into `main`".
+- Phase 4 (US2): version and APK refusals; `release.sh check` and the item `github-releases` (local, required; exit 3
+  = not verified like `github-settings`); About entry in the watchlist menu (`AppVersion`, `FinChartApp.appVersion`,
+  three texts in both languages, licences reachable); `docs/RELEASING.md`.
+- Phase 5 (US3): contents tests (published notes equal the proposal, exactly one APK, built from the merge commit);
+  no script change was needed, the cases were proven by two mutations on a scratch copy.
+- Phase 6: `specs/architecture.md` (components, flow "Releasing", classes, stored data, decision log),
+  `format-comparison.md` verdict (Spec Kit predicted better; keep both), CLAUDE.md, README, `specs/README.md`.
+- Branch protection of `develop` and `main` gained `local/release-script-tests`, `ci/release-script-tests` and
+  `local/github-releases` (applied with the owner's approval, `github-settings` passes).
+- Found against the real repository: `release.sh pending` exited 128 (under `pipefail` the listing loop ended on an
+  older merge without the script); fixed with a test. `release.sh check` on the real GitHub: `ok (0 releases)`.
+
+**Status**
+- Every phase's full `scripts/check.sh` passed (T005, T016, T027, T043, T046); T016's first run failed once on a Bybit
+  rate limit (`retCode 10006`, service-side, no code change) and passed when run again. The final run (T051) follows
+  this note. `test_release.sh` 120 cases, `test_check_report.sh` 127 cases.
+- Nothing committed yet on this implementation (the owner commits); new `.sh` files need
+  `git update-index --chmod=+x` (`scripts/release.sh`, `scripts/test_release.sh`). Branch not pushed; no pull request.
+- `publish` has run only against fakes: the real gh calls (draft lookup by tag, `--draft=false` creating the tag) are
+  first exercised by the first real release.
+- Process slip: one edit used `_showAbout` before defining it (the hook stopped it; fixed in the next edit).
+
+**Next**
+1. Commit (the pre-commit hook runs every item), push, open the pull request into `develop`, merge when every required
+   check is green.
+2. Then the first release: a pull request `develop` → `main`, merged on GitHub, then `scripts/release.sh propose <pr>`
+   and the owner's question (proposal `0.2.0+2`, every feature 001-030).
+3. Still open: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word.
