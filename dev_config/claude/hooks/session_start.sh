@@ -6,6 +6,13 @@ cd "${CLAUDE_PROJECT_DIR:-$(dirname "${BASH_SOURCE[0]}")/../..}" || exit 0
 
 bash scripts/session_show.sh 2>/dev/null || true
 
+# Merges of develop into main without a release decision (030 contract R3): one line each;
+# nothing when there are none, GitHub cannot be reached or it takes longer than the limit.
+if [ -f scripts/release.sh ]; then
+  pending="$(timeout "${FIN_CHART_RELEASE_PENDING_TIMEOUT:-10}" bash scripts/release.sh pending 2>/dev/null < /dev/null)" &&
+    sed -nE 's/^pending: #([0-9]+) merged ([^ ]+) .*/Release decision pending for #\1 (merged \2): ask the owner (CLAUDE.md "Releases")./p' <<< "$pending"
+fi
+
 # Verify pushed heads still unverified (a closed terminal, a timeout; 020 research D14), detached.
 if [ -f scripts/verify_pr_checks.sh ]; then
   setsid nohup bash scripts/verify_pr_checks.sh > /dev/null 2>&1 < /dev/null &

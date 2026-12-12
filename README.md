@@ -17,6 +17,9 @@ A Flutter market chart app (Android + Web) whose feature set follows the Trading
 - Drawings per symbol: horizontal lines, trend lines, Fibonacci retracements, text notes and vertical lines (through
   every pane, labelled on the time axis) in a chosen colour and size; price alerts on lines, told in the app and by system notifications, with an alert list
 - Languages: Traditional Chinese (default) and English, chosen in the app
+- About: the app's version (or "development build") and the licences, from the watchlist menu
+- Releases: tagged GitHub releases with notes and a debug-signed APK for trying the app, decided by the owner after
+  every merge into `main` (`docs/RELEASING.md`)
 - Everything is saved on the device
 
 ## 1. First-time setup (run once inside WSL)
@@ -137,9 +140,11 @@ protection are all derived from that list (feature 020).
 | `integration-script-tests` | yes | yes | `local/integration-script-tests`, `ci/integration-script-tests` | code | `.dev/logs/integration-script-tests-latest.log` |
 | `git-hook-tests` | yes | yes | `local/git-hook-tests`, `ci/git-hook-tests` | code | `.dev/logs/git-hooks-tests-latest.log` |
 | `check-report-tests` | yes | yes | `local/check-report-tests`, `ci/check-report-tests` | code | `.dev/logs/check-report-tests-latest.log` |
+| `release-script-tests` | yes | yes | `local/release-script-tests`, `ci/release-script-tests` | code | `.dev/logs/release-script-tests-latest.log` |
 | `added-checks-time` | yes | no | `local/added-checks-time` | code | `.dev/logs/added-checks-time-latest.log` |
 | `flutter-version` | yes | yes | `local/flutter-version`, `ci/flutter-version` | code | `.dev/logs/flutter-version-latest.log` |
 | `github-settings` | yes | no | `local/github-settings` | code | `.dev/logs/github-settings-latest.log` |
+| `github-releases` | yes | no | `local/github-releases` (reads the releases on GitHub, `scripts/release.sh check`) | code | `.dev/logs/github-releases-latest.log` |
 | `integration-device` | yes | no | `local/integration-device` | code | `.dev/logs/integration-device-latest.log` |
 | `integration-web` | yes | no | `local/integration-web` (a market service refuses GitHub's runners' region) | code | `.dev/logs/integration-web-latest.log` |
 | `session-log` | no | pull requests into develop | `ci/session-log` (develop only) | documents | `.dev/logs/session-log-latest.log` |
@@ -204,6 +209,7 @@ docs/SESSION_LOG.md   handoff notes
 scripts/              checks: check / check_items / test / analyze / check_language / check_flutter_version /
                       assertion_report / lock_report
                       GitHub: report_checks / verify_pr_checks / github_protection / publish_audit
+                      releases: release (docs/RELEASING.md)
                       Android: emulator / android_device
                       integration tests: integration_test / integration_chrome
                       setup and sessions: install_dev_config / speckit_sync / session_show

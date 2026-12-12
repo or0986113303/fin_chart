@@ -23,6 +23,7 @@ import 'state/coin_icon_feed.dart';
 import 'state/holders_feed.dart';
 import 'state/mvrv_feed.dart';
 import 'state/stablecoin_feed.dart';
+import 'util/app_version.dart';
 import 'util/format.dart';
 
 /// The asset holding the web3icons MIT licence notice (017 research D1).
@@ -55,9 +56,14 @@ class FinChartApp extends StatefulWidget {
     this.onChain,
     this.holders,
     this.coinIcons,
+    this.appVersion = appVersionDefine,
   });
 
   final AppState state;
+
+  /// The app's version as `<version>+<build>` (030 research D2): the define
+  /// of a release build by default; anything else is a development build.
+  final String appVersion;
 
   /// The Binance spot market (as before 018).
   final MarketRepository repository;
@@ -183,6 +189,7 @@ class _FinChartAppState extends State<FinChartApp> {
             state: _state,
             hub: _hub,
             icons: _icons,
+            appVersion: parseAppVersion(widget.appVersion),
           ),
         ChartRoute(:final symbol, :final interval) => ChartScreen(
             symbol: symbol,

@@ -13,13 +13,14 @@ import '../state/app_state.dart';
 import '../state/coin_icon_feed.dart';
 import '../state/price_feed.dart';
 import '../routing/app_routes.dart';
+import '../util/app_version.dart';
 import '../util/format.dart';
 import '../widgets/candle_chart.dart';
 import '../widgets/coin_avatar.dart';
 import 'symbol_search_screen.dart';
 
 /// Entries of the app bar menu.
-enum _MenuAction { language, renameGroup, deleteGroup }
+enum _MenuAction { language, about, renameGroup, deleteGroup }
 
 /// Entries of the menu of one row.
 enum _RowAction { moveUp, moveDown, editGroups }
@@ -31,6 +32,7 @@ class WatchlistScreen extends StatefulWidget {
     required this.state,
     required this.hub,
     this.icons,
+    this.appVersion,
   });
 
   final AppState state;
@@ -41,6 +43,10 @@ class WatchlistScreen extends StatefulWidget {
   /// Coin icons of the rows and the symbol search (017); badges only
   /// without one.
   final CoinIconFeed? icons;
+
+  /// The version shown by the about dialog; null for a development build
+  /// (030).
+  final AppVersion? appVersion;
 
   /// The coin avatar size of a row (017 research D9).
   static const double avatarSize = 40;
@@ -235,6 +241,23 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
     }
   }
 
+  /// The about dialog (030 contract R5): the name, the version of a release
+  /// build or "development build", and Material's licences button.
+  Future<void> _showAbout() {
+    final strings = AppStrings.of(context);
+    final version = widget.appVersion;
+    return showDialog<void>(
+      context: context,
+      builder: (context) => AboutDialog(
+        key: const Key('about-dialog'),
+        applicationName: appName,
+        applicationVersion: version == null
+            ? strings.developmentBuild
+            : strings.appVersion(version.version, '${version.build}'),
+      ),
+    );
+  }
+
   /// Lets the user pick the interface language; each language is named in
   /// its own language and the current one is checked.
   Future<void> _chooseLanguage() async {
@@ -410,6 +433,7 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
       tooltip: strings.menuTooltip,
       onSelected: (action) => switch (action) {
         _MenuAction.language => _chooseLanguage(),
+        _MenuAction.about => _showAbout(),
         _MenuAction.renameGroup => _renameGroup(group!),
         _MenuAction.deleteGroup => _deleteGroup(group!),
       },
@@ -418,6 +442,11 @@ class _WatchlistScreenState extends State<WatchlistScreen> {
           key: const Key('menu-language'),
           value: _MenuAction.language,
           child: Text(strings.language),
+        ),
+        PopupMenuItem(
+          key: const Key('menu-about'),
+          value: _MenuAction.about,
+          child: Text(strings.aboutMenu),
         ),
         if (group != null) ...[
           PopupMenuItem(

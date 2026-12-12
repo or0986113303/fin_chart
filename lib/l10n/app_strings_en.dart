@@ -11,6 +11,12 @@ final class AppStringsEn extends AppStrings {
   String get menuTooltip => 'Menu';
   @override
   String get language => 'Language';
+  @override
+  String get aboutMenu => 'About';
+  @override
+  String appVersion(String version, String build) => '$version (build $build)';
+  @override
+  String get developmentBuild => 'Development build';
 
   @override
   String get watchlistTitle => 'Watchlist';

@@ -42,9 +42,11 @@ device-script-tests|both|both|code|capture|android-device-tests-latest.log|bash 
 integration-script-tests|both|both|code|capture|integration-script-tests-latest.log|bash scripts/test_integration_test.sh
 git-hook-tests|both|both|code|capture|git-hooks-tests-latest.log|bash scripts/test_git_hooks.sh
 check-report-tests|both|both|code|capture|check-report-tests-latest.log|bash scripts/test_check_report.sh
+release-script-tests|both|both|code|capture|release-script-tests-latest.log|bash scripts/test_release.sh
 added-checks-time|local|local|code|stream|added-checks-time-latest.log|builtin added-checks-time
 flutter-version|both|both|code|capture|flutter-version-latest.log|bash scripts/check_flutter_version.sh
 github-settings|local|local|code|capture|github-settings-latest.log|bash scripts/github_protection.sh --check
+github-releases|local|local|code|capture|github-releases-latest.log|bash scripts/release.sh check
 integration-device|local|local|code|tee|integration-device-latest.log|bash scripts/integration_test.sh --device-only
 integration-web|local|local|code|tee|integration-web-latest.log|bash scripts/integration_test.sh --web-only
 session-log|ci-pr-develop|ci|documents|capture|session-log-latest.log|bash dev_config/git/hooks/check_session_log.sh

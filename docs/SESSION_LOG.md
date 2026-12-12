@@ -1452,3 +1452,46 @@ Entries before 2026-11-20 were translated from Chinese; paths in them (e.g. `doc
 2. T015 and T038 change the branch protection on GitHub: only with the owner's approval.
 3. Still open from 029: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word; the first real
    release (`develop` → `main`) comes after 030 is merged.
+
+## 2026-12-12 Releases, tags and version numbers: implementation (030)
+
+**Done**
+- `/speckit-implement`, all 51 tasks of `specs/030-release-tag-versioning/tasks.md`, phase by phase, each phase ending
+  with a full `scripts/check.sh` and the owner's go-ahead for the next.
+- Phase 1: `legacy-design.md` and `format-comparison.md` (written after the Spec Kit documents, so not an independent
+  prediction, analysis W1); the owner confirmed the design including the FR-007 change (version only in the tag,
+  spec Clarifications 2026-12-12); `pubspec.yaml` comment.
+- Phase 2: `tool/release_plan.dart` (version rule, features from the specification index, proposal, validation, notes,
+  command line; 26 tests), `scripts/release.sh` skeleton and `scripts/test_release.sh` (fake gh / flutter / aapt2 /
+  apksigner in throwaway repositories), item `release-script-tests` (both, required).
+- Phase 3 (US1): `propose`, `decline`, `pending`, `publish` (worktree build of the merge commit, APK checks, draft →
+  verified → published, decision comment; every failure before publishing deletes the draft); SessionStart reminder
+  (`release.sh pending`, 10 s); CLAUDE.md "Release decision after every merge into `main`".
+- Phase 4 (US2): version and APK refusals; `release.sh check` and the item `github-releases` (local, required; exit 3
+  = not verified like `github-settings`); About entry in the watchlist menu (`AppVersion`, `FinChartApp.appVersion`,
+  three texts in both languages, licences reachable); `docs/RELEASING.md`.
+- Phase 5 (US3): contents tests (published notes equal the proposal, exactly one APK, built from the merge commit);
+  no script change was needed, the cases were proven by two mutations on a scratch copy.
+- Phase 6: `specs/architecture.md` (components, flow "Releasing", classes, stored data, decision log),
+  `format-comparison.md` verdict (Spec Kit predicted better; keep both), CLAUDE.md, README, `specs/README.md`.
+- Branch protection of `develop` and `main` gained `local/release-script-tests`, `ci/release-script-tests` and
+  `local/github-releases` (applied with the owner's approval, `github-settings` passes).
+- Found against the real repository: `release.sh pending` exited 128 (under `pipefail` the listing loop ended on an
+  older merge without the script); fixed with a test. `release.sh check` on the real GitHub: `ok (0 releases)`.
+
+**Status**
+- Every phase's full `scripts/check.sh` passed (T005, T016, T027, T043, T046); T016's first run failed once on a Bybit
+  rate limit (`retCode 10006`, service-side, no code change) and passed when run again. The final run (T051) follows
+  this note. `test_release.sh` 120 cases, `test_check_report.sh` 127 cases.
+- Nothing committed yet on this implementation (the owner commits); new `.sh` files need
+  `git update-index --chmod=+x` (`scripts/release.sh`, `scripts/test_release.sh`). Branch not pushed; no pull request.
+- `publish` has run only against fakes: the real gh calls (draft lookup by tag, `--draft=false` creating the tag) are
+  first exercised by the first real release.
+- Process slip: one edit used `_showAbout` before defining it (the hook stopped it; fixed in the next edit).
+
+**Next**
+1. Commit (the pre-commit hook runs every item), push, open the pull request into `develop`, merge when every required
+   check is green.
+2. Then the first release: a pull request `develop` → `main`, merged on GitHub, then `scripts/release.sh propose <pr>`
+   and the owner's question (proposal `0.2.0+2`, every feature 001-030).
+3. Still open: delete branch `029-wallet-count-pane` (local and GitHub) on the owner's word.

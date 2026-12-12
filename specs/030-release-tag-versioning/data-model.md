@@ -56,6 +56,9 @@ A version is refused with one reason each, before anything is built or published
 | `unindexed` | a new feature directory has no row in `specs/README.md` |
 | `notNewest` | the pull request is not the newest merged `develop` → `main` pull request (publish only) |
 | `decided` | the pull request already has a decision comment |
+| `notRelease` | the pull request is not a merged `develop` → `main` pull request, or its merge commit lacks `scripts/release.sh` (added in implementation, T022) |
+| `apkVersion` | the built APK's `versionName` / `versionCode` differ from the release (publish only; added in implementation, T024) |
+| `apkSigner` | the built APK is not signed by the Android debug certificate alone (publish only; added in implementation, T024) |
 
 ## ReleaseDecision (a pull request comment)
 

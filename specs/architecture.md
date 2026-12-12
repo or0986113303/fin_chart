@@ -47,7 +47,7 @@ Solid arrows mean "uses / calls"; dotted arrows mean "creates and passes in".
 flowchart TB
   subgraph entry["entry point"]
     main["main()"]
-    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024), HoldersFeed (029) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses)"]
+    app["FinChartApp (stateful)<br/>named routes, initial stack, MarketHub of the offered markets (018),<br/>owns AlertMonitor, MvrvFeed, StablecoinFeed (024), HoldersFeed (029) and CoinIconFeed, SnackBar of firings, lifecycle,<br/>licence notices (addAppLicenses), appVersion from the FIN_CHART_VERSION define (030)"]
   end
 
   subgraph routingLayer["routing"]
@@ -55,7 +55,7 @@ flowchart TB
   end
 
   subgraph screenLayer["screens"]
-    watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger;<br/>perpetual mark, not-live mark per market (018)"]
+    watch["WatchlistScreen<br/>one list (All or a group): chips, sort menu, row menu,<br/>change %, order held under a finger;<br/>perpetual mark, not-live mark per market (018);<br/>menu: language, About (version or development build, licences; 030)"]
     search["SymbolSearchScreen<br/>catalogs of every market at once, source / kind chips,<br/>failure notice and retry per market (018)"]
     chart["ChartScreen<br/>interval switch, indicator calculation, sub-panes in order,<br/>drawing tools (line, trend, Fibonacci, text), selection,<br/>alert sheet (lines), note dialog (notes),<br/>style sheet (colour, size; 013)"]
     alertsScr["AlertsScreen<br/>every alert of every listing (titled with listingTitle()), switch, menu,<br/>notifications banner"]
@@ -152,6 +152,10 @@ flowchart TB
     protectSh["scripts/github_protection.sh<br/>protection of develop / main; github-settings item (020)"]
     auditSh["scripts/publish_audit.sh<br/>secrets and addresses in every ref (020)"]
     reportTest["scripts/test_check_report.sh<br/>fake gh, throwaway repositories (020)"]
+    releaseSh["scripts/release.sh (030)<br/>propose / publish / decline / pending / check;<br/>APK from the merge commit, draft first; github-releases item"]
+    releaseTool["tool/release_plan.dart (030)<br/>version rule, features from specs/, notes, validation (pure)"]
+    releaseTest["scripts/test_release.sh (030)<br/>fake gh / flutter / aapt2 / apksigner, throwaway repositories"]
+    startHook[("Claude Code SessionStart hook<br/>session_start.sh")]
     prePush[("git pre-push (020)")]
     ghChecks[("GitHub: checks.yml ci/&lt;item&gt;, session-log.yml,<br/>commit statuses, branch protection (020)")]
     assertSh["scripts/assertion_report.sh<br/>report only, never fails"]
@@ -394,6 +398,12 @@ flowchart TB
   protectSh -- "gh api protection, from --required" --> ghChecks
   ghChecks -- "matrix from --ci-json, scripts/check.sh --only" --> checkItems
   auditSh -. "before publishing (020)" .-> ghChecks
+  check -- "github-releases item (030)" --> releaseSh
+  check -- "release-script-tests item (030)" --> releaseTest
+  releaseTest --> releaseSh
+  releaseSh --> releaseTool
+  releaseSh -- "gh pr / release, tags (draft → published), decision comments" --> ghChecks
+  startHook -- "pending, 10 s limit (030)" --> releaseSh
   itSh -- "--wait" --> emuSh
   itSh -- "flutter test --no-uninstall / flutter drive" --> itEntries
   itSh -- "--chrome-binary" --> itChrome
@@ -1029,6 +1039,40 @@ Every message names the listing with `listingTitle()` (`BTCUSDT · Bybit · Perp
 The monitor is the one deliberate exception to 005's pausing: it keeps its subscription while the app is hidden, because
 background delivery is what the owner chose (009 Q1). The watchlist and chart feeds still pause.
 
+### Releasing (030)
+
+Development tooling, not the app: after every merge of `develop` into `main` the owner decides whether it becomes a
+release. The version lives only in the tag; the app learns it from a compile-time define of the release build.
+
+```mermaid
+sequenceDiagram
+  participant C as Claude (session that merged)
+  participant O as Owner
+  participant R as scripts/release.sh
+  participant T as tool/release_plan.dart
+  participant G as GitHub
+  participant F as flutter / aapt2 / apksigner
+  C->>R: propose <pr>
+  R->>G: pull request (merged, develop → main, merge commit has the script, no decision comment)
+  R->>T: added specs/NNN-* since the previous v* tag, specs/README.md, tags, previous release body
+  T-->>R: version, build, kind, features, notes, asset name (or refused: reason)
+  R-->>C: proposal (changes nothing)
+  C->>O: AskUserQuestion: publish / another version / no release
+  alt yes
+    C->>R: publish <pr> [--version]
+    R->>F: worktree of the merge commit: flutter build apk --release --build-name / --build-number / --dart-define=FIN_CHART_VERSION
+    R->>F: aapt2 dump badging, apksigner verify (version, code, debug signer)
+    R->>G: release create --draft --target <merge sha> (notes, one APK); check the draft
+    R->>G: release edit --draft=false (GitHub creates the tag at the merge commit)
+    R->>G: decision comment "Release decision: v<version> (build N) <url>"
+    Note over R,G: any failure before publishing deletes the draft: nothing is half published
+  else no
+    C->>R: decline <pr>
+    R->>G: decision comment "Release decision: no"
+  end
+  Note over C,R: SessionStart runs release.sh pending (10 s) and lists merges without a decision;<br/>the github-releases item (release.sh check) verifies every release on each scripts/check.sh
+```
+
 ## Class Diagrams
 
 ### Inheritance
@@ -1210,6 +1254,13 @@ classDiagram
     +paneName(pane) String
     +cvdLabel(reset) String
     +errorText(error) String
+    +aboutMenu String
+    +appVersion(version, build) String
+    +developmentBuild String
+  }
+  class AppVersion {
+    +String version
+    +int build
   }
   class MarketDataException {
     +MarketDataErrorKind kind
@@ -2065,6 +2116,8 @@ classDiagram
   FinChartApp ..> ChartScreen : creates
   FinChartApp ..> AlertsScreen : creates
   FinChartApp --> AlertMonitor : owns, firings → SnackBar
+  FinChartApp ..> AppVersion : parseAppVersion(appVersion), appVersionDefine by default (030)
+  WatchlistScreen --> AppVersion : about dialog, null = development build (030)
   AlertsScreen --> AppState : alertDrawings, setAlert, deleteAlert
   AlertsScreen --> AlertMonitor : permission banner
   ChartScreen --> AlertMonitor : ensurePermission()
@@ -2162,6 +2215,12 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
 | `holdersAttempts` | JSON string (`"v": 1`) | `{"v":1,"btc.holdingTime":<UTC ms>}`: the last try per holder series (029), written with every try, also one the budget refused, so a restart keeps the hour between tries. Unreadable: empty; an unknown series or a non-integer is left out |
 | `coinIcon.<COIN>` | JSON string (`"v": 1`) | `{"v":1,"svg":"<svg ...>"}`: the downloaded icon of one coin (017), written once after a download that is SVG, at most 32 KB and renders; never removed (removing a symbol keeps its icon). Unreadable, another version or not SVG: absent (downloaded again). A failed write (full web storage) keeps the icon for the run only |
 | `coinIconMisses` | JSON string (`"v": 1`) | `{"v":1,"KAS":<ms>}`: the last failed download per coin, UTC milliseconds (017); a coin is asked again only 24 h after it; a success removes it; an empty map removes the key. Unreadable: empty; an entry that is not a number is left out |
+
+Releases (030) store nothing in the app or in `SharedPreferences`. A release is a tag `v<MAJOR.MINOR.PATCH>` on a merge
+commit of `main` and a GitHub release (title `fin_chart v<version>`, notes ending with
+`<!-- fin_chart-release build=<BUILD> -->`, exactly one asset `fin_chart-v<version>-debug-signed.apk`); every decision
+is a pull request comment starting with `<!-- fin_chart-release-decision -->`. The version reaches the app only through
+the `FIN_CHART_VERSION` define of the release build; `pubspec.yaml` keeps `0.1.0+1`.
 
 ## Decision Log
 
@@ -2466,3 +2525,16 @@ key; coin icons stay keyed by coin, so the same coin on several markets shares o
   feed needs no knowledge of the source. ETH's free series are a week late and have no balance form (owner's decision of
   2026-12-09). With this seventh sub-pane kind, seven sub-panes at once take 8 % each (028's lower limit) instead of an
   equal share. See [029-wallet-count-pane](029-wallet-count-pane/plan.md).
+- 2026-12-12: releases and version numbers (`030-release-tag-versioning`): after every merge of `develop` into `main` the
+  assistant runs `scripts/release.sh propose` and asks the owner; a yes runs `publish`, which builds a release APK signed
+  with the debug key from the merge commit, verifies its version name, version code and signer, and publishes the GitHub
+  release through a draft so the tag (created by GitHub at the merge commit) and the release appear together or not at
+  all; a no runs `decline`. Version rule `0.MINOR.PATCH+BUILD` (feature → MINOR, fixes or documents → PATCH, BUILD + 1),
+  computed by the pure `tool/release_plan.dart` from the `specs/NNN-*` directories added since the previous tag and
+  their `specs/README.md` rows (`Bug fix:` rows are fixes). The version lives only in the tag (owner-confirmed change of
+  FR-007): bumping `pubspec.yaml` would need one more pull request into the protected `develop` before the decision. The
+  app shows it in a new About entry of the watchlist menu (`AppVersion`, `FinChartApp.appVersion` from the
+  `FIN_CHART_VERSION` define; "development build" otherwise), which also makes the licence page reachable. Decisions are
+  pull request comments; undecided merges are listed at session start; two check items were added and made required:
+  `release-script-tests` (both) and the read-only `github-releases` (local, exit 3 = not verified like
+  `github-settings`). See [030-release-tag-versioning](030-release-tag-versioning/plan.md).

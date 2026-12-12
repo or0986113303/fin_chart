@@ -37,6 +37,8 @@ details and the architecture conventions; it does not repeat the principles.
 | Branch protection of `develop` and `main` (show, apply, compare: the `github-settings` item) | `scripts/github_protection.sh [--show]`, `--apply`, `--check` |
 | Audit a repository before publishing (keys, tokens, passwords, sensitive files, non-noreply addresses) | `scripts/publish_audit.sh [--repo <path\|URL>]` |
 | Tests of the check flow scripts (fake gh, throwaway repositories) | `scripts/test_check_report.sh` |
+| Releases (030, `docs/RELEASING.md`): the proposal of a merged `develop` → `main` pull request (read only), publishing it on the owner's yes, recording a no, merges without a decision, the read-only `github-releases` check (exit 1 differences, 2 usage, 3 GitHub unreachable, 4 refused, 5 failed after starting, 7 missing tool) | `scripts/release.sh propose <pr> [--version X.Y.Z]`, `publish <pr> [--version X.Y.Z]`, `decline <pr>`, `pending`, `check` |
+| Tests of the release script (fake gh / flutter / aapt2 / apksigner, throwaway repositories) | `scripts/test_release.sh` |
 | Analyzer only | `scripts/analyze.sh` |
 | Auto-fix lints and formatting, then analyze | `scripts/analyze.sh --fix` |
 | Language check only | `scripts/check_language.sh` |
@@ -90,7 +92,8 @@ All test, analyzer and language check output is saved in `.dev/logs/`:
 with `integration-latest.status` and a timestamped copy), `integration-chromedriver.log`, plus
 `*-latest.status` (with the exit code) for tests and the analyzer. Since 020 every check item has its log
 (`<item>-latest.log` as `scripts/check_items.sh --list` names it, e.g. `test-timing-latest.log`, `check-report-tests-latest.log`,
-`integration-device-latest.log`, `integration-web-latest.log`, `consistency-latest.log` since 021), and `report-latest.{log,status}` / `verify-latest.{log,status}`
+`integration-device-latest.log`, `integration-web-latest.log`, `consistency-latest.log` since 021,
+`release-script-tests-latest.log` and `github-releases-latest.log` since 030), and `report-latest.{log,status}` / `verify-latest.{log,status}`
 hold the last report to GitHub and the last verification. The recorded results are in `.dev/checks/<tree>.tsv`
 (with `pushes.tsv` and `verified.tsv`).
 
@@ -231,6 +234,15 @@ GitHub refuses pushes that expose the personal one.
 - **Releases**: a pull request from `develop` into `main` (no handoff note of its own; `main` is not strict). `develop`
   does not follow `main` afterwards: the two differ by `main`'s merge commits, whose trees are earlier `develop` trees
   (020 research D8; `sync_develop.sh` and the post-merge / post-commit hooks were removed).
+- **Release decision after every merge into `main`** (030, `docs/RELEASING.md`, contract
+  `specs/030-release-tag-versioning/contracts/release-flow.md` R1): right after merging a `develop` → `main` pull
+  request on GitHub, run `scripts/release.sh propose <pr>` (read only) and ask the owner with `AskUserQuestion`:
+  publish the proposed version, publish another version (the owner types it), or no release; show version, build,
+  kind, the features and the asset name. Yes → `scripts/release.sh publish <pr> [--version X.Y.Z]` (builds the
+  debug-signed APK from the merge commit, publishes the tag and the GitHub release through a draft, comments the
+  decision); no → `scripts/release.sh decline <pr>`. Never release without the owner's yes for that merge, and never
+  ask for merges into `develop`. A merge without a decision is listed at session start ("Release decision pending
+  for #N"): ask the owner then; only the newest pending merge may be published, older ones only declined.
 - **Automatic checks**: `dev_config/git/hooks/pre-commit` runs `scripts/check.sh` (every local item, integration tests
   included) for every commit and merge, cancels the commit when an item fails, and records the results under the
   committed tree (it hands the tree over and runs the checks without git's repository variables, so `git commit -a` is
@@ -276,7 +288,8 @@ lib/
                                  HoldersFeed (029, from the optional holders repository),
                                  passed to ChartScreen, and the
                                  app-wide CoinIconFeed (from the optional coinIcons repository; none = badges only), passed to the watchlist (and
-                                 its search) and ChartScreen; addAppLicenses() registers the web3icons MIT notice once per run (017)
+                                 its search) and ChartScreen; addAppLicenses() registers the web3icons MIT notice once per run (017);
+                                 appVersion (030, default appVersionDefine; tests inject it) parsed and passed to the watchlist
   l10n/app_strings.dart          abstract AppStrings (every user-visible text), paneName() / cvdLabel() / marketKind() / errorText(),
                                  marketName(Market) / titleOf(key) (018), of(context), forLanguage(),
                                  delegate, appLocale() (zh + script Hant, en)
@@ -470,10 +483,14 @@ lib/
                                  snapPrice() (rounded to the decimals formatPrice() shows), formatRatio() (Fibonacci ratios: `0`, `0.236`, `1.618`),
                                  formatUtcDate() (`yyyy-MM-dd` of the UTC day), formatUtcMoment() (`yyyy-MM-dd HH:mm` UTC, nearest minute; 023)
   util/contrast.dart             textColorOn(fill): black or white by luminance (coin badge text; CandleChartPainter.labelTextOn() delegates)
+  util/app_version.dart          appName (`fin_chart`), appVersionDefine (String.fromEnvironment FIN_CHART_VERSION, set only by
+                                 scripts/release.sh publish), AppVersion (version, build), parseAppVersion() (`0.2.0+2`; anything else
+                                 null = development build), pure (030)
   screens/watchlist_screen.dart  home: one list (All or a group, switched by chips) with live prices and change % from PriceFeed (pull to refresh), live
                                  only while its route is current and the app visible; sort menu; manual order as ReorderableListView + row menu
                                  (move up / down, groups dialog); a sorted order held while a finger is down or the list scrolls; new group /
-                                 rename / delete dialogs; app bar menu → language dialog; not-live indication; CoinAvatar (40 px,
+                                 rename / delete dialogs; app bar menu → language dialog and menu-about → about-dialog (030: appName,
+                                 appVersion(version, build) or developmentBuild, licences button); not-live indication; CoinAvatar (40 px,
                                  avatar-<KEY>, source mark) as each row's leading (017); rows keyed row-<KEY> show the source symbol, the perpetual
                                  mark row-perp-<KEY> and, while the row's market reconnects, row-offline-<KEY> (semantics rowNotLive); one
                                  banner per market whose prices failed, prices-error-<market id> (pricesError(marketName(), error)) with
@@ -549,7 +566,7 @@ test/
                                  6 000 days, alignment 15m / 1h / 4h / 1d / 1w, mvrvLatest, axis range; SC-002 on recorded BTC days in fixtures/);
                                  stablecoin_flows (024: alignment on every interval incl. weekly sums and local-time candles, latest common day,
                                  stacked bars in both forms, axis range)
-  util/                          formatting functions
+  util/                          formatting functions; app_version_test (030: the define's form, development builds)
   models/                        IndicatorSetup and RememberedView / ChartKey: JSON round trips, corrupt and partial data; DayOpen, ListSort / sortSymbols
                                  (incl. 200 symbols < 100 ms), ListId / WatchGroup / validateGroupName / nextGroupId; Drawing JSON / ids / moves,
                                  FibRetracement levels / order, TextNote validity (emoji and combined characters count once), alertLevel / evaluateAlert;
@@ -585,7 +602,8 @@ test/
                                  over the turn, pre-tool / post-tool modes, hook state, all hook wrappers), transcript (blocks, turn
                                  boundaries), assertion_report and lock_report (end to end in throwaway git repositories), edit_guard
                                  (transcript tail, same-message decision, analyzer verdict, both hook wrappers end to end);
-                                 verify_checks_test (020): the verifier's judgement (V2–V3)
+                                 verify_checks_test (020): the verifier's judgement (V2–V3); release_plan_test (030): versions, features
+                                 from the index, proposals, validation, notes, the command line
   consistency/                   the consistency item (021, `scripts/test.sh --consistency`; moved from tool/, not run by
                                  `--no-timing`): readme_test (019): README's launch configurations, tasks, scripts and options
                                  exist, no outdated emulator / live-data statement, the feature list and layout match the
@@ -688,6 +706,10 @@ tool/
                                  15 min and local/* within 60 s of the push, blocked exactly when a required check is not
                                  green (only the current head of a protected, non-draft pull request); `pr` / `head` modes
                                  for scripts/verify_pr_checks.sh, pure functions tested in test/tool/verify_checks_test.dart
+  release_plan.dart              the release rule (030): ReleaseVersion (parse, next by ReleaseKind), features from the added
+                                 specs/NNN-* directories and their specs/README.md rows (`Bug fix:` = fix), validateRelease()
+                                 (form / notGreater / tagged; unindexed), releaseNotes() (links at the tag, APK notice, build line),
+                                 `propose` / `validate` modes for scripts/release.sh (`--out`: proposal.json, notes.md, proposal.env)
 .github/workflows/               checks.yml (one ci/<item> job per item of scripts/check_items.sh, pinned Flutter from
                                  dev_config/flutter-version, GitHub-owned actions pinned by SHA, no secrets) and
                                  session-log.yml (ci/session-log for pull requests into develop) (020)
@@ -953,6 +975,10 @@ sub-panes 8-50 %; one app-wide share per sub-pane kind, kept across restarts; a 
 
 Done: `029-wallet-count-pane` (BTC and ETH coins held by holding time, and BTC by wallet balance, from the keyless BGeometrics API
 as a sub-pane per symbol; days stored on the device, refreshed incrementally within an app-wide request budget).
+
+Done: `030-release-tag-versioning` (after every merge of `develop` into `main` the owner decides on a release: tag and GitHub
+release with notes from the specification index and a debug-signed APK, version `0.MINOR.PATCH+BUILD` only in the tag,
+decisions on the pull request, pending ones at session start, releases verified on GitHub; an About entry shows the version).
 
 1. More indicators (Bollinger Bands, volume, Delta, CVD, RSI, MACD, MVRV Z, stablecoin flows and holder supply are done).
 2. More drawing tools (rays, channels; Fibonacci, text, vertical lines and styles are done) and alert conditions beyond lines.

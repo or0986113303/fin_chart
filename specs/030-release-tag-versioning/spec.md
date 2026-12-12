@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-11
 
-**Status**: Draft
+**Status**: Implemented
 
 **Input**: User description: "When develop is merged into main, confirm whether to put a tag on it and create a GitHub release (the files of the release must be discussed with me and confirmed), and set up a version numbering rule at the same time."
 
@@ -25,6 +25,11 @@ which version, nor download a build of it, and the app itself cannot say which v
   MINOR, fixes only → PATCH, BUILD + 1 per release, tag `v<MAJOR.MINOR.PATCH>` (FR-004).
 - Q: Which release files? → A: The notes plus an Android APK signed with the debug key, named and described as such
   (FR-009).
+
+### Session 2026-12-12
+
+- Q: Design confirmation, including the FR-007 change of research D2 (the version lives only in the tag; the APK is
+  built with it, other builds show "development build")? → A: Confirmed as designed; implementation may start.
 
 ## User Scenarios & Testing *(mandatory)*
 

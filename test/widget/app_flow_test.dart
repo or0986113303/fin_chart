@@ -3820,6 +3820,86 @@ void main() {
     });
   });
 
+  group('about (030 contract R5)', () {
+    Future<void> openAbout(WidgetTester tester, {String? version}) async {
+      await tester.pumpWidget(version == null
+          ? FinChartApp(state: state, repository: FakeRepository())
+          : FinChartApp(
+              state: state,
+              repository: FakeRepository(),
+              appVersion: version,
+            ));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-menu')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.getTopLeft(find.byKey(const Key('menu-about'))).dy,
+        greaterThan(
+            tester.getTopLeft(find.byKey(const Key('menu-language'))).dy),
+        reason: 'About follows the language entry',
+      );
+      await tester.tap(find.byKey(const Key('menu-about')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('about-dialog')), findsOneWidget);
+    }
+
+    testWidgets('a release build shows its version', (tester) async {
+      await openAbout(tester, version: '0.2.0+2');
+      expect(find.text(zh.aboutMenu), findsNothing, reason: 'the menu closed');
+      expect(find.text('fin_chart'), findsOneWidget);
+      expect(find.text(zh.appVersion('0.2.0', '2')), findsOneWidget);
+      expect(find.text(zh.developmentBuild), findsNothing);
+    });
+
+    testWidgets('any other build says it is a development build',
+        (tester) async {
+      await openAbout(tester);
+      expect(find.text('fin_chart'), findsOneWidget);
+      expect(find.text(zh.developmentBuild), findsOneWidget);
+    });
+
+    testWidgets('an unreadable version is a development build too',
+        (tester) async {
+      await openAbout(tester, version: 'not a version');
+      expect(find.text(zh.developmentBuild), findsOneWidget);
+    });
+
+    testWidgets('English texts', (tester) async {
+      await state.setLanguage(AppLanguage.en);
+      await tester.pumpWidget(FinChartApp(
+          state: state, repository: FakeRepository(), appVersion: '0.2.0+2'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('app-menu')));
+      await tester.pumpAndSettle();
+      expect(find.text('About'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('menu-about')));
+      await tester.pumpAndSettle();
+      expect(find.text('0.2.0 (build 2)'), findsOneWidget);
+    });
+
+    testWidgets('the licences button opens the licence page with web3icons',
+        (tester) async {
+      await openAbout(tester, version: '0.2.0+2');
+      final dialog = tester.element(find.byKey(const Key('about-dialog')));
+      await tester.tap(
+          find.text(MaterialLocalizations.of(dialog).viewLicensesButtonLabel));
+      // The licence page spins a progress indicator while it loads, so it
+      // never settles: pump the route transition, then poll.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(LicensePage), findsOneWidget);
+      // The licence list is collected asynchronously, outside the fake clock.
+      for (var i = 0;
+          i < 20 && find.text('web3icons').evaluate().isEmpty;
+          i++) {
+        await tester.runAsync(
+            () => Future<void>.delayed(const Duration(milliseconds: 50)));
+        await tester.pump();
+      }
+      expect(find.text('web3icons'), findsOneWidget);
+    });
+  });
+
   group('chart source (017 US2)', () {
     Future<void> openBtc(WidgetTester tester) async {
       await pumpApp(tester);
